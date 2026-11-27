@@ -1,0 +1,168 @@
+# SOSOS Implementation Roadmap
+
+**Status:** Planned sequence; dates are intentionally not promised.  
+**Rule:** A phase advances only when its exit criteria are demonstrated.
+
+## Phase 0 — Repository and engineering foundation
+
+Deliverables:
+- Architecture, security, boot, format, compatibility, and release specifications.
+- Repository layout and contribution conventions.
+- Cross-compiler/toolchain documentation.
+- Reproducible build scripts and pinned tool versions.
+- QEMU run scripts and serial-log capture.
+- Continuous integration for formatting, static checks, builds, and tests.
+
+Exit criteria:
+- A clean checkout can reproduce the same build artifacts in a documented environment.
+- CI can build the smallest target and preserve logs on failure.
+
+## Phase 1 — Custom bootloader
+
+Targets: x86-64 BIOS and x86-64 UEFI, implemented as distinct firmware paths.
+
+Deliverables:
+- BIOS stage(s) with a defined disk-loading strategy.
+- UEFI application using the UEFI Boot Services before exiting boot services.
+- Disk and memory-map discovery sufficient to load the kernel.
+- Kernel image validation and a stable handoff structure.
+- Serial and framebuffer diagnostics where available.
+
+Exit criteria:
+- Both BIOS and UEFI paths load the same minimal kernel in QEMU.
+- Invalid images and missing storage fail safely with useful diagnostics.
+- The handoff contract is documented and tested.
+
+## Phase 2 — Minimal x86-64 microkernel
+
+Deliverables:
+- CPU and descriptor-table initialization.
+- Exception and interrupt handling.
+- Physical and virtual memory foundations.
+- Kernel allocator and guarded stacks.
+- Timer and basic scheduler.
+- User/kernel privilege separation.
+- Serial console and panic diagnostics.
+
+Exit criteria:
+- Boots repeatedly in QEMU without unexplained faults.
+- Memory mappings and privilege boundaries pass focused tests.
+- Timer interrupts and context switches are observable and testable.
+
+## Phase 3 — Processes, IPC, and capability security
+
+Deliverables:
+- User address spaces and process lifecycle.
+- IPC endpoints and message validation.
+- Capability table, transfer, delegation, and revocation semantics.
+- Minimal service manager and init process.
+- Resource limits and basic audit events.
+
+Exit criteria:
+- Unprivileged test processes cannot read or write protected kernel memory.
+- Unauthorized IPC and capability use are rejected.
+- A service can fail and restart without requiring a kernel reboot, where its dependencies permit it.
+
+## Phase 4 — User-space drivers and core services
+
+Deliverables:
+- Driver-hosting model and device discovery.
+- Interrupt delivery to authorized drivers.
+- Block-device service.
+- VFS and FAT32 support.
+- Console, keyboard, and basic input services.
+- Clock, logging, and configuration services.
+
+Exit criteria:
+- User-space storage and input services operate through documented IPC.
+- FAT32 tests cover normal operations and malformed media.
+- Driver failure is isolated as far as the hardware and interrupt model allow.
+
+## Phase 5 — Native executable and package ecosystem
+
+Deliverables:
+- Versioned SOS executable format.
+- SOS package container and manifest schema.
+- Loader, relocation rules, architecture validation, and ABI versioning.
+- Shared-library format and dependency resolver.
+- Package manager with install, update, remove, verify, and rollback strategy.
+- Signing and trust policy.
+
+Exit criteria:
+- Native applications can launch as isolated processes.
+- Invalid, malformed, wrong-architecture, or unauthorized packages are rejected.
+- Independent and shared-library application models both work.
+
+## Phase 6 — Networking and system security
+
+Deliverables:
+- Network device abstraction and Ethernet driver path.
+- TCP/IP, UDP, DNS, DHCP, and socket API.
+- Wi-Fi framework and selected chipset drivers.
+- Bluetooth host stack and selected adapters.
+- Sandboxing, per-service policy, and security audit facilities.
+
+Exit criteria:
+- Network services run outside the kernel and use explicit capabilities.
+- Protocol tests and fuzz tests cover parsers and packet handling.
+- Hardware compatibility claims list tested chipsets only.
+
+## Phase 7 — Graphics and desktop environment
+
+Deliverables:
+- Framebuffer and display service.
+- Input event service.
+- Compositor and window manager.
+- Native UI toolkit and desktop shell.
+- File Manager, Terminal, Settings, Task Manager, Store, Notification Center, Control Center.
+
+Exit criteria:
+- A user can boot into a graphical desktop in QEMU.
+- Applications are independently launched, managed, and terminated.
+- Accessibility, keyboard navigation, scaling, and low-memory behavior receive tests.
+
+## Phase 8 — Filesystem expansion and compatibility
+
+Order:
+1. EXT4 read support, then carefully tested write support.
+2. NTFS read support, then write support only after interoperability and recovery testing.
+3. POSIX API and runtime.
+4. Linux ELF loader and Linux syscall compatibility.
+5. DEB archive parsing and package translation.
+6. SH interpreter.
+7. DOS environment and DOS executable support.
+8. BAT/CMD interpreters.
+9. Windows PE loader and Win32 compatibility services.
+
+Exit criteria:
+- Each compatibility target has a published supported-feature matrix and test suite.
+- Unsupported syscalls, APIs, and file features fail predictably.
+- No compatibility layer is allowed to bypass SOSOS capability policy.
+
+## Phase 9 — Release hardening
+
+Deliverables:
+- Installer and recovery environment.
+- Update mechanism with rollback.
+- Signed release artifacts and reproducible release builds.
+- Hardware compatibility list.
+- Security response and vulnerability disclosure process.
+- Performance, reliability, and upgrade testing.
+
+Exit criteria:
+- Beta criteria are met before Stable is considered.
+- Stable releases receive regression, installation, upgrade, and recovery testing.
+
+## Parallel work and dependency rules
+
+Documentation, tooling, format specifications, and test harnesses can proceed in parallel. Hardware-dependent work must respect dependencies: user-space drivers require stable IPC and interrupt delivery; desktop applications require a working graphics and process model; compatibility runtimes require stable native process, memory, filesystem, and security interfaces.
+
+## Definition of done
+
+A feature is done only when:
+- Its interface and security model are documented.
+- It builds with the intended cross-toolchain.
+- Automated tests or a reproducible manual test procedure exist.
+- Failure cases are handled.
+- Its limitations are documented.
+- It has been tested in QEMU and, when relevant, on listed physical hardware.
