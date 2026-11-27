@@ -4,7 +4,7 @@
 
 SOSOS is not a Linux distribution and does not use the Windows or Linux kernel. Compatibility with software from other operating systems is provided by separate user-space runtimes and ABI layers.
 
-> **Project status:** Architecture and roadmap definition. The repository is being established; no claim of a bootable or production-ready operating system is made yet.
+> **Project status:** Early kernel-entry prototype and architecture baseline. The repository does not yet contain a bootloader or a bootable disk image; no bootability or production-readiness claim is made.
 
 ## Design goals
 
@@ -20,16 +20,27 @@ SOSOS is not a Linux distribution and does not use the Windows or Linux kernel. 
 - Ethernet, Wi-Fi, Bluetooth, and Internet support through independent services and drivers.
 - Nightly, Alpha, Beta, and Stable release channels.
 
-## Current priorities
+## Current implementation
 
-1. Establish reproducible cross-compilation and emulator-based development.
-2. Build and test the custom BIOS/UEFI boot path.
-3. Bring up a minimal x86-64 kernel.
-4. Implement memory management, scheduling, IPC, and capability primitives.
-5. Move essential services and drivers into isolated user space.
-6. Define and implement the native executable and package formats.
-7. Add storage, networking, graphics, and desktop services.
-8. Add compatibility environments only after the native platform is stable.
+- Freestanding x86-64 kernel ELF entry prototype.
+- Versioned 24-byte bootstrap handoff header.
+- COM1 serial diagnostics and defensive header-field checks.
+- Clang/LLD Makefile build and ELF structure verification.
+- GitHub Actions build-and-verify workflow.
+
+The kernel entry assumes a future loader has already entered 64-bit mode and passed a valid handoff pointer in `RDI`. Paging, memory management, interrupt handling, scheduling, user space, and the custom BIOS/UEFI bootloader are not implemented yet.
+
+## Build and verify
+
+Requirements: Clang/Clang++, LLVM LLD, GNU Make, and `readelf`.
+
+```sh
+make clean
+make
+make verify
+```
+
+See [Development Environment](docs/DEVELOPMENT.md) for toolchain details, the handoff ABI, and current limitations.
 
 ## Documentation
 
@@ -40,10 +51,7 @@ SOSOS is not a Linux distribution and does not use the Windows or Linux kernel. 
 - [Executable and package formats](docs/FORMATS.md)
 - [Compatibility strategy](docs/COMPATIBILITY.md)
 - [Release process](docs/RELEASES.md)
-
-## Build and test philosophy
-
-All early development must be testable in QEMU before requiring physical hardware. Changes to boot, memory management, IPC, and security must include focused tests or documented manual test procedures. A feature is not considered complete merely because it compiles.
+- [Development environment](docs/DEVELOPMENT.md)
 
 ## License
 
