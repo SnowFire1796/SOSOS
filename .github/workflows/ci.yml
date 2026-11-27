@@ -1,0 +1,26 @@
+name: SOSOS kernel build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  x86_64-kernel:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld make binutils
+
+      - name: Build freestanding kernel ELF
+        run: make clean all
+
+      - name: Verify kernel ELF structure
+        run: make verify
