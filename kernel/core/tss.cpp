@@ -14,7 +14,7 @@ alignas(4096) uint8_t double_fault_stack[kIstStackSize];
 alignas(4096) uint8_t nmi_stack[kIstStackSize];
 alignas(4096) uint8_t machine_check_stack[kIstStackSize];
 
-sosos::Tss64 kernel_tss{};
+alignas(16) sosos::Tss64 kernel_tss{};
 bool tss_loaded = false;
 
 uint64_t stack_top(const uint8_t* base, uint64_t size) noexcept {
