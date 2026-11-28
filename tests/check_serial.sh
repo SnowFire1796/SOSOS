@@ -26,4 +26,4 @@ for marker in \
     exit 1
   }
 done
-echo 'PASS: QEMU BIOS boot, validated E820 handoff, PMM, dynamic VMM permissions/page faults, timer, and scheduler markers observed'
+echo 'PASS: QEMU BIOS boot, validated E820 handoff, PMM, TSS/IST, dynamic VMM permissions/page faults, timer, and scheduler markers observed'
