@@ -319,6 +319,7 @@ bool vmm_validate_boot_mapping() noexcept {
 
 bool vmm_init() noexcept {
     if (initialized || !vmm_validate_boot_mapping()) return false;
+    serial_write("SOSOS: VMM bootstrap page tables validated\n");
     const uint64_t text_start = reinterpret_cast<uint64_t>(__text_start);
     const uint64_t text_end = reinterpret_cast<uint64_t>(__text_end);
     const uint64_t rodata_start = reinterpret_cast<uint64_t>(__rodata_start);
@@ -337,6 +338,7 @@ bool vmm_init() noexcept {
     const bool interrupts_were_enabled = disable_interrupts();
     const uint64_t cr0 = read_cr0() | kCr0WriteProtect;
     __asm__ volatile("mov %0, %%cr0" : : "r"(cr0) : "memory");
+    serial_write("SOSOS: VMM supervisor write-protect enabled\n");
 
     bool ok = true;
     for (uint64_t address = 0U; address < kKernelRegionEnd; address += kPageSize) {
@@ -352,6 +354,8 @@ bool vmm_init() noexcept {
         }
     }
 
+    if (ok) serial_write("SOSOS: VMM kernel section permissions applied\n");
+
     if (ok) {
         for (uint64_t address = 0U; address < 0x100000ULL; address += kPageSize) {
             if (address >= kBootstrapPml4 && address < kBootstrapTableEnd) continue;
@@ -361,6 +365,8 @@ bool vmm_init() noexcept {
             }
         }
     }
+
+    if (ok) serial_write("SOSOS: VMM low identity mappings removed\n");
 
     uint64_t translated = 0U;
     uint64_t permissions = 0U;
@@ -375,7 +381,10 @@ bool vmm_init() noexcept {
     }
 
     if (ok && (read_cr0() & kCr0WriteProtect) == 0U) ok = false;
-    if (ok) initialized = true;
+    if (ok) {
+        initialized = true;
+        serial_write("SOSOS: VMM initialization checks passed\n");
+    }
     restore_interrupts(interrupts_were_enabled);
     return ok;
 }
