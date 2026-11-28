@@ -26,7 +26,7 @@ int main() {
 
     // An enabled usable range overlaps reserved, disabled, and unknown records.
     // The second pass must revoke every page touched by those records.
-    const E820Entry map[] = {
+    const sosos::E820Entry map[] = {
         {0x1000U, 0x9000U, 1U, 1U},  // usable pages 1..9
         {0x4000U, 0x2000U, 2U, 1U},  // reserved pages 4..5
         {0x2000U, 0x2000U, 1U, 0U},  // disabled usable pages 2..3
