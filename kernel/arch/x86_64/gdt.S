@@ -1,11 +1,17 @@
-.section .rodata
+.section .data,"aw",@progbits
 .align 8
+.global kernel_gdt
 kernel_gdt:
     .quad 0x0000000000000000
     .quad 0x00cf9a000000ffff
     .quad 0x00cf92000000ffff
     .quad 0x00af9a000000ffff
     .quad 0x00cf92000000ffff
+    .quad 0x00affa000000ffff
+    .quad 0x00cff2000000ffff
+    .quad 0x0000000000000000
+    .quad 0x0000000000000000
+.global kernel_gdt_end
 kernel_gdt_end:
 
 .align 8
@@ -30,6 +36,8 @@ gdt_load:
     movw %ax, %ss
     movw %ax, %fs
     movw %ax, %gs
+    movw $0x38, %ax
+    ltr %ax
     ret
 .size gdt_load, .-gdt_load
 
