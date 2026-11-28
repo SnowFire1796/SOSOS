@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-elf=\${1:?usage: check_kernel_elf.sh <kernel.elf> [readelf]}
-readelf_bin=\${2:-readelf}
+elf=${1:?usage: check_kernel_elf.sh <kernel.elf> [readelf]}
+readelf_bin=${2:-readelf}
 
 header=$("$readelf_bin" -h "$elf")
 symbols=$("$readelf_bin" -sW "$elf")
