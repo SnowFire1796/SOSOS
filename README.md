@@ -1,46 +1,38 @@
 # SOSOS
 
-**SOSOS** is an independent, open-source operating-system project built around a custom microkernel, a native application and package format, a purpose-built desktop environment, and carefully isolated compatibility environments.
+**SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
-SOSOS is not a Linux distribution and does not use the Windows or Linux kernel. Compatibility with software from other operating systems is provided by separate user-space runtimes and ABI layers.
+> **Status:** Experimental x86-64 BIOS bootable prototype. The current image includes a freestanding kernel, basic physical-memory allocation, bootstrap page-table validation, exception/IRQ entry, PIT timer ticks, and a cooperative kernel-thread scheduler. It is not production-ready, and the UEFI path is not implemented.
 
-> **Project status:** Early kernel-entry prototype and architecture baseline. The repository does not yet contain a bootloader or a bootable disk image; no bootability or production-readiness claim is made.
+SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. Compatibility with software from other operating systems is intended to be provided by separate runtimes and ABI layers.
 
-## Design goals
+## Current prototype
 
-- Independent kernel and system services.
-- Custom bootloader supporting legacy BIOS and UEFI.
-- C++20-or-newer freestanding implementation with architecture-specific Assembly.
-- Initial execution target: x86-64; architecture boundaries designed for x86, ARM64, and RISC-V.
-- Capability-oriented security, process isolation, and sandboxing.
-- Native `.sos` executable and package formats.
-- Custom desktop environment and native application framework.
-- FAT32, EXT4, and NTFS support, introduced incrementally.
-- POSIX, Linux, Windows, DOS, and script compatibility as separate projects with explicit scope.
-- Ethernet, Wi-Fi, Bluetooth, and Internet support through independent services and drivers.
-- Nightly, Alpha, Beta, and Stable release channels.
+- Custom BIOS stage 1 and stage 2 using INT 13h EDD reads.
+- E820 memory-map discovery and a versioned kernel handoff structure.
+- x86-64 long-mode entry with a temporary 1 GiB identity map.
+- Freestanding C++20 kernel and Assembly interrupt/context-switch routines.
+- Bitmap physical page allocator and bootstrap VMM checks.
+- IDT exception handlers, legacy PIC remapping, and PIT timer IRQ.
+- Cooperative round-robin kernel-thread scheduler.
+- Static image/unit tests and QEMU serial boot-test harness.
 
-## Current implementation
+The current scheduler is cooperative, not preemptive. The initial page map is permissive and must be replaced before user processes are introduced. No UEFI, user mode, capability enforcement, filesystems, networking, desktop, or Linux/Windows application compatibility is claimed.
 
-- Freestanding x86-64 kernel ELF entry prototype.
-- Versioned 24-byte bootstrap handoff header.
-- COM1 serial diagnostics and defensive header-field checks.
-- Clang/LLD Makefile build and ELF structure verification.
-- GitHub Actions build-and-verify workflow.
+## Build and test
 
-The kernel entry assumes a future loader has already entered 64-bit mode and passed a valid handoff pointer in `RDI`. Paging, memory management, interrupt handling, scheduling, user space, and the custom BIOS/UEFI bootloader are not implemented yet.
-
-## Build and verify
-
-Requirements: Clang/Clang++, LLVM LLD, GNU Make, and `readelf`.
+Requirements: Clang/Clang++, LLVM LLD and `llvm-objcopy`, GNU Make, Python 3, GNU `readelf`, and QEMU `qemu-system-x86_64` for runtime boot testing.
 
 ```sh
 make clean
 make
-make verify
+make test-static
+make test-qemu
+# all tests:
+make test
 ```
 
-See [Development Environment](docs/DEVELOPMENT.md) for toolchain details, the handoff ABI, and current limitations.
+Output: `build/sosos.img` and `build/sosos-kernel.elf`. See [Development and Test Environment](docs/DEVELOPMENT.md) and [BIOS Bootloader](docs/BOOTLOADER.md) for image layout, ABI, test coverage, and limitations.
 
 ## Documentation
 
@@ -51,7 +43,7 @@ See [Development Environment](docs/DEVELOPMENT.md) for toolchain details, the ha
 - [Executable and package formats](docs/FORMATS.md)
 - [Compatibility strategy](docs/COMPATIBILITY.md)
 - [Release process](docs/RELEASES.md)
-- [Development environment](docs/DEVELOPMENT.md)
+- [Development and test environment](docs/DEVELOPMENT.md)
 
 ## License
 
