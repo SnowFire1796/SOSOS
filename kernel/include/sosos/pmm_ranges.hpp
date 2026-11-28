@@ -36,6 +36,29 @@ constexpr PageRange reserved_pages(uint64_t base, uint64_t length) noexcept {
     return first < last ? PageRange{first, last} : PageRange{0U, 0U};
 }
 
+// Return the first clear page bit in [first_page, end_page), or UINT64_MAX.
+inline uint64_t find_free_page(const uint8_t* used_bitmap,
+                               uint64_t first_page, uint64_t end_page) noexcept {
+    if (used_bitmap == nullptr || first_page >= end_page) return UINT64_MAX;
+    uint64_t page = first_page;
+    while (page < end_page) {
+        const uint64_t byte_index = page >> 3U;
+        const uint32_t first_bit = static_cast<uint32_t>(page & 7U);
+        uint8_t free_bits = static_cast<uint8_t>(~used_bitmap[byte_index]);
+        free_bits &= static_cast<uint8_t>(0xFFU << first_bit);
+        const uint64_t byte_end = (byte_index + 1U) * 8U;
+        if (byte_end > end_page && (end_page & 7U) != 0U) {
+            free_bits &= static_cast<uint8_t>((1U << (end_page & 7U)) - 1U);
+        }
+        if (free_bits != 0U) {
+            return byte_index * 8U +
+                   static_cast<uint64_t>(__builtin_ctz(static_cast<unsigned int>(free_bits)));
+        }
+        page = byte_end;
+    }
+    return UINT64_MAX;
+}
+
 // Firmware maps may contain overlapping records. Apply all usable ranges
 // first, then re-reserve every disabled, reserved, or unknown range.
 template <typename ReleaseRange, typename ReserveRange>
