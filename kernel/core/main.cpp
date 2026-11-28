@@ -95,27 +95,30 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     sosos::pit_init(100U);
     sosos::serial_write("SOSOS: IDT + PIC + PIT initialized\n");
     sosos::scheduler_init();
-    sosos::serial_write("SOSOS: cooperative scheduler self-test starting\n");
+    sosos::serial_write("SOSOS: preemptive scheduler self-test starting\n");
     sosos::scheduler_start();
     if (sosos::timer_ticks() < 3U || !sosos::scheduler_self_test()) {
         sosos::serial_write("SOSOS: FAIL: timer or scheduler self-test\n");
     } else {
         sosos::serial_write("SOSOS: PASS: timer IRQs observed, ticks=");
         sosos::serial_write_hex(sosos::timer_ticks());
-        sosos::serial_write("\nSOSOS: PASS: scheduler tasks completed\n");
+        sosos::serial_write("\nSOSOS: PASS: preemptive scheduler switched tasks\nSOSOS: PASS: scheduler tasks completed\n");
     }
     sosos::serial_write("SOSOS: BOOT TEST COMPLETE\n");
     sosos::halt_forever();
 }
 
-extern "C" void interrupt_dispatch(uint64_t vector) noexcept {
+extern "C" sosos::InterruptFrame* interrupt_dispatch(
+    sosos::InterruptFrame* frame, uint64_t vector) noexcept {
     if (vector == 32U) {
-        sosos::scheduler_tick();
+        sosos::InterruptFrame* next_frame = sosos::scheduler_timer_interrupt(frame);
         __asm__ volatile("outb %0, %1"
                          :
                          : "a"(static_cast<uint8_t>(0x20)),
                            "Nd"(static_cast<uint16_t>(0x20)));
+        return next_frame;
     }
+    return frame;
 }
 
 extern "C" void exception_dispatch(uint64_t vector, uint64_t error_code,

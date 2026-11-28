@@ -2,6 +2,7 @@
 #define SOSOS_KERNEL_HPP
 #include <stdint.h>
 #include "sosos/boot_info.hpp"
+#include "sosos/interrupt_frame.hpp"
 namespace sosos {
 void serial_init() noexcept;
 void serial_write(const char* text) noexcept;
@@ -29,12 +30,11 @@ void pit_init(uint32_t frequency_hz) noexcept;
 uint64_t timer_ticks() noexcept;
 void scheduler_init() noexcept;
 void scheduler_start() noexcept;
-void scheduler_yield() noexcept;
+InterruptFrame* scheduler_timer_interrupt(InterruptFrame* frame) noexcept;
 void scheduler_tick() noexcept;
 }
 extern "C" void gdt_load() noexcept;
-extern "C" void context_switch(uint64_t** old_stack, uint64_t* new_stack) noexcept;
-extern "C" void interrupt_dispatch(uint64_t vector) noexcept;
+extern "C" sosos::InterruptFrame* interrupt_dispatch(sosos::InterruptFrame* frame, uint64_t vector) noexcept;
 extern "C" void isr_default() noexcept;
 extern "C" void isr_timer() noexcept;
 extern "C" void exception_dispatch(uint64_t vector, uint64_t error_code,

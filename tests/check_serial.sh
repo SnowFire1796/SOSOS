@@ -9,8 +9,9 @@ for marker in \
   'SOSOS: IDT initialized' \
   'SOSOS: PASS: dynamic VMM map/unmap, W^X, NX and page-fault recovery' \
   'SOSOS: IDT + PIC + PIT initialized' \
-  'SOSOS: cooperative scheduler self-test starting' \
+  'SOSOS: preemptive scheduler self-test starting' \
   'SOSOS: PASS: timer IRQs observed' \
+  'SOSOS: PASS: preemptive scheduler switched tasks' \
   'SOSOS: PASS: scheduler tasks completed' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {

@@ -1,55 +1,149 @@
 #include "sosos/kernel.hpp"
+
 namespace sosos {
 namespace {
-constexpr uint32_t kTaskCount = 2;
-constexpr uint32_t kStackSize = 8192;
+constexpr uint32_t kTaskCount = 2U;
+constexpr uint32_t kBootstrapIndex = kTaskCount;
+constexpr uint32_t kStackSize = 8192U;
+constexpr uint64_t kTaskQuantumTicks = 3U;
+
 enum class State : uint8_t { Ready, Running, Done };
-struct Task { uint64_t* rsp; alignas(16) uint8_t stack[kStackSize]; State state; uint64_t runs; };
-Task tasks[kTaskCount];
-Task bootstrap{};
-Task* current = &bootstrap;
-uint64_t* bootstrap_rsp = nullptr;
-volatile uint64_t task_a_runs = 0;
-volatile uint64_t task_b_runs = 0;
-[[noreturn]] void task_exit() noexcept { current->state = State::Done; scheduler_yield(); for (;;) __asm__ volatile("pause"); }
-void task_a() noexcept { for (uint32_t i=0; i<8; ++i) { __atomic_add_fetch(&task_a_runs, 1ULL, __ATOMIC_RELAXED); scheduler_yield(); } while (timer_ticks() < 3U) __asm__ volatile("pause"); task_exit(); }
-void task_b() noexcept { for (uint32_t i=0; i<8; ++i) { __atomic_add_fetch(&task_b_runs, 1ULL, __ATOMIC_RELAXED); scheduler_yield(); } while (timer_ticks() < 3U) __asm__ volatile("pause"); task_exit(); }
-void task_trampoline() noexcept { current->state = State::Running; if (current == &tasks[0]) task_a(); else task_b(); }
-void prepare(Task& task, void (*entry)()) noexcept {
-    uintptr_t top = reinterpret_cast<uintptr_t>(task.stack + kStackSize);
-    top &= ~static_cast<uintptr_t>(0xFU);
-    top -= 8U;
-    auto* sp = reinterpret_cast<uint64_t*>(top);
-    *--sp = reinterpret_cast<uint64_t>(entry);
-    for (uint32_t i=0; i<6; ++i) *--sp = 0;
-    task.rsp = sp; task.state = State::Ready; task.runs = 0;
+using TaskEntry = void (*)() noexcept;
+
+struct Task {
+    InterruptFrame* volatile saved_frame;
+    alignas(16) uint8_t stack[kStackSize];
+    volatile State state;
+    TaskEntry entry;
+};
+
+Task tasks[kTaskCount + 1U];
+volatile uint32_t current_index = kBootstrapIndex;
+volatile bool scheduler_active = false;
+uint64_t task_a_runs = 0U;
+uint64_t task_b_runs = 0U;
+uint64_t context_switches = 0U;
+
+bool all_test_tasks_done() noexcept {
+    return tasks[0].state == State::Done && tasks[1].state == State::Done;
 }
-Task* next_ready() noexcept {
-    if (current == &bootstrap) return tasks[0].state == State::Ready ? &tasks[0] : (tasks[1].state == State::Ready ? &tasks[1] : &bootstrap);
-    const uint32_t index = current == &tasks[0] ? 0U : 1U;
-    const uint32_t other = index ^ 1U;
-    if (tasks[other].state == State::Ready) return &tasks[other];
-    if (tasks[index].state == State::Ready) return &tasks[index];
-    if (tasks[0].state != State::Done) return &tasks[0];
-    if (tasks[1].state != State::Done) return &tasks[1];
-    return &bootstrap;
+
+[[noreturn]] void task_exit() noexcept {
+    const uint32_t index = current_index;
+    if (index < kTaskCount) tasks[index].state = State::Done;
+    for (;;) __asm__ volatile("sti; hlt" : : : "memory");
 }
-}
-void scheduler_init() noexcept { prepare(tasks[0], task_trampoline); prepare(tasks[1], task_trampoline); current = &bootstrap; }
-void scheduler_start() noexcept { scheduler_yield(); }
-bool scheduler_self_test() noexcept { return __atomic_load_n(&task_a_runs, __ATOMIC_RELAXED) == 8U && __atomic_load_n(&task_b_runs, __ATOMIC_RELAXED) == 8U; }
-void scheduler_yield() noexcept {
-    Task* previous = current;
-    Task* next = next_ready();
-    if (next == &bootstrap) {
-        current = &bootstrap;
-        if (previous != &bootstrap) context_switch(&previous->rsp, bootstrap_rsp);
-        return;
+
+void task_a() noexcept {
+    const uint64_t deadline = timer_ticks() + kTaskQuantumTicks;
+    while (timer_ticks() < deadline) {
+        __atomic_add_fetch(&task_a_runs, 1ULL, __ATOMIC_RELAXED);
     }
-    if (previous != &bootstrap && previous->state == State::Running) previous->state = State::Ready;
-    next->state = State::Running;
-    current = next;
-    if (previous == &bootstrap) context_switch(&bootstrap_rsp, next->rsp);
-    else context_switch(&previous->rsp, next->rsp);
+}
+
+void task_b() noexcept {
+    const uint64_t deadline = timer_ticks() + kTaskQuantumTicks;
+    while (timer_ticks() < deadline) {
+        __atomic_add_fetch(&task_b_runs, 1ULL, __ATOMIC_RELAXED);
+    }
+}
+
+[[noreturn]] void task_trampoline() noexcept {
+    const uint32_t index = current_index;
+    if (index >= kTaskCount) {
+        for (;;) __asm__ volatile("cli; hlt" : : : "memory");
+    }
+    const TaskEntry entry = tasks[index].entry;
+    if (entry != nullptr) entry();
+    task_exit();
+}
+
+void prepare_task(Task& task, TaskEntry entry) noexcept {
+    uintptr_t stack_top = reinterpret_cast<uintptr_t>(task.stack + kStackSize);
+    stack_top &= ~static_cast<uintptr_t>(0xFU);
+    stack_top -= 8U;
+    auto* frame = reinterpret_cast<InterruptFrame*>(stack_top - sizeof(InterruptFrame));
+    *frame = InterruptFrame{};
+    frame->vector = 32U;
+    frame->rip = reinterpret_cast<uint64_t>(&task_trampoline);
+    frame->cs = 0x18U;
+    frame->rflags = 0x202U;
+    task.saved_frame = frame;
+    task.state = State::Ready;
+    task.entry = entry;
+}
+
+uint32_t choose_next_task(uint32_t previous) noexcept {
+    if (previous == kBootstrapIndex) {
+        if (tasks[0].state == State::Ready) return 0U;
+        if (tasks[1].state == State::Ready) return 1U;
+    } else {
+        const uint32_t other = previous ^ 1U;
+        if (tasks[other].state == State::Ready) return other;
+        if (tasks[previous].state == State::Ready) return previous;
+    }
+
+    if (tasks[kBootstrapIndex].state == State::Ready ||
+        tasks[kBootstrapIndex].state == State::Running) {
+        return kBootstrapIndex;
+    }
+    return previous;
+}
+}
+
+void scheduler_init() noexcept {
+    prepare_task(tasks[0], task_a);
+    prepare_task(tasks[1], task_b);
+    tasks[kBootstrapIndex].saved_frame = nullptr;
+    tasks[kBootstrapIndex].state = State::Ready;
+    tasks[kBootstrapIndex].entry = nullptr;
+    current_index = kBootstrapIndex;
+    scheduler_active = false;
+    __atomic_store_n(&task_a_runs, 0ULL, __ATOMIC_RELAXED);
+    __atomic_store_n(&task_b_runs, 0ULL, __ATOMIC_RELAXED);
+    __atomic_store_n(&context_switches, 0ULL, __ATOMIC_RELAXED);
+}
+
+void scheduler_start() noexcept {
+    tasks[kBootstrapIndex].state = State::Running;
+    current_index = kBootstrapIndex;
+    scheduler_active = true;
+    while (!all_test_tasks_done()) {
+        __asm__ volatile("sti; hlt" : : : "memory");
+    }
+    scheduler_active = false;
+}
+
+InterruptFrame* scheduler_timer_interrupt(InterruptFrame* frame) noexcept {
+    scheduler_tick();
+    if (!scheduler_active || frame == nullptr) return frame;
+
+    const uint32_t previous = current_index;
+    if (previous > kBootstrapIndex) return frame;
+
+    Task& outgoing = tasks[previous];
+    if (outgoing.state == State::Running) {
+        outgoing.saved_frame = frame;
+        outgoing.state = State::Ready;
+    }
+
+    const uint32_t next = choose_next_task(previous);
+    if (next > kBootstrapIndex) return frame;
+    Task& incoming = tasks[next];
+    if (incoming.saved_frame == nullptr) return frame;
+
+    incoming.state = State::Running;
+    current_index = next;
+    if (next != previous) {
+        __atomic_add_fetch(&context_switches, 1ULL, __ATOMIC_RELAXED);
+    }
+    return incoming.saved_frame;
+}
+
+bool scheduler_self_test() noexcept {
+    return all_test_tasks_done() &&
+           __atomic_load_n(&task_a_runs, __ATOMIC_RELAXED) > 0U &&
+           __atomic_load_n(&task_b_runs, __ATOMIC_RELAXED) > 0U &&
+           __atomic_load_n(&context_switches, __ATOMIC_RELAXED) >= 4U;
 }
 }

@@ -1,0 +1,18 @@
+#include "sosos/interrupt_frame.hpp"
+#include <cstdlib>
+#include <iostream>
+
+int main() {
+    using sosos::InterruptFrame;
+    if (sizeof(InterruptFrame) != 152U ||
+        offsetof(InterruptFrame, r15) != 0U ||
+        offsetof(InterruptFrame, rax) != 112U ||
+        offsetof(InterruptFrame, vector) != 120U ||
+        offsetof(InterruptFrame, rip) != 128U ||
+        offsetof(InterruptFrame, cs) != 136U ||
+        offsetof(InterruptFrame, rflags) != 144U) {
+        return EXIT_FAILURE;
+    }
+    std::cout << "PASS: interrupt frame ABI layout and IRETQ offsets\n";
+    return EXIT_SUCCESS;
+}
