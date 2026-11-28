@@ -6,10 +6,12 @@ namespace {
 constexpr uint64_t kMaxPhysical = memory::kPhysicalLimit;
 constexpr uint64_t kPageCount = kMaxPhysical / memory::kPageSize;
 constexpr uint64_t kBitmapBytes = kPageCount / 8U;
+constexpr uint64_t kFirstAllocatablePage = 256U;
 
 alignas(4096) uint8_t bitmap[kBitmapBytes];
 alignas(4096) uint8_t allocation_bitmap[kBitmapBytes];
 uint64_t free_count = 0;
+uint64_t search_hint = kFirstAllocatablePage;
 
 void set_used(uint64_t page) noexcept {
     bitmap[page >> 3U] |= static_cast<uint8_t>(1U << (page & 7U));
@@ -57,6 +59,7 @@ void pmm_init(const BootInfoV1& info) noexcept {
         allocation_bitmap[i] = 0U;
     }
     free_count = 0U;
+    search_hint = kFirstAllocatablePage;
 
     const auto* entries = reinterpret_cast<const E820Entry*>(info.memory_map_address);
     memory::apply_e820_policy(entries, info.memory_map_count,
@@ -77,17 +80,33 @@ void pmm_init(const BootInfoV1& info) noexcept {
     reserve_range(0x90000U, 0x3000U);
 }
 
-uint64_t pmm_alloc_page() noexcept {
+uint64_t pmm_alloc_page_below(uint64_t physical_limit) noexcept {
     if (free_count == 0U) return 0U;
-    for (uint64_t page = 256U; page < kPageCount; ++page) {
-        if (!used(page)) {
-            set_used(page);
-            set_allocated(page);
-            --free_count;
-            return page * memory::kPageSize;
-        }
+    uint64_t end_page = physical_limit / memory::kPageSize;
+    if (end_page > kPageCount) end_page = kPageCount;
+    if (end_page <= kFirstAllocatablePage) return 0U;
+
+    uint64_t start_page = search_hint;
+    if (start_page < kFirstAllocatablePage || start_page >= end_page) {
+        start_page = kFirstAllocatablePage;
     }
-    return 0U;
+
+    uint64_t page = memory::find_free_page(bitmap, start_page, end_page);
+    if (page == UINT64_MAX && start_page > kFirstAllocatablePage) {
+        page = memory::find_free_page(bitmap, kFirstAllocatablePage, start_page);
+    }
+    if (page == UINT64_MAX) return 0U;
+
+    set_used(page);
+    set_allocated(page);
+    --free_count;
+    search_hint = page + 1U;
+    if (search_hint >= kPageCount) search_hint = kFirstAllocatablePage;
+    return page * memory::kPageSize;
+}
+
+uint64_t pmm_alloc_page() noexcept {
+    return pmm_alloc_page_below(kMaxPhysical);
 }
 
 bool pmm_free_page(uint64_t address) noexcept {
@@ -100,6 +119,7 @@ bool pmm_free_page(uint64_t address) noexcept {
     clear_allocated(page);
     set_free(page);
     ++free_count;
+    if (page < search_hint) search_hint = page;
     return true;
 }
 
