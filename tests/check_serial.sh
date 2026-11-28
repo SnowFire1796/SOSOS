@@ -11,6 +11,14 @@ for marker in \
   'SOSOS: PASS: timer IRQs observed' \
   'SOSOS: PASS: scheduler tasks completed' \
   'SOSOS: BOOT TEST COMPLETE'; do
-  grep -F "$marker" "$log" >/dev/null || { echo "FAIL: missing serial marker: $marker" >&2; cat "$log" >&2; exit 1; }
+  grep -F "$marker" "$log" >/dev/null || {
+    echo "FAIL: missing serial marker: $marker" >&2
+    cat "$log" >&2
+    if [ -f build/qemu-debug.log ]; then
+      echo '--- QEMU exception/reset trace (last 160 lines) ---' >&2
+      tail -n 160 build/qemu-debug.log >&2
+    fi
+    exit 1
+  }
 done
 echo 'PASS: QEMU BIOS boot, validated E820 handoff, PMM, dynamic VMM permissions/page faults, timer, and scheduler markers observed'

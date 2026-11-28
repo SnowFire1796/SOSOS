@@ -493,7 +493,12 @@ bool vmm_self_test() noexcept {
     }
 
     serial_write("SOSOS: VMM self-test mapping checks passed\n");
-    if (!vmm_protect_page(kTestVirtualAddress, kNoExecute | kUser)) goto cleanup;
+    serial_write("SOSOS: VMM self-test applying read-only user mapping\n");
+    if (!vmm_protect_page(kTestVirtualAddress, kNoExecute | kUser)) {
+        serial_write("SOSOS: VMM self-test protect operation failed\n");
+        goto cleanup;
+    }
+    serial_write("SOSOS: VMM self-test read-only mapping applied\n");
     {
         volatile uint64_t* target =
             reinterpret_cast<volatile uint64_t*>(kTestVirtualAddress);
@@ -503,6 +508,7 @@ bool vmm_self_test() noexcept {
         expected_fault_mask = kPageFaultExpectedMask;
         expected_fault_value = 0x3U;
         expected_fault_active = true;
+        serial_write("SOSOS: VMM self-test triggering supervisor write fault\n");
         __asm__ volatile("leaq 1f(%%rip), %%r11\n\t"
                          "movq %%r11, (%2)\n\t"
                          "movq %1, (%0)\n"

@@ -55,7 +55,7 @@ test-static: verify test-pmm-ranges test-boot-info test-vmm-paging
 	python3 -m unittest discover -s tests -p 'test_*.py' -v
 test-qemu: $(BUILD_DIR)/sosos.img
 	command -v $(QEMU) >/dev/null || { echo 'QEMU is required for test-qemu' >&2; exit 127; }
-	timeout 12s $(QEMU) -machine pc,accel=tcg -cpu qemu64 -m 128M -drive format=raw,file=$(BUILD_DIR)/sosos.img -display none -monitor none -serial file:$(BUILD_DIR)/serial.log -no-reboot -no-shutdown || test $$? -eq 124
+	timeout 12s $(QEMU) -machine pc,accel=tcg -cpu qemu64 -m 128M -drive format=raw,file=$(BUILD_DIR)/sosos.img -display none -monitor none -serial file:$(BUILD_DIR)/serial.log -no-reboot -no-shutdown -d int,cpu_reset -D $(BUILD_DIR)/qemu-debug.log || test $$? -eq 124
 	sh tests/check_serial.sh $(BUILD_DIR)/serial.log
 test: test-static test-qemu
 toolchain-info:
