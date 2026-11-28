@@ -1,4 +1,4 @@
-name: SOSOS kernel build
+name: SOSOS BIOS kernel build and boot test
 
 on:
   push:
@@ -8,19 +8,33 @@ permissions:
   contents: read
 
 jobs:
-  x86_64-kernel:
+  x86_64-bios:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install build tools
+      - name: Install build and emulator tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld make binutils
+          sudo apt-get install -y clang lld llvm binutils make python3 qemu-system-x86
 
-      - name: Build freestanding kernel ELF
+      - name: Build BIOS disk image
         run: make clean all
 
-      - name: Verify kernel ELF structure
-        run: make verify
+      - name: Run static image and unit tests
+        run: make test-static
+
+      - name: Boot image in QEMU and verify serial diagnostics
+        run: make test-qemu
+
+      - name: Preserve image and serial log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sosos-x86_64-bios-debug
+          path: |
+            build/sosos.img
+            build/serial.log
+          if-no-files-found: ignore
