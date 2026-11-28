@@ -32,7 +32,7 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     sosos::pmm_init(*info);
     const uint64_t free_before = sosos::pmm_free_pages();
     const uint64_t page = sosos::pmm_alloc_page();
-    if (page == 0U || sosos::pmm_free_pages() + 1U != free_before || !sosos::pmm_free_page(page) ||
+    if (page == 0U || sosos::pmm_free_pages() + 1U != free_before || sosos::pmm_free_page(0x100000U) || !sosos::pmm_free_page(page) ||
         sosos::pmm_free_page(page)) {
         sosos::serial_write("SOSOS: FAIL: physical allocator self-test\n");
         for (;;) __asm__ volatile("cli; hlt");
