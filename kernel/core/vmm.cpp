@@ -98,15 +98,19 @@ uint64_t allocate_table() noexcept {
     return physical;
 }
 
-bool current_pdpt(uint64_t** result) noexcept {
+bool current_pdpt(uint64_t** result, bool user) noexcept {
     if (result == nullptr) return false;
     const uint64_t root_physical = read_cr3() & kPhysicalAddressMask;
     if (root_physical != kBootstrapPml4) return false;
-    const auto* root = reinterpret_cast<const volatile uint64_t*>(root_physical);
-    const uint64_t root_entry = root[0];
+    auto* root = reinterpret_cast<volatile uint64_t*>(root_physical);
+    uint64_t root_entry = root[0];
     if ((root_entry & kPresent) == 0U || (root_entry & kLargePage) != 0U) return false;
     const uint64_t pdpt_physical = root_entry & kPhysicalAddressMask;
     if (pdpt_physical != kBootstrapPdpt) return false;
+    root_entry |= kWritable;
+    root_entry &= ~kNoExecute;
+    if (user) root_entry |= kUser;
+    root[0] = root_entry;
     *result = reinterpret_cast<uint64_t*>(pdpt_physical);
     return true;
 }
@@ -156,7 +160,7 @@ bool walk_tables(uint64_t virtual_address, bool create_pd, bool create_pt,
                  bool allow_split, bool user, Walk* result) noexcept {
     if (result == nullptr || !valid_virtual_address(virtual_address)) return false;
     uint64_t* pdpt = nullptr;
-    if (!current_pdpt(&pdpt)) return false;
+    if (!current_pdpt(&pdpt, user)) return false;
     const uint16_t pdpt_idx = pdpt_index(virtual_address);
     uint64_t* pd = nullptr;
     if (!get_pd(pdpt, pdpt_idx, create_pd, user, &pd)) return false;
@@ -209,7 +213,7 @@ bool translate_locked(uint64_t virtual_address, uint64_t* physical_address,
                       uint64_t* permissions) noexcept {
     if (!valid_virtual_address(virtual_address) || physical_address == nullptr) return false;
     uint64_t* pdpt = nullptr;
-    if (!current_pdpt(&pdpt)) return false;
+    if (!current_pdpt(&pdpt, false)) return false;
     const uint64_t pdpt_entry = pdpt[pdpt_index(virtual_address)];
     if ((pdpt_entry & kPresent) == 0U) return false;
     if ((pdpt_entry & kLargePage) != 0U) {
