@@ -1,57 +1,72 @@
-# SOSOS Development Environment
+# SOSOS Development and Test Environment
 
-## Current implementation boundary
+## Implemented prototype boundary
 
-The repository now contains the first freestanding x86-64 kernel ELF build target. It is a kernel-entry prototype, **not a bootable disk image and not a completed bootloader**. The entry point assumes that a future SOSOS BIOS or UEFI loader has already entered 64-bit mode, established a usable address space, and passed a pointer to `BootInfoV1` in `RDI`.
+The repository contains an experimental, BIOS-bootable x86-64 image and a small freestanding kernel. The BIOS path uses a 512-byte boot sector, a second-stage loader, INT 13h EDD disk reads, INT 15h E820 memory-map discovery, A20 enablement, a temporary GDT, and 4-level paging with 2 MiB identity-mapped pages for the first GiB. It enters long mode and passes a versioned `BootInfoV1` structure in `RDI`.
 
-The current kernel initializes COM1, validates the fixed-size version-1 boot-information header, reports the firmware identifier, and halts. It does not yet initialize paging, interrupts, a physical memory manager, or a scheduler.
+The kernel currently provides:
+
+- COM1 serial diagnostics and fatal CPU-exception reporting.
+- Physical page allocation using a fixed 4 GiB bitmap, initialized from usable E820 ranges and with bootstrap/kernel regions reserved.
+- Validation of the bootloader's initial 1 GiB identity mapping.
+- A 256-entry IDT, exception stubs, legacy PIC remapping, and PIT IRQ0 at a requested frequency.
+- A cooperative, round-robin kernel-thread scheduler using an x86-64 context-switch routine. PIT interrupts count ticks; they do not preemptively switch tasks.
+- Runtime self-checks for PMM allocation/free behavior, initial page-table layout, timer delivery, and two scheduler tasks.
+
+This is a bring-up prototype, not a production-ready microkernel. It has no user mode, process isolation, capability system, dynamic page-table manager, SMP, storage filesystem, UEFI loader, or preemptive scheduler. The BIOS loader uses a fixed 32-sector stage-2 reservation and a 512 KiB maximum kernel staging window. The initial page tables identity-map the first GiB with writable, executable 2 MiB pages; this is temporary bootstrap policy, not the final security model.
 
 ## Required host tools
 
-- Clang and Clang++ with x86-64 target support.
-- LLVM LLD (`ld.lld`).
-- GNU Make.
-- POSIX shell and standard text utilities (`grep`, `awk`).
-- `readelf` (GNU binutils or LLVM equivalent) for the ELF structural check.
+- Clang/Clang++ with x86-64 and i386 integrated assembler targets.
+- LLVM LLD and `llvm-objcopy`.
+- GNU Make, Python 3, GNU `readelf`, POSIX shell utilities.
+- QEMU `qemu-system-x86_64` for an actual BIOS boot test.
 
-A full cross GCC toolchain is not required for this first target. The build explicitly selects `x86_64-elf` and uses freestanding compiler flags to avoid host OS headers and runtime libraries.
-
-## Build and verify
-
-From the repository root:
+## Build and tests
 
 ```sh
 make clean
 make
-make verify
+make test-static
+make test-qemu
+# or run both suites:
+make test
 ```
 
-The output is `build/sosos-kernel.elf`. The verification script checks that it is a 64-bit x86-64 ELF executable, has a non-zero entry point, and exports `_start` and `kernel_main`.
+The image is `build/sosos.img`; the kernel ELF is `build/sosos-kernel.elf`. `make test-static` validates image layout, the BIOS signature, ELF architecture and symbols, and image-builder edge cases. `make test-qemu` boots the raw disk image under QEMU TCG, captures COM1 output, and requires the kernel's PMM, VMM, timer, and scheduler success markers.
 
-Tool names can be overridden, for example:
+If QEMU is unavailable, the image can still be built and statically checked, but **no runtime boot claim can be made**. Install QEMU on Debian/Ubuntu with `sudo apt-get install qemu-system-x86`.
 
-```sh
-make CLANG=clang CLANGXX=clang++ LD_LLD=ld.lld READELF=readelf
-```
+## BIOS image layout
 
-## Boot-information ABI v1
+| LBA range | Contents |
+|---|---|
+| 0 | 512-byte BIOS stage 1, ending in signature `0xAA55` |
+| 1–32 | Fixed 16 KiB stage-2 reservation (stage 2 is padded) |
+| 33 onward | Flat kernel image, sector padded |
 
-`kernel/include/sosos/boot_info.hpp` defines a 24-byte header:
+Stage 2 loads the kernel to physical `0x10000`, copies it to its linked address `0x100000`, clears the linked BSS, and jumps to `_start`. The kernel's BSS-inclusive physical reservation is embedded in the handoff structure.
 
-| Field | Type | Meaning |
-|---|---|---|
-| `magic` | `uint64_t` | `SOSOSBI1` magic value |
-| `version` | `uint32_t` | Header version, currently 1 |
-| `struct_size` | `uint32_t` | Total structure size in bytes |
-| `firmware` | `uint32_t` enum | 1 = BIOS, 2 = UEFI |
-| `reserved` | `uint32_t` | Must be zero for v1; reserved for compatible extension |
+## Boot information ABI v1
 
-The loader must pass a valid, readable pointer in `RDI`; the kernel currently validates the header fields but does not yet have page-table or physical-memory metadata to independently validate the pointer's mapped range. The structure is a deliberately minimal bootstrap contract and will be extended only through explicit versioning and compatibility rules.
+`kernel/include/sosos/boot_info.hpp` defines a 56-byte structure. The BIOS loader places it at physical `0x5000` and passes its address in `RDI`.
 
-## Reproducibility and limitations
+| Offset | Field | Meaning |
+|---:|---|---|
+| 0 | `magic` | `SOSOSBI1` magic |
+| 8 | `version` | 1 |
+| 12 | `struct_size` | 56 bytes |
+| 16 | `firmware` | 1 = BIOS; 2 reserved for UEFI path |
+| 20 | `reserved` | Must be zero |
+| 24 | `memory_map_address` | Physical address of E820 array (`0x6000` for BIOS) |
+| 32 | `memory_map_count` | Number of 24-byte E820 records, maximum 32 |
+| 36 | `reserved2` | Must be zero |
+| 40 | `kernel_physical_base` | `0x100000` |
+| 48 | `kernel_size` | Reserved kernel memory span including BSS |
+| 52 | `reserved3` | Must be zero |
 
-- The linker build ID is disabled and output paths are deterministic.
-- Build products are ignored by Git and must not be committed.
-- Compiler and linker versions should be recorded when publishing artifacts.
-- `make verify` is a structural ELF test, not a boot test.
-- QEMU boot testing is not available until a real BIOS/UEFI loader and disk-image target exist.
+The BIOS loader stores E820 records as 24-byte entries. The current kernel accepts only this v1 layout and validates the map address/count before using it. The pointer's mapping is a bootstrap assumption; the first-GiB identity map is validated before PMM use.
+
+## Reproducibility
+
+The image builder is deterministic for identical toolchain output. Build artifacts live under `build/` and are ignored by Git. Record Clang, LLD, and QEMU versions when publishing test results. A successful ELF/image build is not equivalent to a successful emulator boot; only the serial-marker QEMU test demonstrates the latter.
