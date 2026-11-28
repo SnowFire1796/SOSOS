@@ -96,6 +96,8 @@ A custom bootloader is required. It will provide separate firmware paths for leg
 - Kernel and user stacks, guard pages, and executable-memory policy must be defined.
 - SMP support follows a stable single-core implementation.
 
+The current PMM admits only complete pages covered by enabled usable E820 entries. It then reapplies every disabled, reserved, or unknown firmware range so that reserved entries win when firmware records overlap. Range clipping and page-boundary arithmetic are centralized in `kernel/include/sosos/pmm_ranges.hpp` and covered by host-side tests. This hardens firmware-map interpretation; it does not yet provide dynamic virtual mappings or per-page access permissions.
+
 ## 8. IPC and service model
 
 Services communicate through versioned IPC interfaces. The design must address message validation, endpoint ownership, cancellation, timeouts, backpressure, and denial-of-service limits. Passing a handle or capability must be explicit; possession of a process identifier alone must not grant access.
@@ -137,7 +139,6 @@ POSIX, Linux ELF, Windows PE/Win32, DOS, shell scripts, batch scripts, and DEB p
 - All planned CPU architectures at once.
 
 The first milestone is a reproducibly built, emulator-bootable x86-64 kernel with a documented boot path and basic diagnostics.
-
 
 ## Current x86-64 bring-up status (prototype)
 
