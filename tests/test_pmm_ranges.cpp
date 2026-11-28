@@ -24,13 +24,19 @@ int main() {
     if (clamp_physical_end(kPhysicalLimit - 16U, UINT64_MAX) != kPhysicalLimit) return 10;
     if (clamp_physical_end(0x1000U, 0x2000U) != 0x3000U) return 11;
 
-    // An enabled usable range overlaps reserved, disabled, and unknown records.
-    // The second pass must revoke every page touched by those records.
+    const uint8_t bitmap[] = {0xFFU, 0xFDU, 0xFEU, 0xFFU};
+    if (find_free_page(bitmap, 0U, 32U) != 9U) return 12;
+    if (find_free_page(bitmap, 10U, 32U) != 16U) return 13;
+    if (find_free_page(bitmap, 0U, 8U) != UINT64_MAX) return 14;
+    if (find_free_page(bitmap, 31U, 31U) != UINT64_MAX) return 15;
+    if (find_free_page(nullptr, 0U, 8U) != UINT64_MAX) return 16;
+
+    // Reserved and disabled records must override overlapping usable records.
     const sosos::E820Entry map[] = {
-        {0x1000U, 0x9000U, 1U, 1U},  // usable pages 1..9
-        {0x4000U, 0x2000U, 2U, 1U},  // reserved pages 4..5
-        {0x2000U, 0x2000U, 1U, 0U},  // disabled usable pages 2..3
-        {0xA000U, 0x1000U, 99U, 1U}  // unknown page 10
+        {0x1000U, 0x9000U, 1U, 1U},
+        {0x4000U, 0x2000U, 2U, 1U},
+        {0x2000U, 0x2000U, 1U, 0U},
+        {0xA000U, 0x1000U, 99U, 1U}
     };
     bool free_pages[12] = {};
     apply_e820_policy(map, 4U,
@@ -44,8 +50,8 @@ int main() {
         });
     if (!free_pages[1] || free_pages[2] || free_pages[3] ||
         free_pages[4] || free_pages[5] || !free_pages[6] ||
-        !free_pages[9] || free_pages[10]) return 12;
+        !free_pages[9] || free_pages[10]) return 17;
 
-    std::cout << "PASS: PMM range arithmetic and E820 overlap-policy tests\n";
+    std::cout << "PASS: PMM range arithmetic, E820 overlap policy, and bitmap scan tests\n";
     return EXIT_SUCCESS;
 }

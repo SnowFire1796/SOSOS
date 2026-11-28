@@ -1,10 +1,15 @@
 #include "sosos/kernel.hpp"
+#include "sosos/boot_validation.hpp"
+
 namespace sosos {
 namespace {
 inline void out8(uint16_t port, uint8_t value) noexcept { __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port)); }
 inline uint8_t in8(uint16_t port) noexcept { uint8_t v; __asm__ volatile("inb %1, %0" : "=a"(v) : "Nd"(port)); return v; }
 void serial_char(char c) noexcept {
     for (uint32_t i = 0; i < 100000U; ++i) if ((in8(0x3FD) & 0x20U) != 0U) { out8(0x3F8, static_cast<uint8_t>(c)); return; }
+}
+[[noreturn]] void halt_forever() noexcept {
+    for (;;) __asm__ volatile("cli; hlt");
 }
 }
 void serial_init() noexcept {
@@ -21,25 +26,28 @@ void serial_write_hex(uint64_t v) noexcept {
 extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept {
     sosos::serial_init();
     sosos::serial_write("SOSOS: BIOS bootloader entered x86_64 kernel\n");
-    if (info == nullptr || info->magic != sosos::kBootInfoMagic || info->version != sosos::kBootInfoVersion ||
-        info->struct_size < sizeof(sosos::BootInfoV1) || info->firmware != sosos::FirmwareType::Bios ||
-        info->reserved != 0U || info->reserved2 != 0U || info->reserved3 != 0U || info->memory_map_count == 0U ||
-        info->memory_map_count > 32U || info->memory_map_address != 0x6000U) {
+    const uint64_t info_address = reinterpret_cast<uint64_t>(info);
+    if (!sosos::boot::valid_boot_info(info, info_address)) {
         sosos::serial_write("SOSOS: FATAL: invalid boot information\n");
-        for (;;) __asm__ volatile("cli; hlt");
+        sosos::halt_forever();
     }
-    sosos::serial_write("SOSOS: boot handoff validated\n");
+    const auto* entries = reinterpret_cast<const sosos::E820Entry*>(info->memory_map_address);
+    if (!sosos::boot::valid_e820_entries(entries, info->memory_map_count)) {
+        sosos::serial_write("SOSOS: FATAL: invalid E820 memory map\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: boot handoff and E820 map validated\n");
     sosos::pmm_init(*info);
     const uint64_t free_before = sosos::pmm_free_pages();
     const uint64_t page = sosos::pmm_alloc_page();
     if (page == 0U || sosos::pmm_free_pages() + 1U != free_before || sosos::pmm_free_page(0x100000U) || !sosos::pmm_free_page(page) ||
         sosos::pmm_free_page(page)) {
         sosos::serial_write("SOSOS: FAIL: physical allocator self-test\n");
-        for (;;) __asm__ volatile("cli; hlt");
+        sosos::halt_forever();
     }
     if (!sosos::vmm_validate_boot_mapping()) {
         sosos::serial_write("SOSOS: FAIL: initial virtual-memory map validation\n");
-        for (;;) __asm__ volatile("cli; hlt");
+        sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PMM + bootstrap VMM self-test PASS, free pages=");
     sosos::serial_write_hex(sosos::pmm_free_pages());
@@ -58,7 +66,7 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::serial_write("\nSOSOS: PASS: scheduler tasks completed\n");
     }
     sosos::serial_write("SOSOS: BOOT TEST COMPLETE\n");
-    for (;;) __asm__ volatile("cli; hlt");
+    sosos::halt_forever();
 }
 extern "C" void interrupt_dispatch(uint64_t vector) noexcept {
     if (vector == 32U) {
@@ -70,5 +78,5 @@ extern "C" [[noreturn]] void exception_dispatch(uint64_t vector) noexcept {
     sosos::serial_write("SOSOS: FATAL: CPU exception vector=");
     sosos::serial_write_hex(vector);
     sosos::serial_write("\n");
-    for (;;) __asm__ volatile("cli; hlt");
+    sosos::halt_forever();
 }

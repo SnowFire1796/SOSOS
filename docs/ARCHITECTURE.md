@@ -96,7 +96,7 @@ A custom bootloader is required. It will provide separate firmware paths for leg
 - Kernel and user stacks, guard pages, and executable-memory policy must be defined.
 - SMP support follows a stable single-core implementation.
 
-The current PMM admits only complete pages covered by enabled usable E820 entries. It then reapplies every disabled, reserved, or unknown firmware range so that reserved entries win when firmware records overlap. Range clipping and page-boundary arithmetic are centralized in `kernel/include/sosos/pmm_ranges.hpp` and covered by host-side tests. This hardens firmware-map interpretation; it does not yet provide dynamic virtual mappings or per-page access permissions.
+The current PMM admits only complete pages covered by enabled usable E820 entries. It then reapplies every disabled, reserved, or unknown firmware range so that reserved entries win when firmware records overlap. BootInfo v1 and E820 records are validated before PMM initialization. Allocation uses a next-fit byte-oriented bitmap scan and tracks allocated pages separately to reject invalid and duplicate frees. These mechanisms harden physical-memory discovery and allocation; they do not yet provide dynamic virtual mappings, isolated address spaces, or per-page access permissions.
 
 ## 8. IPC and service model
 
@@ -142,4 +142,4 @@ The first milestone is a reproducibly built, emulator-bootable x86-64 kernel wit
 
 ## Current x86-64 bring-up status (prototype)
 
-The current BIOS image enters a freestanding kernel in long mode. The initial kernel includes a bitmap-based physical page allocator, validation of the temporary 1 GiB identity map, IDT exception/IRQ entry, PIC remapping, a PIT tick source, and a cooperative kernel-thread scheduler. The PIT is currently a clock/tick source only; context switches occur at explicit `scheduler_yield()` points. These are initial bootstrap mechanisms, not yet the complete microkernel interfaces described above. The temporary page map is permissive and must be replaced with a permission-aware VMM before untrusted code or user processes are introduced.
+The current BIOS image enters a freestanding kernel in long mode. The initial kernel includes validated BootInfo/E820 handoff, a bitmap-based physical page allocator, validation of the temporary 1 GiB identity map, IDT exception/IRQ entry, PIC remapping, a PIT tick source, and a cooperative kernel-thread scheduler. The PIT is currently a clock/tick source only; context switches occur at explicit `scheduler_yield()` points. These are initial bootstrap mechanisms, not yet the complete microkernel interfaces described above. The temporary page map is permissive and must be replaced with a permission-aware VMM before untrusted code or user processes are introduced.
