@@ -1,9 +1,10 @@
-.include "build/layout.inc"
+ .include "build/layout.inc"
 .section .text
 .code16
 .global _start
 _start:
     cli
+    cld
     xorw %ax, %ax
     movw %ax, %ds
     movw %ax, %es
@@ -33,6 +34,7 @@ chunk_ready:
     movb boot_drive, %dl
     movb $0x42, %ah
     int $0x13
+    cld
     jc disk_error
     movzwl dap_count, %eax
     addl %eax, current_lba
@@ -53,6 +55,7 @@ e820_next:
     movl $24, %ecx
     movl $1, 20(%di)
     int $0x15
+    cld
     jc e820_done
     cmpl $0x534d4150, %eax
     jne e820_done
@@ -73,6 +76,7 @@ e820_done:
     ljmpl $0x08, $protected_mode
 .code32
 protected_mode:
+    cld
     movw $0x10, %ax
     movw %ax, %ds
     movw %ax, %es
@@ -111,6 +115,7 @@ map_2m:
     ljmp $0x18, $long_mode
 .code64
 long_mode:
+    cld
     movw $0x20, %ax
     movw %ax, %ds
     movw %ax, %es
@@ -157,6 +162,7 @@ error_loop:
     movb $0x0e, %ah
     movw $0x0007, %bx
     int $0x10
+    cld
     jmp error_loop
 error_halt:
     cli
