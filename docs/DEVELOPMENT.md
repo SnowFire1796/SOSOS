@@ -14,11 +14,11 @@ The kernel currently provides:
 - NX and supervisor write-protect enforcement. Kernel text is read-only/executable, read-only data is non-executable, writable data/BSS is non-executable, and writable-executable requests through the mapping API are rejected. The first MiB is unmapped after boot metadata is consumed, except for the three bootstrap page-table pages.
 - A page-fault path that saves/restores the full general-purpose register context and can recover only explicitly armed self-test faults; unexpected faults are fatal.
 - A kernel-owned GDT installed before low-memory identity mappings are removed, plus a 256-entry IDT, exception stubs, legacy PIC remapping, and PIT IRQ0 at a requested frequency.
-- A cooperative, round-robin kernel-thread scheduler using an x86-64 context-switch routine. PIT interrupts count ticks; they do not preemptively switch tasks.
+- A preemptive, round-robin kernel-thread scheduler driven by PIT IRQ0. The interrupt stub saves all general-purpose registers and the complete long-mode SS:RSP return frame into a documented ABI structure; the scheduler switches saved interrupt frames and resumes tasks with IRETQ. The kernel is compiled with `-mgeneral-regs-only`, so FPU/SIMD task-state switching is not yet required or provided.
 - Runtime self-checks for PMM allocation/free behavior, dynamic mapping and unmapping, W^X rejection, supervisor write-protect faults, NX instruction-fetch faults, executable mappings, timer delivery, and two scheduler tasks.
 - Host-executable tests for boot handoff/E820 validation, PMM range arithmetic, E820 overlap policy, bounded bitmap scanning, VMM address/permission encoding, and large-page splitting.
 
-This is a bring-up prototype, not a production-ready microkernel. The VMM manages only the active bootstrap page-table root and only the low canonical 512 GiB. Physical addresses are limited to the current 4 GiB PMM range, and page-table frames must be below 1 GiB so the kernel can access them through the bootstrap identity map. TLB invalidation is local to the current CPU. There is no user mode, per-process address-space isolation, capability system, SMP TLB shootdown, demand paging, storage filesystem, UEFI loader, or preemptive scheduler. The BIOS loader uses a fixed 32-sector stage-2 reservation and a 512 KiB maximum kernel staging window.
+This is a bring-up prototype, not a production-ready microkernel. The VMM manages only the active bootstrap page-table root and only the low canonical 512 GiB. Physical addresses are limited to the current 4 GiB PMM range, and page-table frames must be below 1 GiB so the kernel can access them through the bootstrap identity map. TLB invalidation is local to the current CPU. There is no user mode, per-process address-space isolation, capability system, SMP TLB shootdown, demand paging, storage filesystem, UEFI loader, APIC timer, or scheduler priority/blocking support. The BIOS loader uses a fixed 32-sector stage-2 reservation and a 512 KiB maximum kernel staging window.
 
 ## Required host tools
 
@@ -36,7 +36,7 @@ This is a bring-up prototype, not a production-ready microkernel. The VMM manage
     # or run both suites:
     make test
 
-The image is build/sosos.img; the kernel ELF is build/sosos-kernel.elf. make test-static validates image layout, the BIOS signature, ELF architecture/segments/symbols, boot handoff/E820 validation, PMM range arithmetic, bitmap scanning, VMM paging helpers, and image-builder edge cases. make test-qemu boots the raw disk image under QEMU TCG, captures COM1 output, and requires the kernel's PMM, VMM permission/page-fault, timer, and scheduler success markers.
+The image is build/sosos.img; the kernel ELF is build/sosos-kernel.elf. make test-static validates image layout, the BIOS signature, ELF architecture/segments/symbols, boot handoff/E820 validation, PMM range arithmetic, bitmap scanning, VMM paging helpers, interrupt-frame ABI layout, and image-builder edge cases. make test-qemu boots the raw disk image under QEMU TCG, captures COM1 output, and requires the kernel's PMM, VMM permission/page-fault, timer, and preemptive-scheduler success markers.
 
 If QEMU is unavailable, the image can still be built and statically checked, but **no runtime boot claim can be made**. Install QEMU on Debian/Ubuntu with sudo apt-get install qemu-system-x86.
 

@@ -2,7 +2,7 @@
 
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
-> **Status:** Experimental x86-64 BIOS bootable prototype. The current image includes a freestanding kernel, fail-closed BIOS/E820 handoff validation, bitmap physical-memory allocation, a dynamic 4 KiB virtual-memory manager, NX and W^X page permissions, page-fault recovery tests, interrupt/timer support, and a cooperative kernel-thread scheduler. It is not production-ready, and the UEFI path is not implemented.
+> **Status:** Experimental x86-64 BIOS bootable prototype. The current image includes a freestanding kernel, fail-closed BIOS/E820 handoff validation, bitmap physical-memory allocation, a dynamic 4 KiB virtual-memory manager, NX and W^X page permissions, page-fault recovery tests, interrupt/timer support, and a preemptive round-robin kernel-thread scheduler. It is not production-ready, and the UEFI path is not implemented.
 
 SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. Compatibility with software from other operating systems is intended to be provided by separate runtimes and ABI layers.
 
@@ -16,10 +16,10 @@ SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. 
 - Dynamic 4 KiB page mapping, unmapping, protection, and translation; 2 MiB pages can be split into 4 KiB tables.
 - NX and supervisor write-protect enforcement; kernel text is read-only/executable, read-only data is NX, and writable data is NX.
 - Page-fault diagnostics and QEMU runtime checks for write protection, NX instruction-fetch faults, executable mappings, and page-table reclamation.
-- IDT exception handlers, legacy PIC remapping, PIT timer IRQ, and a cooperative round-robin kernel-thread scheduler.
+- IDT exception handlers, legacy PIC remapping, PIT timer IRQ, and a preemptive round-robin kernel-thread scheduler.
 - Host regression tests for boot metadata, E820 policy, bitmap scanning, VMM address/permission encoding, and large-page splitting; plus static image/ELF and QEMU serial boot tests.
 
-The current VMM manages only the active bootstrap address space in the low canonical 512 GiB and maps physical addresses below 4 GiB; page-table frames must remain in the first 1 GiB direct map. TLB invalidation is local to the current CPU. There is no Ring 3, process/address-space isolation, capability enforcement, SMP shootdown, preemptive scheduler, UEFI loader, filesystem, networking, desktop, or Linux/Windows application compatibility.
+The current VMM manages only the active bootstrap address space in the low canonical 512 GiB and maps physical addresses below 4 GiB; page-table frames must remain in the first 1 GiB direct map. TLB invalidation is local to the current CPU. There is no Ring 3, process/address-space isolation, capability enforcement, SMP shootdown, UEFI loader, filesystem, networking, desktop, or Linux/Windows application compatibility.
 
 ## Build and test
 

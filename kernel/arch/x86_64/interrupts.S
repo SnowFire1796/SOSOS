@@ -27,11 +27,11 @@ irq_common:
     pushq %r13
     pushq %r14
     pushq %r15
-    movq 120(%rsp), %rdi
-    movq %rsp, %r12
+    movq %rsp, %rdi
+    movq 120(%rsp), %rsi
     andq $-16, %rsp
     call interrupt_dispatch
-    movq %r12, %rsp
+    movq %rax, %rsp
     popq %r15
     popq %r14
     popq %r13
