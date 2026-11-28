@@ -8,6 +8,7 @@ void serial_write(const char* text) noexcept;
 void serial_write_hex(uint64_t value) noexcept;
 void pmm_init(const BootInfoV1& info) noexcept;
 uint64_t pmm_alloc_page() noexcept;
+uint64_t pmm_alloc_page_below(uint64_t physical_limit) noexcept;
 bool pmm_free_page(uint64_t address) noexcept;
 uint64_t pmm_free_pages() noexcept;
 bool vmm_validate_boot_mapping() noexcept;
