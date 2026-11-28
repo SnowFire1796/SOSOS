@@ -120,6 +120,11 @@ extern "C" void exception_dispatch(uint64_t vector, uint64_t error_code,
     if (vector == 14U) {
         uint64_t fault_address;
         __asm__ volatile("mov %%cr2, %0" : "=r"(fault_address));
+        sosos::serial_write("SOSOS: page-fault dispatch address=");
+        sosos::serial_write_hex(fault_address);
+        sosos::serial_write(" error=");
+        sosos::serial_write_hex(error_code);
+        sosos::serial_write("\n");
         if (sosos::vmm_handle_page_fault(fault_address, error_code,
                                          saved_instruction_pointer)) return;
         sosos::serial_write("SOSOS: FATAL: page fault address=");
