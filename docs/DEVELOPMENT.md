@@ -2,74 +2,82 @@
 
 ## Implemented prototype boundary
 
-The repository contains an experimental, BIOS-bootable x86-64 image and a small freestanding kernel. The BIOS path uses a 512-byte boot sector, a second-stage loader, INT 13h EDD disk reads, INT 15h E820 memory-map discovery, A20 enablement, a temporary GDT, and 4-level paging with 2 MiB identity-mapped pages for the first GiB. It enters long mode and passes a versioned `BootInfoV1` structure in `RDI`.
+The repository contains an experimental, BIOS-bootable x86-64 image and a small freestanding kernel. The BIOS path uses a 512-byte boot sector, a second-stage loader, INT 13h EDD disk reads, INT 15h E820 memory-map discovery, CPUID NX verification, A20 enablement, a temporary GDT, and 4-level paging. It identity maps the first GiB with 2 MiB pages, initially leaving only the first 2 MiB executable, enables EFER.NXE, enters long mode, and passes a versioned BootInfoV1 structure in RDI. E820 failures, malformed records, and a truncated 32-entry map are rejected. Both the flat kernel payload and the BSS-inclusive memory span are limited to 512 KiB.
 
 The kernel currently provides:
 
-- COM1 serial diagnostics and fatal CPU-exception reporting.
+- COM1 serial diagnostics and fatal CPU-exception reporting, including page-fault address, error code, and saved instruction pointer.
 - Physical page allocation using a fixed 4 GiB bitmap, initialized from usable E820 ranges and with bootstrap/kernel regions reserved. Usable ranges admit only fully covered pages; reserved, disabled, and unknown E820 ranges take precedence over overlapping usable records.
 - Next-fit physical page allocation with byte-oriented bitmap scanning, plus an allocation bitmap that rejects invalid and duplicate frees.
 - Strict validation of the BIOS handoff address, version, structure size, firmware type, reserved fields, kernel span, E820 map address/count, and every E820 record before PMM initialization.
-- Validation of the bootloader's initial 1 GiB identity mapping.
+- A dynamic 4 KiB VMM for the active bootstrap address space: map, unmap, protect, and translate operations; 2 MiB-to-4 KiB splitting; empty dynamically-created page-table reclamation; and local INVLPG invalidation.
+- NX and supervisor write-protect enforcement. Kernel text is read-only/executable, read-only data is non-executable, writable data/BSS is non-executable, and writable-executable requests through the mapping API are rejected. The first MiB is unmapped after boot metadata is consumed, except for the three bootstrap page-table pages.
+- A page-fault path that saves/restores the full general-purpose register context and can recover only explicitly armed self-test faults; unexpected faults are fatal.
 - A 256-entry IDT, exception stubs, legacy PIC remapping, and PIT IRQ0 at a requested frequency.
 - A cooperative, round-robin kernel-thread scheduler using an x86-64 context-switch routine. PIT interrupts count ticks; they do not preemptively switch tasks.
-- Runtime self-checks for PMM allocation/free behavior, initial page-table layout, timer delivery, and two scheduler tasks.
-- Host-executable tests for boot handoff/E820 validation, PMM range arithmetic, E820 overlap policy, and bounded bitmap scanning.
+- Runtime self-checks for PMM allocation/free behavior, dynamic mapping and unmapping, W^X rejection, supervisor write-protect faults, NX instruction-fetch faults, executable mappings, timer delivery, and two scheduler tasks.
+- Host-executable tests for boot handoff/E820 validation, PMM range arithmetic, E820 overlap policy, bounded bitmap scanning, VMM address/permission encoding, and large-page splitting.
 
-This is a bring-up prototype, not a production-ready microkernel. It has no user mode, process isolation, capability system, dynamic page-table manager, SMP, storage filesystem, UEFI loader, or preemptive scheduler. The BIOS loader uses a fixed 32-sector stage-2 reservation and a 512 KiB maximum kernel staging window. The initial page tables identity-map the first GiB with writable, executable 2 MiB pages; this is temporary bootstrap policy, not the final security model.
+This is a bring-up prototype, not a production-ready microkernel. The VMM manages only the active bootstrap page-table root and only the low canonical 512 GiB. Physical addresses are limited to the current 4 GiB PMM range, and page-table frames must be below 1 GiB so the kernel can access them through the bootstrap identity map. TLB invalidation is local to the current CPU. There is no user mode, per-process address-space isolation, capability system, SMP TLB shootdown, demand paging, storage filesystem, UEFI loader, or preemptive scheduler. The BIOS loader uses a fixed 32-sector stage-2 reservation and a 512 KiB maximum kernel staging window.
 
 ## Required host tools
 
 - Clang/Clang++ with x86-64 and i386 integrated assembler targets.
-- LLVM LLD and `llvm-objcopy`.
-- GNU Make, Python 3, GNU `readelf`, POSIX shell utilities.
-- QEMU `qemu-system-x86_64` for an actual BIOS boot test.
+- LLVM LLD and llvm-objcopy.
+- GNU Make, Python 3, GNU readelf, POSIX shell utilities.
+- QEMU qemu-system-x86_64 for an actual BIOS boot test.
 
 ## Build and tests
 
-```sh
-make clean
-make
-make test-static
-make test-qemu
-# or run both suites:
-make test
-```
+    make clean
+    make
+    make test-static
+    make test-qemu
+    # or run both suites:
+    make test
 
-The image is `build/sosos.img`; the kernel ELF is `build/sosos-kernel.elf`. `make test-static` validates image layout, the BIOS signature, ELF architecture and symbols, boot handoff/E820 validation, PMM range arithmetic, bitmap scanning, and image-builder edge cases. `make test-qemu` boots the raw disk image under QEMU TCG, captures COM1 output, and requires the kernel's PMM, VMM, timer, and scheduler success markers.
+The image is build/sosos.img; the kernel ELF is build/sosos-kernel.elf. make test-static validates image layout, the BIOS signature, ELF architecture/segments/symbols, boot handoff/E820 validation, PMM range arithmetic, bitmap scanning, VMM paging helpers, and image-builder edge cases. make test-qemu boots the raw disk image under QEMU TCG, captures COM1 output, and requires the kernel's PMM, VMM permission/page-fault, timer, and scheduler success markers.
 
-If QEMU is unavailable, the image can still be built and statically checked, but **no runtime boot claim can be made**. Install QEMU on Debian/Ubuntu with `sudo apt-get install qemu-system-x86`.
+If QEMU is unavailable, the image can still be built and statically checked, but **no runtime boot claim can be made**. Install QEMU on Debian/Ubuntu with sudo apt-get install qemu-system-x86.
 
 ## BIOS image layout
 
 | LBA range | Contents |
 |---|---|
-| 0 | 512-byte BIOS stage 1, ending in signature `0xAA55` |
+| 0 | 512-byte BIOS stage 1, ending in signature 0xAA55 |
 | 1–32 | Fixed 16 KiB stage-2 reservation (stage 2 is padded) |
 | 33 onward | Flat kernel image, sector padded |
 
-Stage 2 loads the kernel to physical `0x10000`, copies it to its linked address `0x100000`, clears the linked BSS, and jumps to `_start`. The kernel's BSS-inclusive physical reservation is embedded in the handoff structure.
+Stage 2 loads the kernel to physical 0x10000, copies it to its linked address 0x100000, clears the linked BSS, and jumps to _start. The kernel's BSS-inclusive physical reservation is embedded in the handoff structure.
 
 ## Boot information ABI v1
 
-`kernel/include/sosos/boot_info.hpp` defines a 56-byte structure. The BIOS loader places it at physical `0x5000` and passes its address in `RDI`.
+kernel/include/sosos/boot_info.hpp defines a 56-byte structure. The BIOS loader places it at physical 0x5000 and passes its address in RDI.
 
 | Offset | Field | Meaning |
 |---:|---|---|
-| 0 | `magic` | `SOSOSBI1` magic |
-| 8 | `version` | 1 |
-| 12 | `struct_size` | 56 bytes |
-| 16 | `firmware` | 1 = BIOS; 2 reserved for UEFI path |
-| 20 | `reserved` | Must be zero |
-| 24 | `memory_map_address` | Physical address of E820 array (`0x6000` for BIOS) |
-| 32 | `memory_map_count` | Number of 24-byte E820 records, maximum 32 |
-| 36 | `reserved2` | Must be zero |
-| 40 | `kernel_physical_base` | `0x100000` |
-| 48 | `kernel_size` | Reserved kernel memory span including BSS |
-| 52 | `reserved3` | Must be zero |
+| 0 | magic | SOSOSBI1 magic |
+| 8 | version | 1 |
+| 12 | struct_size | 56 bytes |
+| 16 | firmware | 1 = BIOS; 2 reserved for UEFI path |
+| 20 | reserved | Must be zero |
+| 24 | memory_map_address | Physical address of E820 array (0x6000 for BIOS) |
+| 32 | memory_map_count | Number of 24-byte E820 records, maximum 32 |
+| 36 | reserved2 | Must be zero |
+| 40 | kernel_physical_base | 0x100000 |
+| 48 | kernel_size | Reserved kernel memory span including BSS; maximum 512 KiB |
+| 52 | reserved3 | Must be zero |
 
-The BIOS loader stores E820 records as 24-byte entries. Before PMM initialization, the kernel validates the handoff pointer and fixed ABI fields, bounds the map count, and rejects zero-length, unknown-zero-type, or overflowing E820 records. The E820 array remains at `0x6000`; the first-GiB identity map is the bootstrap mapping assumption used to read it.
+The BIOS loader stores E820 records as 24-byte entries. Before PMM initialization, the kernel validates the handoff pointer and fixed ABI fields, bounds the map count, and rejects zero-length, zero-type, or overflowing E820 records. The E820 array remains at 0x6000; the initial first-GiB identity map is the bootstrap mapping assumption used to read it.
+
+## Current VMM contract
+
+The current VMM uses the bootloader's PML4 at 0x90000, PDPT at 0x91000, and page directory at 0x92000. It can manage page-aligned virtual addresses below 512 GiB and physical frames below 4 GiB. Page-table frames are allocated below 1 GiB because the bootstrap direct map does not cover higher physical addresses.
+
+The permission argument accepts only Writable, User, Global, and NoExecute bits. Present is implicit. Writable mappings must also be NoExecute; writable-executable requests are rejected. A page-table walk can split a 2 MiB PDE into 512 4 KiB PTEs while preserving the large-page cache and access flags. Empty page tables created by the VMM are reclaimed on unmap. The kernel's text, read-only data, writable data, and BSS section boundaries come from the linker script.
+
+This implementation has one active address space and uses local INVLPG only. It disables local interrupts while mutating page tables, but has no SMP lock or cross-CPU TLB shootdown. User page-table bits are prepared by the mapping API, but no Ring 3 transition or process isolation is implemented. Page faults are not demand-paged; only the self-test's explicitly armed write/NX faults may return to the interrupted instruction stream.
 
 ## Reproducibility
 
-The image builder is deterministic for identical toolchain output. Build artifacts live under `build/` and are ignored by Git. Record Clang, LLD, and QEMU versions when publishing test results. A successful ELF/image build is not equivalent to a successful emulator boot; only the serial-marker QEMU test demonstrates the latter.
+The image builder is deterministic for identical toolchain output. Build artifacts live under build/ and are ignored by Git. Record Clang, LLD, and QEMU versions when publishing test results. A successful ELF/image build is not equivalent to a successful emulator boot; only the serial-marker QEMU test demonstrates the latter.

@@ -49,21 +49,36 @@ loaded:
     xorl %ebx, %ebx
 e820_next:
     cmpw $32, map_count
-    jae e820_done
+    jae e820_error
     movl $0xe820, %eax
     movl $0x534d4150, %edx
     movl $24, %ecx
     movl $1, 20(%di)
     int $0x15
     cld
-    jc e820_done
+    jc e820_error
     cmpl $0x534d4150, %eax
-    jne e820_done
+    jne e820_error
+    cmpl $20, %ecx
+    jb e820_error
     addw $24, %di
     incw map_count
     testl %ebx, %ebx
     jnz e820_next
 e820_done:
+    cmpw $0, map_count
+    je e820_error
+
+    // NX is required: the bootstrap map is non-executable outside the first 2 MiB.
+    movl $0x80000000, %eax
+    cpuid
+    cmpl $0x80000001, %eax
+    jb cpu_error
+    movl $0x80000001, %eax
+    cpuid
+    testl $0x00100000, %edx
+    jz cpu_error
+
     inb $0x92, %al
     orb $0x02, %al
     andb $0xfe, %al
@@ -91,15 +106,23 @@ protected_mode:
     movl $0, 0x90004
     movl $0x92003, 0x91000
     movl $0, 0x91004
+
+    // The first 2 MiB remains executable for the kernel entry. All other
+    // identity-mapped 2 MiB regions are writable but NX from the outset.
     movl $0x00000083, %eax
     movl $0x92000, %edi
-    movl $512, %ecx
-map_2m:
     movl %eax, (%edi)
     movl $0, 4(%edi)
+    addl $8, %edi
+    addl $0x200000, %eax
+    movl $511, %ecx
+map_2m:
+    movl %eax, (%edi)
+    movl $0x80000000, 4(%edi)
     addl $0x200000, %eax
     addl $8, %edi
     loop map_2m
+
     movl %cr4, %eax
     orl $0x30, %eax
     movl %eax, %cr4
@@ -107,7 +130,7 @@ map_2m:
     movl %eax, %cr3
     movl $0xc0000080, %ecx
     rdmsr
-    orl $0x100, %eax
+    orl $0x900, %eax
     wrmsr
     movl %cr0, %eax
     orl $0x80000001, %eax
@@ -155,6 +178,13 @@ halt64:
 .code16
 disk_error:
     movw $error_msg, %si
+    jmp error_print
+e820_error:
+    movw $e820_error_msg, %si
+    jmp error_print
+cpu_error:
+    movw $cpu_error_msg, %si
+error_print:
 error_loop:
     lodsb
     testb %al, %al
@@ -169,6 +199,8 @@ error_halt:
 1:  hlt
     jmp 1b
 error_msg: .asciz "SOSOS: kernel read failed"
+e820_error_msg: .asciz "SOSOS: E820 map invalid or incomplete"
+cpu_error_msg: .asciz "SOSOS: NX page protection unsupported"
 boot_drive: .byte 0
 load_segment: .word 0
 sectors_left: .word 0

@@ -27,6 +27,7 @@ Deliverables:
 - Disk and memory-map discovery sufficient to load the kernel.
 - Kernel image validation and a stable handoff structure.
 - Serial and framebuffer diagnostics where available.
+- Fail-closed E820 enumeration, bounded record validation, and CPU NX capability detection on the BIOS path.
 
 Exit criteria:
 - Both BIOS and UEFI paths load the same minimal kernel in QEMU.
@@ -43,6 +44,7 @@ Deliverables:
 - Timer and basic scheduler.
 - User/kernel privilege separation.
 - Serial console and panic diagnostics.
+- Dynamic 4 KiB page mapping/protection, NX/W^X enforcement, large-page splitting, and page-fault diagnostics.
 
 Exit criteria:
 - Boots repeatedly in QEMU without unexplained faults.
@@ -61,7 +63,7 @@ Deliverables:
 Exit criteria:
 - Unprivileged test processes cannot read or write protected kernel memory.
 - Unauthorized IPC and capability use are rejected.
-- A service can fail and restart without requiring a kernel reboot, where its dependencies permit it.
+- A service can fail and restart without requiring a kernel reboot, where its dependencies permit.
 
 ## Phase 4 — User-space drivers and core services
 
@@ -169,6 +171,6 @@ A feature is done only when:
 
 ## Current implementation checkpoint
 
-- **Phase 0:** Makefile build, flat BIOS image assembly, static image checks, Python image-layout tests, and QEMU serial-test harness are implemented. CI installs QEMU and runs the boot test.
-- **Phase 1:** An experimental x86-64 BIOS stage 1/2 path performs EDD loading, E820 discovery, A20 enablement, long-mode transition, and a versioned handoff. Runtime QEMU evidence is still required before Phase 1 exit criteria are met; UEFI is not implemented.
-- **Phase 2:** Initial bitmap PMM, bootstrap identity-map validation, IDT exception/IRQ entry, PIC/PIT timer ticks, and cooperative kernel-thread context switching are implemented. E820 overlap precedence and page-range arithmetic are now hardened and host-tested. Preemptive scheduling, dynamic VMM, privilege separation, and repeat-boot validation remain open.
+- **Phase 0:** Makefile build, flat BIOS image assembly, static image checks, Python image-layout tests, and QEMU serial-test harness are implemented. CI installs QEMU and runs the boot test; tool versions are not yet pinned.
+- **Phase 1:** An experimental x86-64 BIOS stage 1/2 path performs EDD loading, fail-closed E820 discovery, NX capability detection, A20 enablement, long-mode transition, and a versioned handoff. Runtime QEMU evidence is required before Phase 1 exit criteria are met; UEFI is not implemented.
+- **Phase 2:** Initial bitmap PMM, validated bootstrap page tables, dynamic 4 KiB mapping/protection, 2 MiB splitting, NX/W^X policy, page-fault recovery for controlled tests, IDT/PIC/PIT, and cooperative kernel-thread context switching are implemented. Ring 3, per-process address spaces, SMP TLB shootdown, preemptive scheduling, IPC, and capability enforcement remain open.

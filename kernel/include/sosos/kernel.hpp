@@ -12,6 +12,17 @@ uint64_t pmm_alloc_page_below(uint64_t physical_limit) noexcept;
 bool pmm_free_page(uint64_t address) noexcept;
 uint64_t pmm_free_pages() noexcept;
 bool vmm_validate_boot_mapping() noexcept;
+bool vmm_init() noexcept;
+bool vmm_map_page(uint64_t virtual_address, uint64_t physical_address,
+                  uint64_t permissions) noexcept;
+bool vmm_unmap_page(uint64_t virtual_address,
+                    uint64_t* physical_address = nullptr) noexcept;
+bool vmm_protect_page(uint64_t virtual_address, uint64_t permissions) noexcept;
+bool vmm_translate_page(uint64_t virtual_address, uint64_t* physical_address,
+                        uint64_t* permissions = nullptr) noexcept;
+bool vmm_self_test() noexcept;
+bool vmm_handle_page_fault(uint64_t fault_address, uint64_t error_code,
+                           uint64_t* saved_instruction_pointer) noexcept;
 bool scheduler_self_test() noexcept;
 void idt_init() noexcept;
 void pit_init(uint32_t frequency_hz) noexcept;
@@ -25,6 +36,7 @@ extern "C" void context_switch(uint64_t** old_stack, uint64_t* new_stack) noexce
 extern "C" void interrupt_dispatch(uint64_t vector) noexcept;
 extern "C" void isr_default() noexcept;
 extern "C" void isr_timer() noexcept;
-extern "C" [[noreturn]] void exception_dispatch(uint64_t vector) noexcept;
+extern "C" void exception_dispatch(uint64_t vector, uint64_t error_code,
+                                  uint64_t* saved_instruction_pointer) noexcept;
 extern "C" void (*isr_exception_table[32])() noexcept;
 #endif

@@ -53,6 +53,7 @@ irq_common:
 .macro EXC_NOERR n
 .global isr_exc_\n
 isr_exc_\n:
+    pushq $0
     pushq $\n
     jmp exception_common
 .endm
@@ -96,13 +97,45 @@ EXC_ERR 30
 EXC_NOERR 31
 exception_common:
     cld
+    pushq %rax
+    pushq %rcx
+    pushq %rdx
+    pushq %rbx
+    pushq %rbp
+    pushq %rsi
+    pushq %rdi
+    pushq %r8
+    pushq %r9
+    pushq %r10
+    pushq %r11
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
     movq %rsp, %r12
     andq $-16, %rsp
-    movq (%r12), %rdi
+    movq 120(%r12), %rdi
+    movq 128(%r12), %rsi
+    leaq 136(%r12), %rdx
     call exception_dispatch
-1:  cli
-    hlt
-    jmp 1b
+    movq %r12, %rsp
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %r11
+    popq %r10
+    popq %r9
+    popq %r8
+    popq %rdi
+    popq %rsi
+    popq %rbp
+    popq %rbx
+    popq %rdx
+    popq %rcx
+    popq %rax
+    addq $16, %rsp
+    iretq
 .section .rodata
 .align 8
 isr_exception_table:

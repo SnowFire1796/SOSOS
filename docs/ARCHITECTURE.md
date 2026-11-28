@@ -17,31 +17,29 @@
 
 ## 2. System layers
 
-```text
-+-----------------------------------------------------------+
-|                  SOSOS Desktop Environment                |
-| Shell | Window Manager | Compositor | Native UI Toolkit  |
-+-----------------------------------------------------------+
-|                    Applications                           |
-| File Manager | Terminal | Settings | Store | Task Manager|
-+-----------------------------------------------------------+
-|                Application Runtime Layer                 |
-| SOS Loader | Shared Libraries | POSIX | Linux | Win32 | DOS|
-+-----------------------------------------------------------+
-|                    User-space Services                    |
-| VFS | Storage FS | Network | Audio | Input | Security     |
-| Device Drivers | Package Manager | Service Manager        |
-+-----------------------------------------------------------+
-|                 SOSOS Microkernel (privileged)            |
-| IPC | Scheduler | Address Spaces | Interrupts | Timers    |
-| Capability Enforcement | Minimal Memory Primitives        |
-+-----------------------------------------------------------+
-|             Architecture HAL / CPU Support                |
-| x86-64 first; x86, ARM64, RISC-V ports planned             |
-+-----------------------------------------------------------+
-|                         Hardware                          |
-+-----------------------------------------------------------+
-```
+    +-----------------------------------------------------------+
+    |                  SOSOS Desktop Environment                |
+    | Shell | Window Manager | Compositor | Native UI Toolkit  |
+    +-----------------------------------------------------------+
+    |                    Applications                           |
+    | File Manager | Terminal | Settings | Store | Task Manager|
+    +-----------------------------------------------------------+
+    |                Application Runtime Layer                 |
+    | SOS Loader | Shared Libraries | POSIX | Linux | Win32 | DOS|
+    +-----------------------------------------------------------+
+    |                    User-space Services                    |
+    | VFS | Storage FS | Network | Audio | Input | Security     |
+    | Device Drivers | Package Manager | Service Manager        |
+    +-----------------------------------------------------------+
+    |                 SOSOS Microkernel (privileged)            |
+    | IPC | Scheduler | Address Spaces | Interrupts | Timers    |
+    | Capability Enforcement | Minimal Memory Primitives        |
+    +-----------------------------------------------------------+
+    |             Architecture HAL / CPU Support                |
+    | x86-64 first; x86, ARM64, RISC-V ports planned             |
+    +-----------------------------------------------------------+
+    |                         Hardware                          |
+    +-----------------------------------------------------------+
 
 The diagram is a logical view. The exact process boundaries and interfaces will be specified as implementations mature.
 
@@ -85,7 +83,7 @@ Planned ports: x86 (32-bit), ARM64, and RISC-V 64-bit. These are design targets,
 
 ## 6. Boot and firmware
 
-A custom bootloader is required. It will provide separate firmware paths for legacy BIOS and UEFI while converging on a documented kernel handoff structure. See [BOOTLOADER.md](BOOTLOADER.md).
+A custom bootloader is required. It will provide separate firmware paths for legacy BIOS and UEFI while converging on a documented kernel handoff structure. See BOOTLOADER.md.
 
 ## 7. Memory and process model
 
@@ -96,7 +94,11 @@ A custom bootloader is required. It will provide separate firmware paths for leg
 - Kernel and user stacks, guard pages, and executable-memory policy must be defined.
 - SMP support follows a stable single-core implementation.
 
-The current PMM admits only complete pages covered by enabled usable E820 entries. It then reapplies every disabled, reserved, or unknown firmware range so that reserved entries win when firmware records overlap. BootInfo v1 and E820 records are validated before PMM initialization. Allocation uses a next-fit byte-oriented bitmap scan and tracks allocated pages separately to reject invalid and duplicate frees. These mechanisms harden physical-memory discovery and allocation; they do not yet provide dynamic virtual mappings, isolated address spaces, or per-page access permissions.
+The current PMM admits only complete pages covered by enabled usable E820 entries. It then reapplies every disabled, reserved, or unknown firmware range so that reserved entries win when firmware records overlap. BootInfo v1 and E820 records are validated before PMM initialization. Allocation uses a next-fit byte-oriented bitmap scan and tracks allocated pages separately to reject invalid and duplicate frees.
+
+The current x86-64 VMM now provides 4 KiB map, unmap, protection, and translation operations in the active bootstrap address space. It can split an existing 2 MiB identity mapping into 4 KiB entries, reclaims empty dynamically-created page-table levels, uses NX and CR0.WP, and rejects writable-executable mappings. The BIOS handoff enables NX before paging. Kernel text is read-only/executable, read-only data is NX, and writable data/BSS is NX. Most of the first MiB is unmapped after boot metadata has been consumed; the three bootstrap page-table pages remain identity-mapped.
+
+This is still a single-address-space bootstrap VMM: virtual addresses are limited to PML4 slot 0 (the low canonical 512 GiB), physical mappings are limited to the current 4 GiB PMM range, and page-table frames must be addressable through the first-GiB identity map. TLB invalidation is local to the current CPU. There is no Ring 3 isolation, per-process page-table root, demand paging, or SMP TLB shootdown yet.
 
 ## 8. IPC and service model
 
@@ -123,11 +125,11 @@ Networking is provided by isolated services and drivers. The target includes Eth
 
 ## 12. Native applications and packages
 
-The native application ABI and `.sos` formats are defined in [FORMATS.md](FORMATS.md). The package manager must validate metadata, dependencies, architecture, permissions, and signatures before installation.
+The native application ABI and .sos formats are defined in FORMATS.md. The package manager must validate metadata, dependencies, architecture, permissions, and signatures before installation.
 
 ## 13. Compatibility environments
 
-POSIX, Linux ELF, Windows PE/Win32, DOS, shell scripts, batch scripts, and DEB package handling are separate compatibility workstreams. See [COMPATIBILITY.md](COMPATIBILITY.md). A package archive is not itself an executable ABI.
+POSIX, Linux ELF, Windows PE/Win32, DOS, shell scripts, batch scripts, and DEB package handling are separate compatibility workstreams. See COMPATIBILITY.md. A package archive is not itself an executable ABI.
 
 ## 14. Explicit non-goals for the first milestone
 
@@ -142,4 +144,4 @@ The first milestone is a reproducibly built, emulator-bootable x86-64 kernel wit
 
 ## Current x86-64 bring-up status (prototype)
 
-The current BIOS image enters a freestanding kernel in long mode. The initial kernel includes validated BootInfo/E820 handoff, a bitmap-based physical page allocator, validation of the temporary 1 GiB identity map, IDT exception/IRQ entry, PIC remapping, a PIT tick source, and a cooperative kernel-thread scheduler. The PIT is currently a clock/tick source only; context switches occur at explicit `scheduler_yield()` points. These are initial bootstrap mechanisms, not yet the complete microkernel interfaces described above. The temporary page map is permissive and must be replaced with a permission-aware VMM before untrusted code or user processes are introduced.
+The current BIOS image enters a freestanding kernel in long mode. The initial kernel includes validated BootInfo/E820 handoff, a bitmap physical page allocator, a dynamic 4 KiB VMM for the active bootstrap address space, NX/W^X permissions, local TLB invalidation, recoverable expected page-fault tests, IDT exception/IRQ entry, PIC remapping, a PIT tick source, and a cooperative kernel-thread scheduler. The temporary identity map is now NX outside the first 2 MiB; the VMM splits that first region and applies section permissions before normal kernel execution continues. These are initial bootstrap mechanisms, not yet the complete microkernel interfaces described above.
