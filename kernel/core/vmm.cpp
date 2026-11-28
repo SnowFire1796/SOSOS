@@ -454,10 +454,12 @@ bool vmm_handle_page_fault(uint64_t fault_address, uint64_t error_code,
 
 bool vmm_self_test() noexcept {
     if (!initialized) return false;
+    serial_write("SOSOS: VMM self-test started\n");
     constexpr uint64_t kTestVirtualAddress = 0x40000000ULL;
     constexpr uint32_t kExpectedReturn = 0x534F534FU;
     const uint64_t frame = pmm_alloc_page_below(kDirectMapLimit);
     if (frame == 0U) return false;
+    serial_write("SOSOS: VMM self-test frame allocated\n");
 
     auto* code = reinterpret_cast<uint8_t*>(frame);
     const uint8_t program[] = {0xB8U, 0x4FU, 0x53U, 0x4FU, 0x53U, 0xC3U};
@@ -471,10 +473,12 @@ bool vmm_self_test() noexcept {
 
     if (!vmm_unmap_page(frame, nullptr)) goto cleanup;
     identity_unmapped = true;
+    serial_write("SOSOS: VMM self-test identity alias removed\n");
     if (!vmm_map_page(kTestVirtualAddress, frame, kWritable | kNoExecute | kUser)) {
         goto cleanup;
     }
     alias_mapped = true;
+    serial_write("SOSOS: VMM self-test user alias mapped\n");
 
     {
         uint64_t physical = 0U;
@@ -488,6 +492,7 @@ bool vmm_self_test() noexcept {
             vmm_map_page(kTestVirtualAddress + kPageSize, frame, kWritable)) goto cleanup;
     }
 
+    serial_write("SOSOS: VMM self-test mapping checks passed\n");
     if (!vmm_protect_page(kTestVirtualAddress, kNoExecute | kUser)) goto cleanup;
     {
         volatile uint64_t* target =
@@ -505,6 +510,7 @@ bool vmm_self_test() noexcept {
                          :
                          : "r"(target), "r"(value), "r"(resume_slot)
                          : "r11", "memory");
+        serial_write("SOSOS: VMM self-test write-protection fault recovered\n");
         const auto* test_code = reinterpret_cast<const volatile uint8_t*>(kTestVirtualAddress);
         if (expected_fault_active || expected_fault_count != 1U ||
             test_code[0] != program[0]) goto cleanup;
@@ -525,6 +531,7 @@ bool vmm_self_test() noexcept {
                          : "r"(target), "r"(resume_slot)
                          : "r11", "memory");
         if (expected_fault_active || expected_fault_count != 2U) goto cleanup;
+        serial_write("SOSOS: VMM self-test NX fault recovered\n");
     }
 
     if (!vmm_protect_page(kTestVirtualAddress, kUser)) goto cleanup;
@@ -532,6 +539,7 @@ bool vmm_self_test() noexcept {
         using TestFunction = uint32_t (*)();
         const auto function = reinterpret_cast<TestFunction>(kTestVirtualAddress);
         if (function() != kExpectedReturn) goto cleanup;
+        serial_write("SOSOS: VMM self-test executable mapping passed\n");
     }
 
     {
@@ -549,8 +557,10 @@ bool vmm_self_test() noexcept {
             unmapped_physical != frame) goto cleanup;
         alias_mapped = false;
     }
+    serial_write("SOSOS: VMM self-test user alias unmapped\n");
     if (!vmm_map_page(frame, frame, kWritable | kNoExecute)) goto cleanup;
     identity_unmapped = false;
+    serial_write("SOSOS: VMM self-test identity mapping restored\n");
     if (!pmm_free_page(frame)) return false;
     success = true;
 
