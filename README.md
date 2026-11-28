@@ -2,22 +2,22 @@
 
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
-> **Status:** Experimental x86-64 BIOS bootable prototype. The current image includes a freestanding kernel, basic physical-memory allocation, bootstrap page-table validation, exception/IRQ entry, PIT timer ticks, and a cooperative kernel-thread scheduler. It is not production-ready, and the UEFI path is not implemented.
+> **Status:** Experimental x86-64 BIOS bootable prototype. The current image includes a freestanding kernel, validated BIOS/E820 handoff, bitmap-based physical-memory allocation, bootstrap page-table validation, exception/IRQ entry, PIT timer ticks, and a cooperative kernel-thread scheduler. It is not production-ready, and the UEFI path is not implemented.
 
 SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. Compatibility with software from other operating systems is intended to be provided by separate runtimes and ABI layers.
 
 ## Current prototype
 
 - Custom BIOS stage 1 and stage 2 using INT 13h EDD reads.
-- E820 memory-map discovery and a versioned kernel handoff structure.
+- E820 memory-map discovery and a versioned kernel handoff structure, validated before PMM initialization.
 - x86-64 long-mode entry with a temporary 1 GiB identity map.
 - Freestanding C++20 kernel and Assembly interrupt/context-switch routines.
-- Bitmap physical page allocator and bootstrap VMM checks.
+- Bitmap physical page allocator with reserved-range precedence and next-fit byte scanning.
 - IDT exception handlers, legacy PIC remapping, and PIT timer IRQ.
 - Cooperative round-robin kernel-thread scheduler.
-- Static image/unit tests and QEMU serial boot-test harness.
+- Host regression tests for boot metadata, E820 records, PMM range policy, and bitmap scanning; plus static image and QEMU serial boot tests.
 
-The current scheduler is cooperative, not preemptive. The initial page map is permissive and must be replaced before user processes are introduced. No UEFI, user mode, capability enforcement, filesystems, networking, desktop, or Linux/Windows application compatibility is claimed.
+The current scheduler is cooperative, not preemptive. The initial page map is permissive and must be replaced before user processes are introduced. No UEFI, user mode, capability enforcement, dynamic VMM, filesystems, networking, desktop, or Linux/Windows application compatibility is claimed.
 
 ## Build and test
 
