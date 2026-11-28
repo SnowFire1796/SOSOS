@@ -18,7 +18,7 @@ $(BUILD_DIR)/gdt.o: kernel/arch/x86_64/gdt.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/interrupts.o: kernel/arch/x86_64/interrupts.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
-$(BUILD_DIR)/%.o: kernel/core/%.cpp kernel/include/sosos/boot_info.hpp kernel/include/sosos/kernel.hpp kernel/include/sosos/pmm_ranges.hpp kernel/include/sosos/boot_validation.hpp kernel/include/sosos/vmm_paging.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: kernel/core/%.cpp kernel/include/sosos/boot_info.hpp kernel/include/sosos/kernel.hpp kernel/include/sosos/pmm_ranges.hpp kernel/include/sosos/boot_validation.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/interrupt_frame.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/sosos-kernel.elf: $(KERNEL_OBJS) linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 --build-id=none -z noexecstack -T linker/x86_64.ld $(KERNEL_OBJS) -o $@

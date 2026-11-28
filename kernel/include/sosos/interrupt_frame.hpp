@@ -5,8 +5,8 @@
 #include <stdint.h>
 
 namespace sosos {
-// Exact stack layout produced by irq_common after the CPU's same-privilege
-// RIP/CS/RFLAGS frame and the stub's vector number have been pushed.
+// Exact x86-64 IRQ stack layout: saved GPRs and vector, followed by the
+// CPU-provided RIP/CS/RFLAGS/RSP/SS return frame.
 struct InterruptFrame {
     uint64_t r15;
     uint64_t r14;
