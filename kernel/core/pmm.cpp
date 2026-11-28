@@ -59,22 +59,13 @@ void pmm_init(const BootInfoV1& info) noexcept {
     free_count = 0U;
 
     const auto* entries = reinterpret_cast<const E820Entry*>(info.memory_map_address);
-
-    // First admit only complete pages covered by usable E820 entries.
-    for (uint32_t i = 0; i < info.memory_map_count; ++i) {
-        const E820Entry& entry = entries[i];
-        if (entry.type == 1U && (entry.attributes & 1U) != 0U) {
-            release_usable_range(entry.base, entry.length);
-        }
-    }
-
-    // Reserved, disabled, and unknown E820 regions always win over overlaps.
-    for (uint32_t i = 0; i < info.memory_map_count; ++i) {
-        const E820Entry& entry = entries[i];
-        if (entry.type != 1U || (entry.attributes & 1U) == 0U) {
-            reserve_range(entry.base, entry.length);
-        }
-    }
+    memory::apply_e820_policy(entries, info.memory_map_count,
+        [](uint64_t base, uint64_t length) noexcept {
+            release_usable_range(base, length);
+        },
+        [](uint64_t base, uint64_t length) noexcept {
+            reserve_range(base, length);
+        });
 
     // Keep all bootstrap-owned physical memory unavailable to the allocator.
     reserve_range(0U, 0x100000U);
