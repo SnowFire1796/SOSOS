@@ -1,8 +1,9 @@
-.section .text
+ .section .text
 .code16
 .global _start
 _start:
     cli
+    cld
     xorw %ax, %ax
     movw %ax, %ds
     movw %ax, %es
@@ -20,6 +21,7 @@ _start:
     movb boot_drive, %dl
     movb $0x42, %ah
     int $0x13
+    cld
     jc disk_error
     ljmp $0x0000, $0x8000
 disk_error:
@@ -31,6 +33,7 @@ print_error:
     movb $0x0e, %ah
     movw $0x0007, %bx
     int $0x10
+    cld
     jmp print_error
 halt:
     cli
