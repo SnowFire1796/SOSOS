@@ -24,7 +24,7 @@ int main() {
     if (clamp_physical_end(kPhysicalLimit - 16U, UINT64_MAX) != kPhysicalLimit) return 10;
     if (clamp_physical_end(0x1000U, 0x2000U) != 0x3000U) return 11;
 
-    const uint8_t bitmap[] = {0xFFU, 0xFBU, 0x7FU, 0xFFU};
+    const uint8_t bitmap[] = {0xFFU, 0xFDU, 0xFEU, 0xFFU};
     if (find_free_page(bitmap, 0U, 32U) != 9U) return 12;
     if (find_free_page(bitmap, 10U, 32U) != 16U) return 13;
     if (find_free_page(bitmap, 0U, 8U) != UINT64_MAX) return 14;
