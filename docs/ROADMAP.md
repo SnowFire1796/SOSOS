@@ -166,3 +166,10 @@ A feature is done only when:
 - Failure cases are handled.
 - Its limitations are documented.
 - It has been tested in QEMU and, when relevant, on listed physical hardware.
+
+
+## Current implementation checkpoint
+
+- **Phase 0:** Makefile build, flat BIOS image assembly, static image checks, Python image-layout tests, and QEMU serial-test harness are implemented. CI installs QEMU and runs the boot test.
+- **Phase 1:** An experimental x86-64 BIOS stage 1/2 path performs EDD loading, E820 discovery, A20 enablement, long-mode transition, and a versioned handoff. Runtime QEMU evidence is still required before Phase 1 exit criteria are met; UEFI is not implemented.
+- **Phase 2:** Initial bitmap PMM, bootstrap identity-map validation, IDT exception/IRQ entry, PIC/PIT timer ticks, and cooperative kernel-thread context switching are implemented. Preemptive scheduling, dynamic VMM, privilege separation, and repeat-boot validation remain open.

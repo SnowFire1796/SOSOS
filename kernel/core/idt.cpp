@@ -1,0 +1,26 @@
+#include "sosos/kernel.hpp"
+namespace sosos {
+namespace {
+struct __attribute__((packed)) IdtEntry { uint16_t offset_low; uint16_t selector; uint8_t ist; uint8_t attributes; uint16_t offset_mid; uint32_t offset_high; uint32_t zero; };
+struct __attribute__((packed)) Idtr { uint16_t limit; uint64_t base; };
+alignas(16) IdtEntry idt[256];
+void set_gate(uint8_t vector, void (*handler)()) noexcept {
+    const uint64_t address = reinterpret_cast<uint64_t>(handler);
+    idt[vector] = {static_cast<uint16_t>(address), 0x18, 0, 0x8E,
+                   static_cast<uint16_t>(address >> 16U), static_cast<uint32_t>(address >> 32U), 0};
+}
+inline void out8(uint16_t port, uint8_t value) noexcept { __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port)); }
+}
+void idt_init() noexcept {
+    for (uint16_t i = 0; i < 256U; ++i) set_gate(static_cast<uint8_t>(i), isr_default);
+    for (uint8_t i = 0; i < 32U; ++i) set_gate(i, isr_exception_table[i]);
+    set_gate(32, isr_timer);
+    Idtr idtr{static_cast<uint16_t>(sizeof(idt) - 1U), reinterpret_cast<uint64_t>(idt)};
+    __asm__ volatile("lidt %0" : : "m"(idtr));
+    out8(0x20, 0x11); out8(0xA0, 0x11);
+    out8(0x21, 0x20); out8(0xA1, 0x28);
+    out8(0x21, 0x04); out8(0xA1, 0x02);
+    out8(0x21, 0x01); out8(0xA1, 0x01);
+    out8(0x21, 0xFE); out8(0xA1, 0xFF);
+}
+}

@@ -137,3 +137,8 @@ POSIX, Linux ELF, Windows PE/Win32, DOS, shell scripts, batch scripts, and DEB p
 - All planned CPU architectures at once.
 
 The first milestone is a reproducibly built, emulator-bootable x86-64 kernel with a documented boot path and basic diagnostics.
+
+
+## Current x86-64 bring-up status (prototype)
+
+The current BIOS image enters a freestanding kernel in long mode. The initial kernel includes a bitmap-based physical page allocator, validation of the temporary 1 GiB identity map, IDT exception/IRQ entry, PIC remapping, a PIT tick source, and a cooperative kernel-thread scheduler. The PIT is currently a clock/tick source only; context switches occur at explicit `scheduler_yield()` points. These are initial bootstrap mechanisms, not yet the complete microkernel interfaces described above. The temporary page map is permissive and must be replaced with a permission-aware VMM before untrusted code or user processes are introduced.

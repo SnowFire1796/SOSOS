@@ -1,82 +1,74 @@
-#include "sosos/boot_info.hpp"
-
+#include "sosos/kernel.hpp"
+namespace sosos {
 namespace {
-
-inline void out8(uint16_t port, uint8_t value) noexcept {
-    __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port));
+inline void out8(uint16_t port, uint8_t value) noexcept { __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port)); }
+inline uint8_t in8(uint16_t port) noexcept { uint8_t v; __asm__ volatile("inb %1, %0" : "=a"(v) : "Nd"(port)); return v; }
+void serial_char(char c) noexcept {
+    for (uint32_t i = 0; i < 100000U; ++i) if ((in8(0x3FD) & 0x20U) != 0U) { out8(0x3F8, static_cast<uint8_t>(c)); return; }
 }
-
-inline uint8_t in8(uint16_t port) noexcept {
-    uint8_t value;
-    __asm__ volatile("inb %1, %0" : "=a"(value) : "Nd"(port));
-    return value;
 }
-
-void serial_initialize() noexcept {
-    constexpr uint16_t kCom1 = 0x3F8;
-    out8(kCom1 + 1, 0x00); // Disable UART interrupts.
-    out8(kCom1 + 3, 0x80); // Enable divisor latch.
-    out8(kCom1 + 0, 0x03); // 38400 baud divisor, low byte.
-    out8(kCom1 + 1, 0x00); // Divisor, high byte.
-    out8(kCom1 + 3, 0x03); // 8 data bits, no parity, one stop bit.
-    out8(kCom1 + 2, 0xC7); // Enable and clear FIFO.
-    out8(kCom1 + 4, 0x0B); // IRQs enabled, RTS/DSR set.
+void serial_init() noexcept {
+    out8(0x3F9, 0); out8(0x3FB, 0x80); out8(0x3F8, 3); out8(0x3F9, 0);
+    out8(0x3FB, 3); out8(0x3FA, 0xC7); out8(0x3FC, 0x0B);
 }
-
-void serial_write_char(char value) noexcept {
-    constexpr uint16_t kLineStatus = 0x3FD;
-    constexpr uint16_t kData = 0x3F8;
-    for (uint32_t spin = 0; spin < 100000U; ++spin) {
-        if ((in8(kLineStatus) & 0x20U) != 0U) {
-            out8(kData, static_cast<uint8_t>(value));
-            return;
-        }
+void serial_write(const char* s) noexcept { while (*s) { if (*s == '\n') serial_char('\r'); serial_char(*s++); } }
+void serial_write_hex(uint64_t v) noexcept {
+    static constexpr char digits[] = "0123456789ABCDEF";
+    serial_write("0x");
+    for (int shift = 60; shift >= 0; shift -= 4) serial_char(digits[(v >> static_cast<uint32_t>(shift)) & 0xFU]);
+}
+}
+extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept {
+    sosos::serial_init();
+    sosos::serial_write("SOSOS: BIOS bootloader entered x86_64 kernel\n");
+    if (info == nullptr || info->magic != sosos::kBootInfoMagic || info->version != sosos::kBootInfoVersion ||
+        info->struct_size < sizeof(sosos::BootInfoV1) || info->firmware != sosos::FirmwareType::Bios ||
+        info->reserved != 0U || info->reserved2 != 0U || info->reserved3 != 0U || info->memory_map_count == 0U ||
+        info->memory_map_count > 32U || info->memory_map_address != 0x6000U) {
+        sosos::serial_write("SOSOS: FATAL: invalid boot information\n");
+        for (;;) __asm__ volatile("cli; hlt");
     }
-}
-
-void serial_write(const char* text) noexcept {
-    while (*text != '\0') {
-        if (*text == '\n') {
-            serial_write_char('\r');
-        }
-        serial_write_char(*text++);
+    sosos::serial_write("SOSOS: boot handoff validated\n");
+    sosos::pmm_init(*info);
+    const uint64_t free_before = sosos::pmm_free_pages();
+    const uint64_t page = sosos::pmm_alloc_page();
+    if (page == 0U || sosos::pmm_free_pages() + 1U != free_before || sosos::pmm_free_page(0x100000U) || !sosos::pmm_free_page(page) ||
+        sosos::pmm_free_page(page)) {
+        sosos::serial_write("SOSOS: FAIL: physical allocator self-test\n");
+        for (;;) __asm__ volatile("cli; hlt");
     }
-}
-
-[[noreturn]] void halt_forever() noexcept {
-    for (;;) {
-        __asm__ volatile("cli; hlt" : : : "memory");
+    if (!sosos::vmm_validate_boot_mapping()) {
+        sosos::serial_write("SOSOS: FAIL: initial virtual-memory map validation\n");
+        for (;;) __asm__ volatile("cli; hlt");
     }
-}
-
-} // namespace
-
-extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* boot_info) noexcept {
-    serial_initialize();
-    serial_write("SOSOS: x86_64 kernel entry reached\n");
-
-    if (boot_info == nullptr) {
-        serial_write("SOSOS: ERROR: missing boot information\n");
-        halt_forever();
-    }
-
-    if (boot_info->magic != sosos::kBootInfoMagic ||
-        boot_info->version != sosos::kBootInfoVersion ||
-        boot_info->struct_size < sizeof(sosos::BootInfoV1) ||
-        boot_info->reserved != 0U) {
-        serial_write("SOSOS: ERROR: invalid boot information header\n");
-        halt_forever();
-    }
-
-    if (boot_info->firmware == sosos::FirmwareType::Bios) {
-        serial_write("SOSOS: firmware path: BIOS\n");
-    } else if (boot_info->firmware == sosos::FirmwareType::Uefi) {
-        serial_write("SOSOS: firmware path: UEFI\n");
+    sosos::serial_write("SOSOS: PMM + bootstrap VMM self-test PASS, free pages=");
+    sosos::serial_write_hex(sosos::pmm_free_pages());
+    sosos::serial_write("\n");
+    sosos::idt_init();
+    sosos::pit_init(100U);
+    sosos::serial_write("SOSOS: IDT + PIC + PIT initialized\n");
+    sosos::scheduler_init();
+    sosos::serial_write("SOSOS: cooperative scheduler self-test starting\n");
+    sosos::scheduler_start();
+    if (sosos::timer_ticks() < 3U || !sosos::scheduler_self_test()) {
+        sosos::serial_write("SOSOS: FAIL: timer or scheduler self-test\n");
     } else {
-        serial_write("SOSOS: ERROR: unsupported firmware identifier\n");
-        halt_forever();
+        sosos::serial_write("SOSOS: PASS: timer IRQs observed, ticks=");
+        sosos::serial_write_hex(sosos::timer_ticks());
+        sosos::serial_write("\nSOSOS: PASS: scheduler tasks completed\n");
     }
-
-    serial_write("SOSOS: boot handoff header accepted\n");
-    halt_forever();
+    sosos::serial_write("SOSOS: BOOT TEST COMPLETE\n");
+    for (;;) __asm__ volatile("cli; hlt");
+}
+extern "C" void interrupt_dispatch(uint64_t vector) noexcept {
+    if (vector == 32U) {
+        sosos::scheduler_tick();
+        __asm__ volatile("outb %0, %1" : : "a"(static_cast<uint8_t>(0x20)), "Nd"(static_cast<uint16_t>(0x20)));
+    }
+}
+extern "C" [[noreturn]] void exception_dispatch(uint64_t vector) noexcept {
+    sosos::serial_write("SOSOS: FATAL: CPU exception vector=");
+    sosos::serial_write_hex(vector);
+    sosos::serial_write("\n");
+    for (;;) __asm__ volatile("cli; hlt");
 }
