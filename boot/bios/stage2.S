@@ -107,8 +107,8 @@ protected_mode:
     movl $0x92003, 0x91000
     movl $0, 0x91004
 
-    // The first 2 MiB remains executable for the kernel entry. All other
-    // identity-mapped 2 MiB regions are writable but NX from the outset.
+     # The first 2 MiB remains executable for the kernel entry. All other
+     # identity-mapped 2 MiB regions are writable but NX from the outset.
     movl $0x00000083, %eax
     movl $0x92000, %edi
     movl %eax, (%edi)
