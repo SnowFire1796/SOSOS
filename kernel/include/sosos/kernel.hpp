@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "sosos/boot_info.hpp"
 #include "sosos/interrupt_frame.hpp"
+#include "sosos/tss.hpp"
 namespace sosos {
 void serial_init() noexcept;
 void serial_write(const char* text) noexcept;
@@ -25,7 +26,11 @@ bool vmm_self_test() noexcept;
 bool vmm_handle_page_fault(uint64_t fault_address, uint64_t error_code,
                            uint64_t* saved_instruction_pointer) noexcept;
 bool scheduler_self_test() noexcept;
+bool tss_init() noexcept;
+bool tss_self_test() noexcept;
+bool tss_set_rsp0(uint64_t stack_pointer) noexcept;
 void idt_init() noexcept;
+bool idt_self_test() noexcept;
 void pit_init(uint32_t frequency_hz) noexcept;
 uint64_t timer_ticks() noexcept;
 void scheduler_init() noexcept;
@@ -33,7 +38,6 @@ void scheduler_start() noexcept;
 InterruptFrame* scheduler_timer_interrupt(InterruptFrame* frame) noexcept;
 void scheduler_tick() noexcept;
 }
-extern "C" void gdt_load() noexcept;
 extern "C" sosos::InterruptFrame* interrupt_dispatch(sosos::InterruptFrame* frame, uint64_t vector) noexcept;
 extern "C" void isr_default() noexcept;
 extern "C" void isr_timer() noexcept;
