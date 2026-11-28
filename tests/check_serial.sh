@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-log=\${1:?usage: check_serial.sh serial.log}
+log=${1:?usage: check_serial.sh serial.log}
 for marker in \
   'SOSOS: BIOS bootloader entered x86_64 kernel' \
   'SOSOS: boot handoff and E820 map validated' \
