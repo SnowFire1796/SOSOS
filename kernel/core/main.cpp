@@ -74,11 +74,15 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     sosos::serial_write_hex(sosos::pmm_free_pages());
     sosos::serial_write("\n");
 
+    sosos::serial_write("SOSOS: initializing IDT\n");
     sosos::idt_init();
+    sosos::serial_write("SOSOS: IDT initialized\n");
+    sosos::serial_write("SOSOS: initializing dynamic VMM\n");
     if (!sosos::vmm_init()) {
         sosos::serial_write("SOSOS: FATAL: dynamic VMM initialization failed\n");
         sosos::halt_forever();
     }
+    sosos::serial_write("SOSOS: dynamic VMM initialized\n");
     if (!sosos::vmm_self_test()) {
         sosos::serial_write("SOSOS: FAIL: dynamic VMM permissions or page-fault self-test\n");
         sosos::halt_forever();
