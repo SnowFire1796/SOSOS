@@ -12,7 +12,7 @@ The x86-64 BIOS path consists of boot/bios/stage1.S and boot/bios/stage2.S.
 6. It enables PAE/PSE, EFER.LME and EFER.NXE, sets CR0.PG, enters 64-bit mode, copies the kernel to 0x100000, clears its BSS, creates BootInfoV1 at 0x5000, and jumps to the kernel entry point with the handoff pointer in RDI.
 7. The stage-2 GDT is provisional. Early in kernel startup, SOSOS loads a kernel-owned GDT from its own image before installing the IDT and before the VMM removes low-memory identity mappings.
 
-The kernel-owned GDT preserves the bootstrap selector layout (0x18 for 64-bit code and 0x20 for data), but its descriptor table resides in kernel memory. Exception delivery therefore does not depend on the stage-2 GDT remaining identity-mapped.
+The kernel-owned GDT preserves the bootstrap selector layout (0x18 for 64-bit code and 0x20 for data), adds DPL3 code/data selectors, and reserves a 16-byte descriptor for the 64-bit TSS. The kernel populates that descriptor, loads TR, and installs RSP0 plus IST1/IST2/IST3 stacks for double fault, NMI, and machine check before loading the IDT. The IDT uses those IST indices for vectors 8, 2, and 18. Exception delivery therefore does not depend on the stage-2 GDT remaining identity-mapped.
 
 The kernel image payload and its BSS-inclusive physical memory span are each bounded by the 512 KiB BIOS staging contract. The image-layout generator rejects a memory span that exceeds this limit before producing stage-2 constants.
 
