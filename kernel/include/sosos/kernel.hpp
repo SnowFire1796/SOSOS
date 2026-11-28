@@ -33,7 +33,6 @@ void scheduler_start() noexcept;
 void scheduler_yield() noexcept;
 void scheduler_tick() noexcept;
 }
-extern "C" void gdt_load() noexcept;
 extern "C" void context_switch(uint64_t** old_stack, uint64_t* new_stack) noexcept;
 extern "C" void interrupt_dispatch(uint64_t vector) noexcept;
 extern "C" void isr_default() noexcept;
