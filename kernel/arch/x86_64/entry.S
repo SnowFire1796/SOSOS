@@ -1,5 +1,7 @@
 .section .text.boot,"ax",@progbits
 .global _start
+.global boot_stack
+.global boot_stack_top
 .type _start,@function
 .extern kernel_main
 

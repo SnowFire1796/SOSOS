@@ -74,12 +74,21 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     sosos::serial_write_hex(sosos::pmm_free_pages());
     sosos::serial_write("\n");
 
-    sosos::serial_write("SOSOS: installing kernel-owned GDT\n");
-    gdt_load();
-    sosos::serial_write("SOSOS: kernel GDT installed\n");
+    sosos::serial_write("SOSOS: installing kernel GDT and TSS\n");
+    if (!sosos::tss_init() || !sosos::tss_self_test()) {
+        sosos::serial_write("SOSOS: FATAL: TSS initialization or descriptor validation failed\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: kernel GDT and TSS installed\n");
+    sosos::serial_write("SOSOS: PASS: TSS descriptor and TR validated\n");
     sosos::serial_write("SOSOS: initializing IDT\n");
     sosos::idt_init();
+    if (!sosos::idt_self_test()) {
+        sosos::serial_write("SOSOS: FATAL: IDT IST configuration failed\n");
+        sosos::halt_forever();
+    }
     sosos::serial_write("SOSOS: IDT initialized\n");
+    sosos::serial_write("SOSOS: PASS: IDT IST assignments validated\n");
     sosos::serial_write("SOSOS: initializing dynamic VMM\n");
     if (!sosos::vmm_init()) {
         sosos::serial_write("SOSOS: FATAL: dynamic VMM initialization failed\n");

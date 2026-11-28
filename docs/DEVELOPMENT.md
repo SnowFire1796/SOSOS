@@ -13,12 +13,14 @@ The kernel currently provides:
 - A dynamic 4 KiB VMM for the active bootstrap address space: map, unmap, protect, and translate operations; 2 MiB-to-4 KiB splitting; empty dynamically-created page-table reclamation; and local INVLPG invalidation.
 - NX and supervisor write-protect enforcement. Kernel text is read-only/executable, read-only data is non-executable, writable data/BSS is non-executable, and writable-executable requests through the mapping API are rejected. The first MiB is unmapped after boot metadata is consumed, except for the three bootstrap page-table pages.
 - A page-fault path that saves/restores the full general-purpose register context and can recover only explicitly armed self-test faults; unexpected faults are fatal.
-- A kernel-owned GDT installed before low-memory identity mappings are removed, plus a 256-entry IDT, exception stubs, legacy PIC remapping, and PIT IRQ0 at a requested frequency.
+- A kernel-owned GDT installed before low-memory identity mappings are removed, with reserved DPL3 selectors and a runtime-populated 64-bit TSS loaded into TR. RSP0 initially points to the bootstrap stack; IST1/IST2/IST3 use dedicated static stacks for double fault, NMI, and machine check.
+- A 256-entry IDT routes vectors 8, 2, and 18 through the corresponding TSS IST stacks. Runtime checks validate the TSS descriptor/TR and the IDT IST assignments; the critical exception paths are configured but are not deliberately fault-injected by the current boot test.
+- Legacy PIC remapping and PIT IRQ0 at a requested frequency.
 - A preemptive, round-robin kernel-thread scheduler driven by PIT IRQ0. The interrupt stub saves all general-purpose registers and the complete long-mode SS:RSP return frame into a documented ABI structure; the scheduler switches saved interrupt frames and resumes tasks with IRETQ. The kernel is compiled with `-mgeneral-regs-only`, so FPU/SIMD task-state switching is not yet required or provided.
 - Runtime self-checks for PMM allocation/free behavior, dynamic mapping and unmapping, W^X rejection, supervisor write-protect faults, NX instruction-fetch faults, executable mappings, timer delivery, and two scheduler tasks.
-- Host-executable tests for boot handoff/E820 validation, PMM range arithmetic, E820 overlap policy, bounded bitmap scanning, VMM address/permission encoding, and large-page splitting.
+- Host-executable tests for boot handoff/E820 validation, PMM range arithmetic, E820 overlap policy, bounded bitmap scanning, VMM address/permission encoding, large-page splitting, interrupt-frame layout, and TSS descriptor encoding.
 
-This is a bring-up prototype, not a production-ready microkernel. The VMM manages only the active bootstrap page-table root and only the low canonical 512 GiB. Physical addresses are limited to the current 4 GiB PMM range, and page-table frames must be below 1 GiB so the kernel can access them through the bootstrap identity map. TLB invalidation is local to the current CPU. There is no user mode, per-process address-space isolation, capability system, SMP TLB shootdown, demand paging, storage filesystem, UEFI loader, APIC timer, or scheduler priority/blocking support. The BIOS loader uses a fixed 32-sector stage-2 reservation and a 512 KiB maximum kernel staging window.
+This is a bring-up prototype, not a production-ready microkernel. The VMM manages only the active bootstrap page-table root and only the low canonical 512 GiB. Physical addresses are limited to the current 4 GiB PMM range, and page-table frames must be below 1 GiB so the kernel can access them through the bootstrap identity map. TLB invalidation is local to the current CPU. There is no user mode, per-process address-space isolation, capability system, SMP TLB shootdown, demand paging, storage filesystem, UEFI loader, APIC timer, or scheduler priority/blocking support. TSS RSP0 is not yet switched with scheduler threads, and static IST stacks have no guard pages. The BIOS loader uses a fixed 32-sector stage-2 reservation and a 512 KiB maximum kernel staging window.
 
 ## Required host tools
 
@@ -36,7 +38,7 @@ This is a bring-up prototype, not a production-ready microkernel. The VMM manage
     # or run both suites:
     make test
 
-The image is build/sosos.img; the kernel ELF is build/sosos-kernel.elf. make test-static validates image layout, the BIOS signature, ELF architecture/segments/symbols, boot handoff/E820 validation, PMM range arithmetic, bitmap scanning, VMM paging helpers, interrupt-frame ABI layout, and image-builder edge cases. make test-qemu boots the raw disk image under QEMU TCG, captures COM1 output, and requires the kernel's PMM, VMM permission/page-fault, timer, and preemptive-scheduler success markers.
+The image is build/sosos.img; the kernel ELF is build/sosos-kernel.elf. make test-static validates image layout, the BIOS signature, ELF architecture/segments/symbols, boot handoff/E820 validation, PMM range arithmetic, bitmap scanning, VMM paging helpers, interrupt-frame ABI layout, TSS descriptor encoding, and image-builder edge cases. make test-qemu boots the raw disk image under QEMU TCG, captures COM1 output, and requires the kernel's PMM, VMM permission/page-fault, timer, and preemptive-scheduler success markers.
 
 If QEMU is unavailable, the image can still be built and statically checked, but **no runtime boot claim can be made**. Install QEMU on Debian/Ubuntu with sudo apt-get install qemu-system-x86.
 
@@ -72,7 +74,7 @@ The BIOS loader stores E820 records as 24-byte entries. Before PMM initializatio
 
 ## Current VMM contract
 
-The kernel installs its own GDT in the kernel image before VMM initialization. This is required because the CPU reads the selected code-segment descriptor from the active GDT when delivering an interrupt or exception; leaving the GDT in the bootloader's low-memory area would make page-fault delivery fail after that area is unmapped. The IDT and all interrupt entry code remain in kernel-owned memory.
+The kernel installs its own GDT in the kernel image before VMM initialization. This is required because the CPU reads the selected code-segment descriptor from the active GDT when delivering an interrupt or exception; leaving the GDT in the bootloader's low-memory area would make page-fault delivery fail after that area is unmapped. The GDT reserves DPL3 selectors and a 64-bit TSS descriptor. The kernel loads TR, sets the bootstrap RSP0, and provides separate IST stacks for double fault, NMI, and machine check; the IDT assigns those stacks to vectors 8, 2, and 18. The IDT and all interrupt entry code remain in kernel-owned memory.
 
 The current VMM uses the bootloader's PML4 at 0x90000, PDPT at 0x91000, and page directory at 0x92000. It can manage page-aligned virtual addresses below 512 GiB and physical frames below 4 GiB. Page-table frames are allocated below 1 GiB because the bootstrap direct map does not cover higher physical addresses.
 
