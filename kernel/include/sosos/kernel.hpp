@@ -24,6 +24,7 @@ bool vmm_self_test() noexcept;
 bool vmm_handle_page_fault(uint64_t fault_address, uint64_t error_code,
                            uint64_t* saved_instruction_pointer) noexcept;
 bool scheduler_self_test() noexcept;
+bool gdt_init() noexcept;
 void idt_init() noexcept;
 void pit_init(uint32_t frequency_hz) noexcept;
 uint64_t timer_ticks() noexcept;
@@ -32,6 +33,7 @@ void scheduler_start() noexcept;
 void scheduler_yield() noexcept;
 void scheduler_tick() noexcept;
 }
+extern "C" void gdt_load() noexcept;
 extern "C" void context_switch(uint64_t** old_stack, uint64_t* new_stack) noexcept;
 extern "C" void interrupt_dispatch(uint64_t vector) noexcept;
 extern "C" void isr_default() noexcept;

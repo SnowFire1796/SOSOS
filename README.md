@@ -11,7 +11,7 @@ SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. 
 - Custom BIOS stage 1 and stage 2 using INT 13h EDD reads.
 - E820 discovery that rejects failed, malformed, undersized, or truncated memory maps; a versioned handoff is validated before PMM initialization.
 - x86-64 long-mode entry with a temporary 1 GiB identity map and NX enabled.
-- Freestanding C++20 kernel and Assembly interrupt/context-switch routines.
+- Freestanding C++20 kernel and Assembly interrupt/context-switch routines; the active GDT is relocated into kernel-owned memory before low identity mappings are removed.
 - Bitmap physical page allocator with reserved-range precedence and next-fit byte scanning.
 - Dynamic 4 KiB page mapping, unmapping, protection, and translation; 2 MiB pages can be split into 4 KiB tables.
 - NX and supervisor write-protect enforcement; kernel text is read-only/executable, read-only data is NX, and writable data is NX.

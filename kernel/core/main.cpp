@@ -74,6 +74,16 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     sosos::serial_write_hex(sosos::pmm_free_pages());
     sosos::serial_write("\n");
 
+    sosos::serial_write("SOSOS: installing kernel-owned GDT\n");
+    gdt_load();
+    sosos::serial_write("SOSOS: kernel GDT installed\n");
+    sosos::serial_write("SOSOS: initializing kernel GDT\n");
+    if (!sosos::gdt_init()) {
+        sosos::serial_write("SOSOS: FATAL: kernel GDT relocation failed\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: kernel GDT installed\n");
+
     sosos::serial_write("SOSOS: initializing IDT\n");
     sosos::idt_init();
     sosos::serial_write("SOSOS: IDT initialized\n");
