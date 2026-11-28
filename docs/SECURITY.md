@@ -25,14 +25,26 @@ A capability is an unforgeable reference to a specific object or operation, with
 
 Capabilities must be explicitly granted, attenuated when delegated, and revocable according to documented object semantics. Names and numeric IDs are discovery mechanisms, not authority.
 
-## 3. Process isolation
+Capability enforcement is a future kernel milestone. The current prototype must not claim that page permissions alone provide a complete sandbox or object-capability security model.
 
+## 3. Process isolation and memory permissions
+
+The intended model requires:
 - Separate user and kernel address spaces.
-- Enforce page-level read, write, and execute permissions.
-- Use guarded stacks and validate all user pointers at kernel boundaries.
-- Prevent user processes from mapping kernel memory or arbitrary physical devices.
-- Make shared memory explicit and capability-controlled.
-- Apply resource limits to prevent trivial memory, handle, IPC, and CPU exhaustion.
+- Enforced page-level read, write, and execute permissions.
+- Guarded stacks and validation of user pointers at kernel boundaries.
+- Prevention of user processes mapping kernel memory or arbitrary physical devices.
+- Explicit capability-controlled shared memory.
+- Resource limits to prevent trivial memory, handle, IPC, and CPU exhaustion.
+
+The current x86-64 bootstrap has a narrower, tested permission baseline:
+- The BIOS path verifies CPU NX support and enables EFER.NXE before paging.
+- The VMM sets CR0.WP, maps kernel text read-only/executable, maps read-only data non-executable, and maps writable data/BSS non-executable.
+- Writable-executable requests through the dynamic mapping API are rejected.
+- The first MiB is unmapped after the boot handoff and E820 data have been consumed, except for the three bootstrap page-table pages.
+- Expected write-protection and NX instruction-fetch faults are tested through an explicitly armed recovery path. Unexpected page faults remain fatal.
+
+These mechanisms do **not** yet provide process isolation. The current VMM operates on one bootstrap page-table root, has no Ring 3 transition or per-process address spaces, and invalidates TLB entries only on the current CPU. The remaining identity map covers the first GiB; it is supervisor-only, writable, and NX outside the kernel's protected sections. SMP TLB shootdown and cross-CPU page-table synchronization are not implemented.
 
 ## 4. Sandboxing and permissions
 

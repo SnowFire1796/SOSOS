@@ -3,26 +3,50 @@
 
 namespace sosos {
 namespace {
-inline void out8(uint16_t port, uint8_t value) noexcept { __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port)); }
-inline uint8_t in8(uint16_t port) noexcept { uint8_t v; __asm__ volatile("inb %1, %0" : "=a"(v) : "Nd"(port)); return v; }
-void serial_char(char c) noexcept {
-    for (uint32_t i = 0; i < 100000U; ++i) if ((in8(0x3FD) & 0x20U) != 0U) { out8(0x3F8, static_cast<uint8_t>(c)); return; }
+inline void out8(uint16_t port, uint8_t value) noexcept {
+    __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port));
+}
+inline uint8_t in8(uint16_t port) noexcept {
+    uint8_t value;
+    __asm__ volatile("inb %1, %0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+void serial_char(char value) noexcept {
+    for (uint32_t i = 0; i < 100000U; ++i) {
+        if ((in8(0x3FD) & 0x20U) != 0U) {
+            out8(0x3F8, static_cast<uint8_t>(value));
+            return;
+        }
+    }
 }
 [[noreturn]] void halt_forever() noexcept {
     for (;;) __asm__ volatile("cli; hlt");
 }
 }
 void serial_init() noexcept {
-    out8(0x3F9, 0); out8(0x3FB, 0x80); out8(0x3F8, 3); out8(0x3F9, 0);
-    out8(0x3FB, 3); out8(0x3FA, 0xC7); out8(0x3FC, 0x0B);
+    out8(0x3F9, 0);
+    out8(0x3FB, 0x80);
+    out8(0x3F8, 3);
+    out8(0x3F9, 0);
+    out8(0x3FB, 3);
+    out8(0x3FA, 0xC7);
+    out8(0x3FC, 0x0B);
 }
-void serial_write(const char* s) noexcept { while (*s) { if (*s == '\n') serial_char('\r'); serial_char(*s++); } }
-void serial_write_hex(uint64_t v) noexcept {
+void serial_write(const char* text) noexcept {
+    while (*text != '\0') {
+        if (*text == '\n') serial_char('\r');
+        serial_char(*text++);
+    }
+}
+void serial_write_hex(uint64_t value) noexcept {
     static constexpr char digits[] = "0123456789ABCDEF";
     serial_write("0x");
-    for (int shift = 60; shift >= 0; shift -= 4) serial_char(digits[(v >> static_cast<uint32_t>(shift)) & 0xFU]);
+    for (int shift = 60; shift >= 0; shift -= 4) {
+        serial_char(digits[(value >> static_cast<uint32_t>(shift)) & 0xFU]);
+    }
 }
 }
+
 extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept {
     sosos::serial_init();
     sosos::serial_write("SOSOS: BIOS bootloader entered x86_64 kernel\n");
@@ -40,19 +64,34 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     sosos::pmm_init(*info);
     const uint64_t free_before = sosos::pmm_free_pages();
     const uint64_t page = sosos::pmm_alloc_page();
-    if (page == 0U || sosos::pmm_free_pages() + 1U != free_before || sosos::pmm_free_page(0x100000U) || !sosos::pmm_free_page(page) ||
+    if (page == 0U || sosos::pmm_free_pages() + 1U != free_before ||
+        sosos::pmm_free_page(0x100000U) || !sosos::pmm_free_page(page) ||
         sosos::pmm_free_page(page)) {
         sosos::serial_write("SOSOS: FAIL: physical allocator self-test\n");
         sosos::halt_forever();
     }
-    if (!sosos::vmm_validate_boot_mapping()) {
-        sosos::serial_write("SOSOS: FAIL: initial virtual-memory map validation\n");
-        sosos::halt_forever();
-    }
-    sosos::serial_write("SOSOS: PMM + bootstrap VMM self-test PASS, free pages=");
+    sosos::serial_write("SOSOS: PMM self-test PASS, free pages=");
     sosos::serial_write_hex(sosos::pmm_free_pages());
     sosos::serial_write("\n");
+
+    sosos::serial_write("SOSOS: installing kernel-owned GDT\n");
+    gdt_load();
+    sosos::serial_write("SOSOS: kernel GDT installed\n");
+    sosos::serial_write("SOSOS: initializing IDT\n");
     sosos::idt_init();
+    sosos::serial_write("SOSOS: IDT initialized\n");
+    sosos::serial_write("SOSOS: initializing dynamic VMM\n");
+    if (!sosos::vmm_init()) {
+        sosos::serial_write("SOSOS: FATAL: dynamic VMM initialization failed\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: dynamic VMM initialized\n");
+    if (!sosos::vmm_self_test()) {
+        sosos::serial_write("SOSOS: FAIL: dynamic VMM permissions or page-fault self-test\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: PASS: dynamic VMM map/unmap, W^X, NX and page-fault recovery\n");
+
     sosos::pit_init(100U);
     sosos::serial_write("SOSOS: IDT + PIC + PIT initialized\n");
     sosos::scheduler_init();
@@ -68,15 +107,41 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     sosos::serial_write("SOSOS: BOOT TEST COMPLETE\n");
     sosos::halt_forever();
 }
+
 extern "C" void interrupt_dispatch(uint64_t vector) noexcept {
     if (vector == 32U) {
         sosos::scheduler_tick();
-        __asm__ volatile("outb %0, %1" : : "a"(static_cast<uint8_t>(0x20)), "Nd"(static_cast<uint16_t>(0x20)));
+        __asm__ volatile("outb %0, %1"
+                         :
+                         : "a"(static_cast<uint8_t>(0x20)),
+                           "Nd"(static_cast<uint16_t>(0x20)));
     }
 }
-extern "C" [[noreturn]] void exception_dispatch(uint64_t vector) noexcept {
-    sosos::serial_write("SOSOS: FATAL: CPU exception vector=");
-    sosos::serial_write_hex(vector);
+
+extern "C" void exception_dispatch(uint64_t vector, uint64_t error_code,
+                                  uint64_t* saved_instruction_pointer) noexcept {
+    if (vector == 14U) {
+        uint64_t fault_address;
+        __asm__ volatile("mov %%cr2, %0" : "=r"(fault_address));
+        sosos::serial_write("SOSOS: page-fault dispatch address=");
+        sosos::serial_write_hex(fault_address);
+        sosos::serial_write(" error=");
+        sosos::serial_write_hex(error_code);
+        sosos::serial_write("\n");
+        if (sosos::vmm_handle_page_fault(fault_address, error_code,
+                                         saved_instruction_pointer)) return;
+        sosos::serial_write("SOSOS: FATAL: page fault address=");
+        sosos::serial_write_hex(fault_address);
+    } else {
+        sosos::serial_write("SOSOS: FATAL: CPU exception vector=");
+        sosos::serial_write_hex(vector);
+    }
+    sosos::serial_write(" error=");
+    sosos::serial_write_hex(error_code);
+    sosos::serial_write(" rip=");
+    sosos::serial_write_hex(saved_instruction_pointer == nullptr
+                                ? 0U
+                                : *saved_instruction_pointer);
     sosos::serial_write("\n");
     sosos::halt_forever();
 }

@@ -4,12 +4,23 @@ log=${1:?usage: check_serial.sh serial.log}
 for marker in \
   'SOSOS: BIOS bootloader entered x86_64 kernel' \
   'SOSOS: boot handoff and E820 map validated' \
-  'SOSOS: PMM + bootstrap VMM self-test PASS' \
+  'SOSOS: PMM self-test PASS' \
+  'SOSOS: kernel GDT installed' \
+  'SOSOS: IDT initialized' \
+  'SOSOS: PASS: dynamic VMM map/unmap, W^X, NX and page-fault recovery' \
   'SOSOS: IDT + PIC + PIT initialized' \
   'SOSOS: cooperative scheduler self-test starting' \
   'SOSOS: PASS: timer IRQs observed' \
   'SOSOS: PASS: scheduler tasks completed' \
   'SOSOS: BOOT TEST COMPLETE'; do
-  grep -F "$marker" "$log" >/dev/null || { echo "FAIL: missing serial marker: $marker" >&2; cat "$log" >&2; exit 1; }
+  grep -F "$marker" "$log" >/dev/null || {
+    echo "FAIL: missing serial marker: $marker" >&2
+    cat "$log" >&2
+    if [ -f build/qemu-debug.log ]; then
+      echo '--- QEMU exception/reset trace (last 160 lines) ---' >&2
+      tail -n 160 build/qemu-debug.log >&2
+    fi
+    exit 1
+  }
 done
-echo 'PASS: QEMU serial boot, validated handoff, PMM, interrupt/timer, and scheduler markers observed'
+echo 'PASS: QEMU BIOS boot, validated E820 handoff, PMM, dynamic VMM permissions/page faults, timer, and scheduler markers observed'
