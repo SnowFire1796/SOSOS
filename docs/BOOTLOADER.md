@@ -10,6 +10,9 @@ The x86-64 BIOS path consists of boot/bios/stage1.S and boot/bios/stage2.S.
 4. Stage 2 verifies CPUID extended-leaf support and the NX feature before enabling paging. A CPU without NX support is rejected with a BIOS diagnostic.
 5. Stage 2 enables A20, loads the GDT, enters protected mode, builds temporary page tables at 0x90000, and identity maps the first GiB with 2 MiB pages. The first 2 MiB is temporarily executable so the kernel can enter; all subsequent 2 MiB regions are writable and NX.
 6. It enables PAE/PSE, EFER.LME and EFER.NXE, sets CR0.PG, enters 64-bit mode, copies the kernel to 0x100000, clears its BSS, creates BootInfoV1 at 0x5000, and jumps to the kernel entry point with the handoff pointer in RDI.
+7. The stage-2 GDT is provisional. Early in kernel startup, SOSOS loads a kernel-owned GDT from its own image before installing the IDT and before the VMM removes low-memory identity mappings.
+
+The kernel-owned GDT preserves the bootstrap selector layout (0x18 for 64-bit code and 0x20 for data), but its descriptor table resides in kernel memory. Exception delivery therefore does not depend on the stage-2 GDT remaining identity-mapped.
 
 The kernel image payload and its BSS-inclusive physical memory span are each bounded by the 512 KiB BIOS staging contract. The image-layout generator rejects a memory span that exceeds this limit before producing stage-2 constants.
 

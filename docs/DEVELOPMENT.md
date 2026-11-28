@@ -13,7 +13,7 @@ The kernel currently provides:
 - A dynamic 4 KiB VMM for the active bootstrap address space: map, unmap, protect, and translate operations; 2 MiB-to-4 KiB splitting; empty dynamically-created page-table reclamation; and local INVLPG invalidation.
 - NX and supervisor write-protect enforcement. Kernel text is read-only/executable, read-only data is non-executable, writable data/BSS is non-executable, and writable-executable requests through the mapping API are rejected. The first MiB is unmapped after boot metadata is consumed, except for the three bootstrap page-table pages.
 - A page-fault path that saves/restores the full general-purpose register context and can recover only explicitly armed self-test faults; unexpected faults are fatal.
-- A 256-entry IDT, exception stubs, legacy PIC remapping, and PIT IRQ0 at a requested frequency.
+- A kernel-owned GDT installed before low-memory identity mappings are removed, plus a 256-entry IDT, exception stubs, legacy PIC remapping, and PIT IRQ0 at a requested frequency.
 - A cooperative, round-robin kernel-thread scheduler using an x86-64 context-switch routine. PIT interrupts count ticks; they do not preemptively switch tasks.
 - Runtime self-checks for PMM allocation/free behavior, dynamic mapping and unmapping, W^X rejection, supervisor write-protect faults, NX instruction-fetch faults, executable mappings, timer delivery, and two scheduler tasks.
 - Host-executable tests for boot handoff/E820 validation, PMM range arithmetic, E820 overlap policy, bounded bitmap scanning, VMM address/permission encoding, and large-page splitting.
@@ -71,6 +71,8 @@ kernel/include/sosos/boot_info.hpp defines a 56-byte structure. The BIOS loader 
 The BIOS loader stores E820 records as 24-byte entries. Before PMM initialization, the kernel validates the handoff pointer and fixed ABI fields, bounds the map count, and rejects zero-length, zero-type, or overflowing E820 records. The E820 array remains at 0x6000; the initial first-GiB identity map is the bootstrap mapping assumption used to read it.
 
 ## Current VMM contract
+
+The kernel installs its own GDT in the kernel image before VMM initialization. This is required because the CPU reads the selected code-segment descriptor from the active GDT when delivering an interrupt or exception; leaving the GDT in the bootloader's low-memory area would make page-fault delivery fail after that area is unmapped. The IDT and all interrupt entry code remain in kernel-owned memory.
 
 The current VMM uses the bootloader's PML4 at 0x90000, PDPT at 0x91000, and page directory at 0x92000. It can manage page-aligned virtual addresses below 512 GiB and physical frames below 4 GiB. Page-table frames are allocated below 1 GiB because the bootstrap direct map does not cover higher physical addresses.
 

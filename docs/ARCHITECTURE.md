@@ -96,6 +96,8 @@ A custom bootloader is required. It will provide separate firmware paths for leg
 
 The current PMM admits only complete pages covered by enabled usable E820 entries. It then reapplies every disabled, reserved, or unknown firmware range so that reserved entries win when firmware records overlap. BootInfo v1 and E820 records are validated before PMM initialization. Allocation uses a next-fit byte-oriented bitmap scan and tracks allocated pages separately to reject invalid and duplicate frees.
 
+Before low-memory identity mappings are removed, the kernel replaces the loader's temporary GDT with a kernel-owned descriptor table in the kernel image. The IDT and interrupt gates therefore no longer depend on a descriptor table stored in the bootloader's low-memory reservation.
+
 The current x86-64 VMM now provides 4 KiB map, unmap, protection, and translation operations in the active bootstrap address space. It can split an existing 2 MiB identity mapping into 4 KiB entries, reclaims empty dynamically-created page-table levels, uses NX and CR0.WP, and rejects writable-executable mappings. The BIOS handoff enables NX before paging. Kernel text is read-only/executable, read-only data is NX, and writable data/BSS is NX. Most of the first MiB is unmapped after boot metadata has been consumed; the three bootstrap page-table pages remain identity-mapped.
 
 This is still a single-address-space bootstrap VMM: virtual addresses are limited to PML4 slot 0 (the low canonical 512 GiB), physical mappings are limited to the current 4 GiB PMM range, and page-table frames must be addressable through the first-GiB identity map. TLB invalidation is local to the current CPU. There is no Ring 3 isolation, per-process page-table root, demand paging, or SMP TLB shootdown yet.
