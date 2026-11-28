@@ -39,7 +39,8 @@ The intended model requires:
 
 The current x86-64 bootstrap has a narrower, tested permission baseline:
 - The BIOS path verifies CPU NX support and enables EFER.NXE before paging.
-- The kernel reloads a GDT stored in kernel-owned memory before low identity mappings are removed, preserving a valid descriptor table for exception/interrupt delivery.\n- The VMM sets CR0.WP, maps kernel text read-only/executable, maps read-only data non-executable, and maps writable data/BSS non-executable.
+- The kernel reloads a GDT stored in kernel-owned memory before low identity mappings are removed, preserving a valid descriptor table for exception/interrupt delivery.
+- The VMM sets CR0.WP, maps kernel text read-only/executable, maps read-only data non-executable, and maps writable data/BSS non-executable.
 - Writable-executable requests through the dynamic mapping API are rejected.
 - The first MiB is unmapped after the boot handoff and E820 data have been consumed, except for the three bootstrap page-table pages.
 - Expected write-protection and NX instruction-fetch faults are tested through an explicitly armed recovery path. Unexpected page faults remain fatal.
