@@ -7,11 +7,12 @@ The repository contains an experimental, BIOS-bootable x86-64 image and a small 
 The kernel currently provides:
 
 - COM1 serial diagnostics and fatal CPU-exception reporting.
-- Physical page allocation using a fixed 4 GiB bitmap, initialized from usable E820 ranges and with bootstrap/kernel regions reserved.
+- Physical page allocation using a fixed 4 GiB bitmap, initialized from usable E820 ranges and with bootstrap/kernel regions reserved. Usable ranges admit only fully covered pages; reserved, disabled, and unknown E820 ranges take precedence over overlapping usable records.
 - Validation of the bootloader's initial 1 GiB identity mapping.
 - A 256-entry IDT, exception stubs, legacy PIC remapping, and PIT IRQ0 at a requested frequency.
 - A cooperative, round-robin kernel-thread scheduler using an x86-64 context-switch routine. PIT interrupts count ticks; they do not preemptively switch tasks.
 - Runtime self-checks for PMM allocation/free behavior, initial page-table layout, timer delivery, and two scheduler tasks.
+- Host-executable PMM range tests for alignment, clipping at the 4 GiB tracking limit, empty ranges, and integer-overflow resistance.
 
 This is a bring-up prototype, not a production-ready microkernel. It has no user mode, process isolation, capability system, dynamic page-table manager, SMP, storage filesystem, UEFI loader, or preemptive scheduler. The BIOS loader uses a fixed 32-sector stage-2 reservation and a 512 KiB maximum kernel staging window. The initial page tables identity-map the first GiB with writable, executable 2 MiB pages; this is temporary bootstrap policy, not the final security model.
 
@@ -33,7 +34,7 @@ make test-qemu
 make test
 ```
 
-The image is `build/sosos.img`; the kernel ELF is `build/sosos-kernel.elf`. `make test-static` validates image layout, the BIOS signature, ELF architecture and symbols, and image-builder edge cases. `make test-qemu` boots the raw disk image under QEMU TCG, captures COM1 output, and requires the kernel's PMM, VMM, timer, and scheduler success markers.
+The image is `build/sosos.img`; the kernel ELF is `build/sosos-kernel.elf`. `make test-static` validates image layout, the BIOS signature, ELF architecture and symbols, PMM range arithmetic, and image-builder edge cases. `make test-qemu` boots the raw disk image under QEMU TCG, captures COM1 output, and requires the kernel's PMM, VMM, timer, and scheduler success markers.
 
 If QEMU is unavailable, the image can still be built and statically checked, but **no runtime boot claim can be made**. Install QEMU on Debian/Ubuntu with `sudo apt-get install qemu-system-x86`.
 

@@ -1,0 +1,51 @@
+#include "sosos/pmm_ranges.hpp"
+#include <cstdlib>
+#include <iostream>
+
+using sosos::memory::PageRange;
+
+static bool equal(PageRange actual, uint64_t first, uint64_t end) {
+    return actual.first == first && actual.end == end;
+}
+
+int main() {
+    using namespace sosos::memory;
+    if (!equal(fully_covered_pages(0x1003U, 0x5FFDU), 2U, 7U)) return 1;
+    if (!equal(fully_covered_pages(0x2000U, 0x3000U), 2U, 5U)) return 2;
+    if (!equal(fully_covered_pages(0x2001U, 0x0FFFU), 0U, 0U)) return 3;
+    if (!equal(reserved_pages(0x1001U, 0x1000U), 1U, 3U)) return 4;
+    if (!equal(reserved_pages(0x2000U, 0x1000U), 2U, 3U)) return 5;
+    if (!equal(reserved_pages(kPhysicalLimit - 8U, 64U),
+               (kPhysicalLimit / kPageSize) - 1U,
+               kPhysicalLimit / kPageSize)) return 6;
+    if (!equal(fully_covered_pages(kPhysicalLimit - 8U, 64U), 0U, 0U)) return 7;
+    if (!equal(reserved_pages(kPhysicalLimit, 4096U), 0U, 0U)) return 8;
+    if (!equal(fully_covered_pages(0U, 0U), 0U, 0U)) return 9;
+    if (clamp_physical_end(kPhysicalLimit - 16U, UINT64_MAX) != kPhysicalLimit) return 10;
+    if (clamp_physical_end(0x1000U, 0x2000U) != 0x3000U) return 11;
+
+    // An enabled usable range overlaps reserved, disabled, and unknown records.
+    // The second pass must revoke every page touched by those records.
+    const sosos::E820Entry map[] = {
+        {0x1000U, 0x9000U, 1U, 1U},  // usable pages 1..9
+        {0x4000U, 0x2000U, 2U, 1U},  // reserved pages 4..5
+        {0x2000U, 0x2000U, 1U, 0U},  // disabled usable pages 2..3
+        {0xA000U, 0x1000U, 99U, 1U}  // unknown page 10
+    };
+    bool free_pages[12] = {};
+    apply_e820_policy(map, 4U,
+        [&free_pages](uint64_t base, uint64_t length) noexcept {
+            const PageRange range = fully_covered_pages(base, length);
+            for (uint64_t page = range.first; page < range.end; ++page) free_pages[page] = true;
+        },
+        [&free_pages](uint64_t base, uint64_t length) noexcept {
+            const PageRange range = reserved_pages(base, length);
+            for (uint64_t page = range.first; page < range.end; ++page) free_pages[page] = false;
+        });
+    if (!free_pages[1] || free_pages[2] || free_pages[3] ||
+        free_pages[4] || free_pages[5] || !free_pages[6] ||
+        !free_pages[9] || free_pages[10]) return 12;
+
+    std::cout << "PASS: PMM range arithmetic and E820 overlap-policy tests\n";
+    return EXIT_SUCCESS;
+}
