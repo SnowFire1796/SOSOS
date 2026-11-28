@@ -83,7 +83,7 @@ bool tss_self_test() noexcept {
     if (task_register != kTssSelector ||
         tss_descriptor_base(descriptor) != reinterpret_cast<uint64_t>(&kernel_tss) ||
         tss_descriptor_limit(descriptor) != sizeof(Tss64) - 1U ||
-        (descriptor_access & 0x8FULL) != 0x8BULL ||
+        descriptor_access != 0x8BULL ||
         kernel_gdt[5] != kUserCodeDescriptor ||
         kernel_gdt[6] != kUserDataDescriptor ||
         kernel_tss.iomap_base != sizeof(Tss64) ||
