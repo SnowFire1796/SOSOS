@@ -5,8 +5,10 @@ for marker in \
   'SOSOS: BIOS bootloader entered x86_64 kernel' \
   'SOSOS: boot handoff and E820 map validated' \
   'SOSOS: PMM self-test PASS' \
-  'SOSOS: kernel GDT installed' \
+  'SOSOS: kernel GDT and TSS installed' \
+  'SOSOS: PASS: TSS descriptor and TR validated' \
   'SOSOS: IDT initialized' \
+  'SOSOS: PASS: IDT IST assignments validated' \
   'SOSOS: PASS: dynamic VMM map/unmap, W^X, NX and page-fault recovery' \
   'SOSOS: IDT + PIC + PIT initialized' \
   'SOSOS: preemptive scheduler self-test starting' \
