@@ -27,13 +27,17 @@ struct InterruptFrame {
     uint64_t rip;
     uint64_t cs;
     uint64_t rflags;
+    uint64_t rsp;
+    uint64_t ss;
 };
 
-static_assert(sizeof(InterruptFrame) == 19U * sizeof(uint64_t));
+static_assert(sizeof(InterruptFrame) == 21U * sizeof(uint64_t));
 static_assert(offsetof(InterruptFrame, vector) == 15U * sizeof(uint64_t));
 static_assert(offsetof(InterruptFrame, rip) == 16U * sizeof(uint64_t));
 static_assert(offsetof(InterruptFrame, cs) == 17U * sizeof(uint64_t));
 static_assert(offsetof(InterruptFrame, rflags) == 18U * sizeof(uint64_t));
+static_assert(offsetof(InterruptFrame, rsp) == 19U * sizeof(uint64_t));
+static_assert(offsetof(InterruptFrame, ss) == 20U * sizeof(uint64_t));
 }
 
 #endif

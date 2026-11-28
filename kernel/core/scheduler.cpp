@@ -68,6 +68,8 @@ void prepare_task(Task& task, TaskEntry entry) noexcept {
     frame->rip = reinterpret_cast<uint64_t>(&task_trampoline);
     frame->cs = 0x18U;
     frame->rflags = 0x202U;
+    frame->rsp = stack_top;
+    frame->ss = 0x20U;
     task.saved_frame = frame;
     task.state = State::Ready;
     task.entry = entry;
