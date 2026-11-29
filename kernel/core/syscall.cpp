@@ -37,17 +37,21 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=frame->rdx;
         return frame;
     }
-    case user_abi::Syscall::WaitProcess:
-        return process_wait_dispatch(frame->rdi,frame);
+    case user_abi::Syscall::WaitProcess: {
+        InterruptFrame* next=process_wait_dispatch(frame->rdi,frame);
+        if(next==frame){serial_write("SOSOS: DEBUG: WaitProcess pid=");serial_write_hex(pid);serial_write(" handle=");serial_write_hex(frame->rdi);serial_write(" result=");serial_write_hex(frame->rax);serial_write("\n");}
+        return next;
+    }
     case user_abi::Syscall::ProcessSpawn: {
         if(frame->rsi==0U||frame->rsi>4096U){
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
         }
         void* image=pmm_heap_allocate(frame->rsi);
-        if(image==nullptr){
+        if(image==nullptr){serial_write("SOSOS: DEBUG: ProcessSpawn heap allocation failed\n");
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
         if(!process_copy_from_user(image,frame->rdi,frame->rsi)){
+            serial_write("SOSOS: DEBUG: ProcessSpawn user copy failed\n");
             (void)pmm_heap_release(image);
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
@@ -55,13 +59,16 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
                                                 frame->rsi,false,false);
         (void)pmm_heap_release(image);
         frame->rax=child==0U?static_cast<uint64_t>(kErrorFault):child;
+        serial_write("SOSOS: DEBUG: ProcessSpawn parent=");serial_write_hex(pid);serial_write(" child=");serial_write_hex(child);serial_write("\n");
         return frame;
     }
     case user_abi::Syscall::ReapProcess: {
         int64_t exit_code = 0;
         if (!process_reap(frame->rdi,pid,&exit_code)) {
+            serial_write("SOSOS: DEBUG: ReapProcess denied pid=");serial_write_hex(pid);serial_write(" handle=");serial_write_hex(frame->rdi);serial_write("\n");
             frame->rax=static_cast<uint64_t>(kErrorDenied); return frame;
         }
+        serial_write("SOSOS: DEBUG: ReapProcess success pid=");serial_write_hex(pid);serial_write("\n");
         frame->rax=static_cast<uint64_t>(exit_code);
         return frame;
     }
