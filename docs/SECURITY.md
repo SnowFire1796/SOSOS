@@ -25,7 +25,7 @@ A capability is an unforgeable reference to a specific object or operation, with
 
 Capabilities must be explicitly granted, attenuated when delegated, and revocable according to documented object semantics. Names and numeric IDs are discovery mechanisms, not authority.
 
-The prototype now has a narrow kernel-managed IPC grant table: endpoint handles are generation-tagged, Send/Receive rights are checked against the kernel-tracked current process ID, and the test path exercises grant revocation and endpoint closure. This is not a general object-capability system. The Transfer right is reserved in the current enum but capability delegation/transfer is not implemented; grants are established by kernel-side test setup rather than a user-facing capability-management API. Do not equate this limited IPC authorization with complete capability enforcement or a general sandbox.
+The prototype has a narrow kernel-managed IPC grant table: endpoint handles are generation-tagged, Send/Receive/Transfer/Cancel rights are checked against the kernel-tracked current process ID, transfer attenuates delegated rights, and cancellation requires the Cancel right. User syscalls expose transfer and waiter cancellation. Endpoint creation and initial grant administration remain kernel-managed; this is not yet a general object-capability system.
 
 ## 3. Process isolation and memory permissions
 
@@ -79,6 +79,6 @@ No release may claim a security property based solely on design documents. Claim
 
 ## Current implementation boundary
 
-The prototype now has concurrent scheduled Ring 3 processes, separate page-table roots, blocking IPC receive/wakeup, endpoint close, grant revocation, and synchronous user-fault containment. This remains a single-CPU design. Local interrupt masking is not an SMP lock; TLB invalidation is local. The process, address-space, endpoint, grant, waiter, and mapping tables have fixed capacities. There is a fixed 4 MiB buddy-managed arena and a page-granular kernel heap. There is no dynamically growing heap, slab allocator, demand paging, COW, shared-memory API, memory quota, wait/reap syscall, blocking send, timeout, cancellation, or capability transfer/delegation.
+The prototype now has concurrent Ring 3 processes, separate page-table roots, ProcessSpawn/WaitProcess/ReapProcess, blocking and timed IPC send/receive, capability-authorized cancellation, attenuated endpoint-right transfer, endpoint close/revocation, and user-fault containment. It remains single-CPU with fixed-capacity tables, a fixed 4 MiB buddy arena, and a page-granular heap. There is no slab allocator, demand paging, COW, shared-memory API, per-process memory quota, or general object-capability service.
 
-The Transfer right is reserved and grant creation rejects it until transfer semantics are implemented. Do not use this prototype for untrusted workloads.
+Do not use this prototype for untrusted workloads; rights semantics, process supervision, and timeout/cancellation races need further adversarial review.

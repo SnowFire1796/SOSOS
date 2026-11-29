@@ -25,7 +25,7 @@ The kernel enters Ring 3 with IRETQ using CS=0x2B and SS=0x33. A DPL3 IDT gate a
 
 RAX carries the syscall number and return value. RDI, RSI, and RDX carry the first three arguments. R10, R8, and R9 are reserved for future arguments. The current transport is INT 0x80; SYSCALL/SYSRET MSRs are not configured.
 
-The dispatcher uses a small negative error set: -1 for invalid arguments, -2 for denied/unavailable operations, and -3 for user-memory faults. The current syscall set is deliberately small; there is no general process wait, spawn, capability-management, filesystem, or networking syscall API.
+The dispatcher uses negative errors: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled. The ABI includes bounded ProcessSpawn, parent-checked WaitProcess/ReapProcess, endpoint-right transfer, timed IPC send/receive, and Cancel-capability-gated waiter cancellation. Endpoint creation/grant setup remain kernel-managed; filesystem and networking syscalls do not exist.
 
 ## IPC model and lifecycle
 
@@ -35,8 +35,8 @@ The dispatcher uses a small negative error set: -1 for invalid arguments, -2 for
 - The syscall dispatcher checks Send/Receive rights against the current process ID obtained from kernel state. The QEMU path verifies unauthorized Send/Receive attempts are rejected.
 - IpcReceive first attempts a dequeue. If the queue is empty and the caller has Receive rights, the kernel registers a bounded waiter and blocks the current task. A successful send wakes one waiter, which resumes and retries the receive syscall.
 - Revoking a grant removes the authorization and wakes a process waiting on that endpoint. Closing an endpoint wakes all registered waiters, clears its grants and queue, and advances the generation. Process cleanup removes its grants and waiter registrations.
-- IpcSend is non-blocking. A full queue fails; there is no blocking-send path, timeout, cancellation, shared-memory transfer, or queue backpressure policy.
-- The Transfer right is reserved in the current rights enum but no capability delegation or transfer operation is implemented. Grants are installed by kernel-side test setup; there is no user-facing capability-management API or general object-capability table.
+- Send and Receive have blocking and timed variants. Timed calls accept PIT ticks in R10 and return -4 on expiry. A process with the endpoint Cancel right can cancel another process waiter, which wakes it with -5. Close/revoke wakes affected waiters; the resumed operation then fails authorization.
+- Transfer delegates only a subset of the source process's existing endpoint rights. Cancel permits a process to cancel a target waiter on that endpoint. Initial endpoint grants remain kernel-managed; there is no general user-facing object-capability table.
 
 ## QEMU acceptance coverage
 
@@ -59,7 +59,7 @@ The static suite also checks mailbox bounds and malformed message lengths. test_
 - Process creation accepts a supplied in-memory code image of at most one 4 KiB page. There is no ELF or native .sos loader, arguments, environment, relocation, or dynamic linking.
 - The user virtual mapping window is restricted to 1–2 GiB. The current direct-map assumption restricts process and page-table frames to below 1 GiB; the PMM tracks physical addresses below 4 GiB.
 - No user-visible capability create/grant/delegate/transfer API, no endpoint ownership model, and no full object-capability subsystem.
-- Blocking receive exists, but blocking send, timeout, cancellation, queue quotas/backpressure, and shared-memory IPC do not.
+- Blocking send/receive, timeout, and capability-authorized cancellation are implemented. Queue quotas/backpressure remain fixed and shared-memory IPC is not implemented.
 - The tested synchronous CPL3 exception path terminates the process; the private-page regression probe is specially recovered. Kernel-mode faults, NMI, double fault, and machine check remain fatal. Nested-fault and asynchronous device-fault recovery are not implemented.
 - The syscall ABI and process APIs are experimental and are not compatibility guarantees.
 

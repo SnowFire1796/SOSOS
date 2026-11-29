@@ -54,9 +54,9 @@ The current message contains a kernel-assigned sender process ID, a 32-bit messa
 - The process and address-space managers use fixed-capacity tables. The current process test manager holds at most four process records; the address-space manager holds eight roots; the scheduler has sixteen thread slots.
 - Process creation accepts a supplied in-memory code image of at most one 4 KiB page. There is no ELF or native .sos loader, arguments, environment, relocation, or dynamic linking.
 - User mappings are restricted to the 1–2 GiB virtual window; there is no general virtual-memory layout or demand paging.
-- Yield does not yet implement an explicit yield operation. There is no user syscall for process creation, wait/reap, endpoint creation, grant management, filesystem, or networking.
-- IPC has fixed-capacity endpoint/grant/waiter tables and queues. Receive can block and wake; send is non-blocking. Timeout, cancellation, blocking send, shared-memory transfer, capability delegation, and transfer are not implemented.
-- The current grant table is a narrow kernel-side Send/Receive authorization mechanism, not a general user-visible object-capability model. The Transfer enum value is reserved but not implemented.
+- ProcessSpawn copies a bounded user image into a child. WaitProcess blocks until an authorized child exits; ReapProcess releases the completed child and returns its exit code. There is no argument/environment support, ELF loader, endpoint creation/grant-management syscall, filesystem, or networking.
+- IPC has fixed-capacity endpoint/grant/waiter tables and queues. Send and Receive have blocking and timed variants; timed calls use R10 PIT ticks and return -4 on expiry. IpcCancel requires the endpoint Cancel right and returns -5 to the cancelled waiter. IpcTransfer delegates only a subset of the caller's existing rights.
+- The current grant table is a narrow kernel-managed endpoint-right mechanism, not a general user-visible object-capability model. Initial grants are kernel-managed; transfer is attenuating and cancellation is capability-gated.
 - Synchronous CPL3 exceptions are converted into process exit in the tested path; the deliberately armed private-page probe is recovered in place. Kernel-mode faults, NMI, double fault, and machine check remain fatal.
 - There is no SMP synchronization, remote TLB shootdown, per-CPU syscall stack, syscall tracing, or SYSCALL/SYSRET transport.
 

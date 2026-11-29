@@ -13,30 +13,30 @@ SOSOS is an experimental single-core x86-64 microkernel prototype. It has real R
 | High | PMM | Single-page allocation/free touched shared bitmaps and counters without preserving interrupt state. | Added interrupt-state-preserving guards to single-page allocate/free. CI validation required. |
 | High | IPC | Endpoint queues, waiters, endpoint slots, and grants relied implicitly on syscall interrupt-gate context for serialization. | Added interrupt-state-preserving guards to all public IPC operations. This only protects one CPU. |
 | High | Process lifecycle | Exited processes could retain IPC grants/waiter references until explicit destruction. | Added IPC cleanup at successful process-return boundary. |
-| Medium | Capability model | Transfer right was accepted although no transfer/delegation operation existed. | Transfer grants are now rejected; the bit remains reserved. |
+| Medium | Capability model | Initial grants were kernel-managed and lacked transfer. | Added attenuating endpoint-right transfer and a Cancel right; general object handles and user grant administration remain open. |
 | Medium | Resource exhaustion | Process/address-space/mapping/endpoint/grant/waiter capacities are fixed; no quotas exist. | Documented as a hard limitation. |
-| Medium | Process lifecycle ABI | No user-visible wait/join/reap syscall exists. | Remains open. |
-| Medium | IPC semantics | Blocking receive exists; blocking send, timeout, cancellation, and robust backpressure do not. | Remains open. |
+| Medium | Process lifecycle ABI | No user-visible process creation/wait/reap path existed. | Added bounded ProcessSpawn, parent-checked WaitProcess, and ReapProcess. Arguments, ELF loading, and supervision services remain open. |
+| Medium | IPC semantics | Blocking send, timed waits, and cancellation were absent. | Added blocking send, PIT-timed send/receive, and Cancel-capability-gated waiter cancellation. Queue capacities remain fixed. |
 | High | SMP | Interrupt masking is not an SMP lock; TLB invalidation is local. | Explicitly single-core only. |
 
 ## Current hard limits
 
 - Process table: four slots; address-space table: eight slots; per-space mapping records: 64.
-- Endpoint table: four slots; grant table: eight slots; receiver waiters: four per endpoint.
+- Endpoint table: four slots; grant table: eight slots; sender and receiver waiters: four each per endpoint.
 - IPC payload: 64 bytes; mailbox capacity: eight messages.
 - Physical allocator: 4 GiB bitmap PMM plus a 4 MiB buddy-managed arena below 1 GiB. Page-table and kernel-stack single-page allocations use the buddy arena.
 - An initial page-granular kernel heap is backed by buddy blocks. It is not a slab allocator, does not grow the arena, and is not yet a general small-object allocator.
-- No demand paging, COW, shared-memory API, or memory quotas.
+- No demand paging, COW, shared-memory API, or per-process memory/CPU quotas. Current process, address-space, heap, endpoint, grant, waiter, and queue capacities are hard global limits.
 - No ELF64 or native .sos loader. Process creation still accepts a small in-memory test image.
 - Synchronous CPL3 faults are contained in the tested single-thread-per-process path. Kernel faults, NMI, double fault, and machine check remain fatal.
 
 ## Required release gates
 
 1. SMP-safe locks and TLB shootdown, or an explicit single-core-only product target.
-2. Complete capability object ownership, transfer, attenuation, and revocation.
-3. Process wait/reap and deterministic cleanup on every exit path.
+2. Complete capability object ownership, user-managed grants, object handles, and revocation semantics.
+3. Extend process lifecycle with arguments/environment, executable loading, and supervision.
 4. Memory, CPU, endpoint, and handle quotas.
-5. IPC timeout/cancellation/backpressure and adversarial queue tests.
+5. Extend IPC testing with timed-send, timeout-race, cancellation-race, and adversarial queue exhaustion cases.
 6. Sanitizer-enabled host tests and fuzzing for parsers.
 7. Formal review of syscall entry, interrupt nesting, user-copy, and address-space lifetime rules.
 
