@@ -8,7 +8,7 @@ QEMU ?= qemu-system-x86_64
 CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -mgeneral-regs-only -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -fno-unwind-tables -fno-asynchronous-unwind-tables -mno-red-zone -mcmodel=kernel -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Ikernel/include
 ASFLAGS := --target=x86_64-elf -ffreestanding -fno-pic -fno-pie
 KERNEL_OBJS := $(BUILD_DIR)/entry.o $(BUILD_DIR)/gdt.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/tss.o $(BUILD_DIR)/main.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/idt.o $(BUILD_DIR)/pit.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/vmm.o
-.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack toolchain-info
+.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle toolchain-info
 all: $(BUILD_DIR)/sosos.img
 $(BUILD_DIR):
 	mkdir -p $@
@@ -18,7 +18,7 @@ $(BUILD_DIR)/gdt.o: kernel/arch/x86_64/gdt.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/interrupts.o: kernel/arch/x86_64/interrupts.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
-$(BUILD_DIR)/%.o: kernel/core/%.cpp kernel/include/sosos/boot_info.hpp kernel/include/sosos/kernel.hpp kernel/include/sosos/pmm_ranges.hpp kernel/include/sosos/boot_validation.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/interrupt_frame.hpp kernel/include/sosos/tss.hpp kernel/include/sosos/kernel_stack.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: kernel/core/%.cpp kernel/include/sosos/boot_info.hpp kernel/include/sosos/kernel.hpp kernel/include/sosos/pmm_ranges.hpp kernel/include/sosos/boot_validation.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/interrupt_frame.hpp kernel/include/sosos/tss.hpp kernel/include/sosos/kernel_stack.hpp kernel/include/sosos/thread_handle.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/sosos-kernel.elf: $(KERNEL_OBJS) linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 --build-id=none -z noexecstack -T linker/x86_64.ld $(KERNEL_OBJS) -o $@
@@ -31,8 +31,8 @@ $(BUILD_DIR)/stage1.bin: boot/bios/stage1.S boot/bios/stage1.ld | $(BUILD_DIR)
 $(BUILD_DIR)/layout.inc: $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/sosos-kernel.elf tools/gen_layout.py
 	python3 tools/gen_layout.py $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/sosos-kernel.elf $@
 $(BUILD_DIR)/stage2.bin: boot/bios/stage2.S boot/bios/stage2.ld $(BUILD_DIR)/layout.inc | $(BUILD_DIR)
-	$(CLANG) --target=i386-elf -m32 -c $< -o $(BUILD_DIR)/stage2.o
-	$(LD_LLD) -m elf_i386 -T boot/bios/stage2.ld $(BUILD_DIR)/stage2.o -o $(BUILD_DIR)/stage2.elf
+	$(CLANG) --target=i386-elf -m32 -c $< -o $@
+	$(LD_LLD) -m elf_i386 -T boot/bios/stage2.ld $(BUILD_DIR)/stage2.o -o $@
 	$(OBJCOPY) -O binary $(BUILD_DIR)/stage2.elf $@
 $(BUILD_DIR)/sosos.img: $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin tools/mkimage.py
 	python3 tools/mkimage.py $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin $@
@@ -51,7 +51,7 @@ $(BUILD_DIR)/test-vmm-paging: tests/test_vmm_paging.cpp kernel/include/sosos/vmm
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-vmm-paging: $(BUILD_DIR)/test-vmm-paging
 	$(BUILD_DIR)/test-vmm-paging
-test-static: verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack
+test-static: verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle
 	python3 -m unittest discover -s tests -p 'test_*.py' -v
 test-qemu: $(BUILD_DIR)/sosos.img
 	command -v $(QEMU) >/dev/null || { echo 'QEMU is required for test-qemu' >&2; exit 127; }
@@ -65,18 +65,19 @@ toolchain-info:
 	$(READELF) --version
 clean:
 	rm -rf $(BUILD_DIR)
-
 $(BUILD_DIR)/test-interrupt-frame: tests/test_interrupt_frame.cpp kernel/include/sosos/interrupt_frame.hpp | $(BUILD_DIR)
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-interrupt-frame: $(BUILD_DIR)/test-interrupt-frame
 	$(BUILD_DIR)/test-interrupt-frame
-
 $(BUILD_DIR)/test-tss: tests/test_tss.cpp kernel/include/sosos/tss.hpp | $(BUILD_DIR)
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-tss: $(BUILD_DIR)/test-tss
 	$(BUILD_DIR)/test-tss
-
 $(BUILD_DIR)/test-kernel-stack: tests/test_kernel_stack.cpp kernel/include/sosos/kernel_stack.hpp kernel/include/sosos/vmm_paging.hpp | $(BUILD_DIR)
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-kernel-stack: $(BUILD_DIR)/test-kernel-stack
 	$(BUILD_DIR)/test-kernel-stack
+$(BUILD_DIR)/test-thread-handle: tests/test_thread_handle.cpp kernel/include/sosos/thread_handle.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
+test-thread-handle: $(BUILD_DIR)/test-thread-handle
+	$(BUILD_DIR)/test-thread-handle
