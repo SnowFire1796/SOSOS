@@ -139,7 +139,7 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
  const uint64_t thread=thread_create_context(process_task_entry,handle);
  if(thread==0U){
   serial_write("SOSOS: DEBUG: process_spawn thread allocation failed\n");
-  if(parent_handle!=0U)(void)process_context_switch(parent_handle);
+  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
   (void)process_destroy(handle);return 0U;
  }
  process->parent_pid=parent_pid;
@@ -147,13 +147,10 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
  if(!address_space_sync_kernel_mappings(process->address_space)){
   serial_write("SOSOS: DEBUG: process_spawn kernel-map sync failed\n");
   (void)thread_terminate(thread);process->thread_finished=true;
-  if(parent_handle!=0U)(void)process_context_switch(parent_handle);
+  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
   (void)process_destroy(handle);return 0U;
  }
- if(parent_handle!=0U&&!process_context_switch(parent_handle)){
-  (void)thread_terminate(thread);process->thread_finished=true;
-  (void)process_destroy(handle);return 0U;
- }
+ if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
  return handle;
 }
 bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexcept {
