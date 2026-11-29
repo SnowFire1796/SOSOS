@@ -1,73 +1,51 @@
 #include "sosos/ipc.hpp"
 #include "sosos/kernel.hpp"
-
+#include "sosos/process.hpp"
 namespace sosos::ipc {
 namespace {
-constexpr uint32_t kEndpointCapacity = 4U;
-constexpr uint32_t kGrantCapacity = 8U;
-struct Endpoint { bool used; uint32_t generation; uint64_t handle; Mailbox<8U> mailbox; };
-struct Grant { bool used; uint64_t endpoint; uint32_t process_id; uint8_t rights; };
-Endpoint endpoints[kEndpointCapacity]{};
-Grant grants[kGrantCapacity]{};
-uint64_t test_endpoint = 0U;
-
-Endpoint* find_endpoint(uint64_t handle) noexcept {
-    for (uint32_t i=0U;i<kEndpointCapacity;++i)
-        if (endpoints[i].used && endpoints[i].handle==handle) return &endpoints[i];
-    return nullptr;
+constexpr uint32_t kEndpointCapacity=4U,kGrantCapacity=8U,kWaiterCapacity=4U;
+struct Endpoint{bool used;uint32_t generation;uint64_t handle;Mailbox<8U> mailbox;uint32_t waiters[kWaiterCapacity];};
+struct Grant{bool used;uint64_t endpoint;uint32_t process_id;uint8_t rights;};
+Endpoint endpoints[kEndpointCapacity]{};Grant grants[kGrantCapacity]{};uint64_t test_endpoint=0U;
+Endpoint* find_endpoint(uint64_t h) noexcept{for(uint32_t i=0U;i<kEndpointCapacity;++i)if(endpoints[i].used&&endpoints[i].handle==h)return &endpoints[i];return nullptr;}
+uint8_t rights_for(uint64_t h,uint32_t pid) noexcept{for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h&&grants[i].process_id==pid)return grants[i].rights;return 0U;}
+void wake_one(Endpoint& e) noexcept{for(uint32_t i=0U;i<kWaiterCapacity;++i){const uint32_t pid=e.waiters[i];if(pid==0U)continue;e.waiters[i]=0U;if(process_wake_by_id(pid))return;}}
+void wake_all(Endpoint& e) noexcept{for(uint32_t i=0U;i<kWaiterCapacity;++i){const uint32_t pid=e.waiters[i];e.waiters[i]=0U;if(pid!=0U)(void)process_wake_by_id(pid);}}
 }
-uint8_t rights_for(uint64_t endpoint, uint32_t process_id) noexcept {
-    for (uint32_t i=0U;i<kGrantCapacity;++i)
-        if (grants[i].used && grants[i].endpoint==endpoint &&
-            grants[i].process_id==process_id) return grants[i].rights;
-    return 0U;
+uint64_t create_endpoint() noexcept{
+ for(uint32_t i=0U;i<kEndpointCapacity;++i)if(!endpoints[i].used){Endpoint& e=endpoints[i];if(e.generation==0U)e.generation=1U;e.used=true;e.mailbox=Mailbox<8U>{};for(uint32_t j=0U;j<kWaiterCapacity;++j)e.waiters[j]=0U;e.handle=(static_cast<uint64_t>(e.generation)<<32U)|(static_cast<uint64_t>(i)+1ULL);return e.handle;}return 0U;
 }
+bool grant(uint64_t h,uint32_t pid,uint8_t rights) noexcept{
+ if(find_endpoint(h)==nullptr||pid==0U||(rights&static_cast<uint8_t>(~(Send|Receive|Transfer)))!=0U||rights==0U)return false;
+ for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h&&grants[i].process_id==pid){grants[i].rights=rights;return true;}
+ for(uint32_t i=0U;i<kGrantCapacity;++i)if(!grants[i].used){grants[i]={true,h,pid,rights};return true;}return false;
 }
-uint64_t create_endpoint() noexcept {
-    for (uint32_t i=0U;i<kEndpointCapacity;++i) {
-        if (endpoints[i].used) continue;
-        Endpoint& endpoint=endpoints[i];
-        if (endpoint.generation==0U) endpoint.generation=1U;
-        endpoint.used=true;
-        endpoint.handle=(static_cast<uint64_t>(endpoint.generation)<<32U) |
-                        (static_cast<uint64_t>(i)+1ULL);
-        return endpoint.handle;
-    }
-    return 0U;
+bool send(uint64_t h,uint32_t pid,const Message& m) noexcept{
+ Endpoint* e=find_endpoint(h);if(e==nullptr||!permits(rights_for(h,pid),Send)||!valid_message(m)||!e->mailbox.send(m))return false;wake_one(*e);return true;
 }
-bool grant(uint64_t endpoint, uint32_t process_id, uint8_t rights) noexcept {
-    if (find_endpoint(endpoint)==nullptr || process_id==0U ||
-        (rights & static_cast<uint8_t>(~(Send|Receive|Transfer)))!=0U || rights==0U) return false;
-    for (uint32_t i=0U;i<kGrantCapacity;++i) {
-        if (grants[i].used && grants[i].endpoint==endpoint &&
-            grants[i].process_id==process_id) { grants[i].rights=rights; return true; }
-    }
-    for (uint32_t i=0U;i<kGrantCapacity;++i) {
-        if (!grants[i].used) {
-            grants[i]={true,endpoint,process_id,rights}; return true;
-        }
-    }
-    return false;
+bool receive(uint64_t h,uint32_t pid,Message* m) noexcept{
+ Endpoint* e=find_endpoint(h);if(e==nullptr||!permits(rights_for(h,pid),Receive))return false;return e->mailbox.receive(m);
 }
-bool send(uint64_t endpoint, uint32_t process_id, const Message& message) noexcept {
-    Endpoint* target=find_endpoint(endpoint);
-    if (target==nullptr || !permits(rights_for(endpoint,process_id),Send) ||
-        !valid_message(message)) return false;
-    return target->mailbox.send(message);
+bool register_receiver_wait(uint64_t h,uint32_t pid) noexcept{
+ Endpoint* e=find_endpoint(h);if(e==nullptr||pid==0U||!permits(rights_for(h,pid),Receive)||!e->mailbox.empty())return false;
+ for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->waiters[i]==pid)return true;
+ for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->waiters[i]==0U){e->waiters[i]=pid;return true;}return false;
 }
-bool receive(uint64_t endpoint, uint32_t process_id, Message* message) noexcept {
-    Endpoint* target=find_endpoint(endpoint);
-    if (target==nullptr || !permits(rights_for(endpoint,process_id),Receive)) return false;
-    return target->mailbox.receive(message);
+bool revoke(uint64_t h,uint32_t pid) noexcept{
+ bool removed=false;for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h&&grants[i].process_id==pid){grants[i].used=false;removed=true;}
+ Endpoint* e=find_endpoint(h);if(e!=nullptr)for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->waiters[i]==pid){e->waiters[i]=0U;(void)process_wake_by_id(pid);}return removed;
 }
-bool initialize_test_channel(uint32_t sender_pid, uint32_t receiver_pid,
-                             uint64_t* endpoint_out) noexcept {
-    if (endpoint_out==nullptr || sender_pid==0U || receiver_pid==0U) return false;
-    test_endpoint=create_endpoint();
-    if (test_endpoint==0U ||
-        !grant(test_endpoint,sender_pid,Send) ||
-        !grant(test_endpoint,receiver_pid,Receive)) return false;
-    *endpoint_out=test_endpoint;
-    return true;
+bool close_endpoint(uint64_t h) noexcept{
+ Endpoint* e=find_endpoint(h);if(e==nullptr)return false;wake_all(*e);
+ for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h)grants[i].used=false;
+ e->used=false;e->handle=0U;e->mailbox=Mailbox<8U>{};++e->generation;if(e->generation==0U)e->generation=1U;return true;
+}
+void process_cleanup(uint32_t pid) noexcept{
+ if(pid==0U)return;for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].process_id==pid)grants[i].used=false;
+ for(uint32_t i=0U;i<kEndpointCapacity;++i)for(uint32_t j=0U;j<kWaiterCapacity;++j)if(endpoints[i].waiters[j]==pid)endpoints[i].waiters[j]=0U;
+}
+bool initialize_test_channel(uint32_t sender,uint32_t receiver,uint64_t* out) noexcept{
+ if(out==nullptr||sender==0U||receiver==0U)return false;test_endpoint=create_endpoint();
+ if(test_endpoint==0U||!grant(test_endpoint,sender,Send)||!grant(test_endpoint,receiver,Receive))return false;*out=test_endpoint;return true;
 }
 }

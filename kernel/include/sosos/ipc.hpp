@@ -48,6 +48,10 @@ uint64_t create_endpoint() noexcept;
 bool grant(uint64_t endpoint, uint32_t process_id, uint8_t rights) noexcept;
 bool send(uint64_t endpoint, uint32_t process_id, const Message& message) noexcept;
 bool receive(uint64_t endpoint, uint32_t process_id, Message* message) noexcept;
+bool register_receiver_wait(uint64_t endpoint, uint32_t process_id) noexcept;
+bool revoke(uint64_t endpoint, uint32_t process_id) noexcept;
+bool close_endpoint(uint64_t endpoint) noexcept;
+void process_cleanup(uint32_t process_id) noexcept;
 bool initialize_test_channel(uint32_t sender_pid, uint32_t receiver_pid,
                              uint64_t* endpoint_out) noexcept;
 }

@@ -12,6 +12,11 @@ inline constexpr uint64_t kUserSecretAddress = 0x40003000ULL;
 ProcessHandle process_create(const uint8_t* image, uint64_t image_size,
                              bool map_private_secret, bool expect_isolation_fault) noexcept;
 bool process_run(ProcessHandle handle) noexcept;
+ProcessHandle process_spawn(const uint8_t* image, uint64_t image_size, bool map_private_secret, bool expect_isolation_fault) noexcept;
+bool process_is_exited(ProcessHandle handle) noexcept;
+bool process_exit_code(ProcessHandle handle,int64_t* code) noexcept;
+bool process_wake_by_id(uint32_t process_id) noexcept;
+bool process_context_switch(ProcessHandle handle) noexcept;
 bool process_destroy(ProcessHandle handle) noexcept;
 uint32_t process_id(ProcessHandle handle) noexcept;
 AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept;

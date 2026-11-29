@@ -10,6 +10,8 @@ int main() {
  assert(out.message_id==42U && out.length==3U && out.payload[2]=='C');
  assert(box.receive(&out)); assert(!box.receive(&out)); assert(!box.receive(nullptr));
  in.length=65U; assert(!box.send(in));
+ Message hostile{};hostile.length=0xFFFFU;assert(!valid_message(hostile));
+ assert(!permits(0U,Transfer));
  assert(permits(static_cast<uint8_t>(Send|Receive),Send));
  assert(!permits(static_cast<uint8_t>(Send),Receive));
 }

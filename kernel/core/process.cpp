@@ -1,4 +1,5 @@
 #include "sosos/process.hpp"
+#include "sosos/ipc.hpp"
 #include "sosos/kernel.hpp"
 #include "sosos/tss.hpp"
 #include "sosos/user_abi.hpp"
@@ -11,6 +12,7 @@ constexpr uint64_t kUserStackTop=kUserStackAddress+vmm::kPageSize;
 struct ProcessSlot {
  bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
+ uint64_t thread_handle;
 };
 ProcessSlot processes[kProcessCapacity]{};
 int32_t current_slot=-1;
@@ -27,10 +29,15 @@ bool decode(ProcessHandle handle,uint32_t* index,ProcessSlot** process) noexcept
 ProcessHandle encode(uint32_t index,uint32_t generation) noexcept {
  return (static_cast<uint64_t>(generation)<<32U)|(static_cast<uint64_t>(index)+1ULL);
 }
+void process_task_entry(uint64_t raw) noexcept {
+ const ProcessHandle handle=raw;
+ if(!scheduler_bind_current_process(handle))return;
+ (void)process_run(handle);
+}
 }
 ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
                              bool map_private_secret,bool expect_isolation_fault) noexcept {
- if(image==nullptr||image_size==0U||image_size>vmm::kPageSize||current_slot>=0) return 0U;
+ if(image==nullptr||image_size==0U||image_size>vmm::kPageSize) return 0U;
  uint32_t index=kProcessCapacity;
  for(uint32_t i=0U;i<kProcessCapacity;++i) if(!processes[i].used){index=i;break;}
  if(index==kProcessCapacity) return 0U;
@@ -49,17 +56,20 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=next_process_id++;
  if(next_process_id==0U) next_process_id=1U;
- process.address_space=space; process.exit_code=-1;
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;
  return encode(index,process.generation);
 }
 bool process_run(ProcessHandle handle) noexcept {
  uint32_t index=0U; ProcessSlot* process=nullptr;
- if(!decode(handle,&index,&process)||process->exited||current_slot>=0) return false;
+ if(!decode(handle,&index,&process)||process->exited) return false;
  const uint64_t old_rsp0=tss_rsp0();
  if(old_rsp0==0U||!address_space_activate(process->address_space)) return false;
  current_slot=static_cast<int32_t>(index); process->exit_code=-1;
  const uint64_t result=sosos_enter_user(kUserCodeAddress,kUserStackTop-16U);
- (void)address_space_activate_kernel(); (void)tss_set_rsp0(old_rsp0);
+ (void)address_space_activate_kernel();
+ uint64_t flags;__asm__ volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");
+ (void)tss_set_rsp0(old_rsp0);(void)scheduler_set_current_user_rsp0(old_rsp0);
+ if((flags&(1ULL<<9U))!=0U)__asm__ volatile("sti":::"memory");
  current_slot=-1;
  if(result!=static_cast<uint64_t>(process->exit_code)) return false;
  process->exited=true;
@@ -69,10 +79,48 @@ bool process_run(ProcessHandle handle) noexcept {
 bool process_destroy(ProcessHandle handle) noexcept {
  uint32_t index=0U; ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process)||current_slot==static_cast<int32_t>(index)) return false;
+ if(process->thread_handle!=0U){ThreadState state=ThreadState::Free;
+  if(thread_query(process->thread_handle,&state)&&state!=ThreadState::Terminated)return false;}
+ ipc::process_cleanup(process->process_id);
  if(!address_space_destroy(process->address_space)) return false;
- process->used=false; process->address_space=0U; ++process->generation;
+ process->used=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
  if(process->generation==0U) process->generation=1U;
  return true;
+}
+ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret,bool expect_fault) noexcept {
+ const ProcessHandle handle=process_create(image,image_size,secret,expect_fault);
+ if(handle==0U)return 0U;
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(!decode(handle,&index,&process))return 0U;
+ const uint64_t thread=thread_create_context(process_task_entry,handle);
+ if(thread==0U){(void)process_destroy(handle);return 0U;}
+ if(!address_space_sync_kernel_mappings(process->address_space)){
+  (void)thread_terminate(thread);process->thread_handle=thread;(void)process_destroy(handle);return 0U;
+ }
+ process->thread_handle=thread;return handle;
+}
+bool process_is_exited(ProcessHandle handle) noexcept {
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ return decode(handle,&index,&process)&&process->exited;
+}
+bool process_exit_code(ProcessHandle handle,int64_t* code) noexcept {
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(code==nullptr||!decode(handle,&index,&process)||!process->exited)return false;
+ *code=process->exit_code;return true;
+}
+bool process_wake_by_id(uint32_t pid) noexcept {
+ if(pid==0U)return false;
+ for(uint32_t i=0U;i<kProcessCapacity;++i){ProcessSlot& p=processes[i];
+  if(p.used&&p.process_id==pid&&p.thread_handle!=0U)return thread_wake(p.thread_handle);}
+ return false;
+}
+bool process_context_switch(ProcessHandle handle) noexcept {
+ if(handle==0U){current_slot=-1;return address_space_kernel_root()==0U||address_space_activate_kernel();}
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(!decode(handle,&index,&process))return false;
+ if(process->exited){current_slot=-1;return address_space_activate_kernel();}
+ if(!address_space_activate(process->address_space))return false;
+ current_slot=static_cast<int32_t>(index);return true;
 }
 uint32_t process_id(ProcessHandle handle) noexcept {
  uint32_t index=0U; ProcessSlot* process=nullptr;
@@ -121,9 +169,19 @@ bool process_handle_user_fault(uint64_t address,uint64_t error_code,
                                uint64_t* saved_instruction_pointer) noexcept {
  if(current_slot<0||saved_instruction_pointer==nullptr) return false;
  ProcessSlot& process=processes[static_cast<uint32_t>(current_slot)];
- if(!process.expect_isolation_fault||process.isolation_fault_seen||
-    address!=kUserSecretAddress||(error_code&0x7ULL)!=0x4ULL) return false;
- *saved_instruction_pointer+=3ULL; process.isolation_fault_seen=true; return true;
+ if(process.expect_isolation_fault&&!process.isolation_fault_seen&&
+    address==kUserSecretAddress&&(error_code&0x7ULL)==0x4ULL){
+  *saved_instruction_pointer+=3ULL;process.isolation_fault_seen=true;return true;
+ }
+ if((saved_instruction_pointer[1]&3ULL)!=3ULL)return false;
+ process.exit_code=-14;
+ saved_instruction_pointer[-3]=static_cast<uint64_t>(process.exit_code);
+ saved_instruction_pointer[0]=reinterpret_cast<uint64_t>(&sosos_user_exit_stub);
+ saved_instruction_pointer[1]=kKernelCodeSelector;
+ saved_instruction_pointer[2]=0x202U;
+ saved_instruction_pointer[3]=tss_rsp0();
+ saved_instruction_pointer[4]=kKernelDataSelector;
+ return true;
 }
 uint64_t process_current_exit_code() noexcept {
  return current_slot<0?static_cast<uint64_t>(-1LL):

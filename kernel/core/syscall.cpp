@@ -3,6 +3,7 @@
 #include "sosos/kernel.hpp"
 #include "sosos/process.hpp"
 #include "sosos/user_abi.hpp"
+#include "sosos/kernel.hpp"
 
 namespace sosos {
 namespace {
@@ -62,6 +63,8 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         }
         ipc::Message message;
         if (!ipc::receive(frame->rdi,pid,&message)) {
+            if(frame->rip>=2U&&ipc::register_receiver_wait(frame->rdi,pid))
+                return scheduler_block_current(frame);
             frame->rax=static_cast<uint64_t>(kErrorDenied); return frame;
         }
         if (message.length>frame->rdx ||

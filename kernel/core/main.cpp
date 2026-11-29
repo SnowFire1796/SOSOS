@@ -160,6 +160,12 @@ extern "C" sosos::InterruptFrame* interrupt_dispatch(
 
 extern "C" void exception_dispatch(uint64_t vector, uint64_t error_code,
                                   uint64_t* saved_instruction_pointer) noexcept {
+    if (vector != 14U && vector != 2U && vector != 8U && vector != 18U &&
+        saved_instruction_pointer != nullptr &&
+        (saved_instruction_pointer[1] & 3ULL) == 3ULL &&
+        sosos::process_handle_user_fault(0U, error_code, saved_instruction_pointer)) {
+        return;
+    }
     if (vector == 14U) {
         uint64_t fault_address;
         __asm__ volatile("mov %%cr2, %0" : "=r"(fault_address));

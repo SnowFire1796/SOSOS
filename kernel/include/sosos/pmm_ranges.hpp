@@ -59,6 +59,20 @@ inline uint64_t find_free_page(const uint8_t* used_bitmap,
     return UINT64_MAX;
 }
 
+inline uint64_t find_free_run(const uint8_t* bitmap,uint64_t first_page,uint64_t end_page,uint64_t count,uint64_t alignment_pages) noexcept {
+ if(bitmap==nullptr||count==0U||alignment_pages==0U||first_page>=end_page||count>end_page-first_page)return UINT64_MAX;
+ uint64_t candidate=first_page,rem=candidate%alignment_pages;
+ if(rem!=0U){const uint64_t add=alignment_pages-rem;if(add>UINT64_MAX-candidate)return UINT64_MAX;candidate+=add;}
+ while(candidate<=end_page-count){
+  uint64_t offset=0U;
+  while(offset<count){const uint64_t page=candidate+offset;if((bitmap[page>>3U]&static_cast<uint8_t>(1U<<(page&7U)))!=0U)break;++offset;}
+  if(offset==count)return candidate;
+  const uint64_t next=candidate+offset+1U;if(next<candidate)return UINT64_MAX;candidate=next;
+  rem=candidate%alignment_pages;if(rem!=0U){const uint64_t add=alignment_pages-rem;if(add>UINT64_MAX-candidate)return UINT64_MAX;candidate+=add;}
+ }
+ return UINT64_MAX;
+}
+
 // Firmware maps may contain overlapping records. Apply all usable ranges
 // first, then re-reserve every disabled, reserved, or unknown range.
 template <typename ReleaseRange, typename ReserveRange>

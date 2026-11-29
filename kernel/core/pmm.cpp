@@ -105,6 +105,32 @@ uint64_t pmm_alloc_page_below(uint64_t physical_limit) noexcept {
     return page * memory::kPageSize;
 }
 
+uint64_t pmm_alloc_contiguous_pages(uint64_t count,uint64_t alignment_pages,uint64_t physical_limit) noexcept {
+ if(count==0U||alignment_pages==0U||count>kPageCount)return 0U;
+ uint64_t flags;__asm__ volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");
+ uint64_t end=physical_limit/memory::kPageSize;if(end>kPageCount)end=kPageCount;
+ uint64_t start=search_hint;if(start<kFirstAllocatablePage||start>=end)start=kFirstAllocatablePage;
+ uint64_t first=UINT64_MAX;
+ if(end>kFirstAllocatablePage&&count<=end-kFirstAllocatablePage){
+  first=memory::find_free_run(bitmap,start,end,count,alignment_pages);
+  if(first==UINT64_MAX&&start>kFirstAllocatablePage)first=memory::find_free_run(bitmap,kFirstAllocatablePage,start,count,alignment_pages);
+ }
+ if(first!=UINT64_MAX){for(uint64_t i=0U;i<count;++i){set_used(first+i);set_allocated(first+i);}
+  free_count-=count;search_hint=first+count;if(search_hint>=kPageCount)search_hint=kFirstAllocatablePage;}
+ if((flags&(1ULL<<9U))!=0U)__asm__ volatile("sti":::"memory");
+ return first==UINT64_MAX?0U:first*memory::kPageSize;
+}
+bool pmm_free_contiguous_pages(uint64_t base,uint64_t count) noexcept {
+ if(count==0U||(base&(memory::kPageSize-1U))!=0U||base<0x100000U||base>=kMaxPhysical)return false;
+ uint64_t flags;__asm__ volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");
+ const uint64_t first=base/memory::kPageSize;bool valid=count<=kPageCount-first;
+ for(uint64_t i=0U;valid&&i<count;++i)valid=used(first+i)&&allocated(first+i);
+ if(valid){for(uint64_t i=0U;i<count;++i){clear_allocated(first+i);set_free(first+i);}
+  free_count+=count;if(first<search_hint)search_hint=first;}
+ if((flags&(1ULL<<9U))!=0U)__asm__ volatile("sti":::"memory");
+ return valid;
+}
+
 uint64_t pmm_alloc_page() noexcept {
     return pmm_alloc_page_below(kMaxPhysical);
 }

@@ -64,7 +64,10 @@ bool tss_self_test() noexcept {
 }
 }
 extern "C" bool sosos_set_user_rsp0(uint64_t stack_pointer) noexcept {
- return sosos::tss_set_rsp0(stack_pointer);
+ uint64_t flags;__asm__ volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");
+ const bool ok=sosos::tss_set_rsp0(stack_pointer)&&sosos::scheduler_set_current_user_rsp0(stack_pointer);
+ if((flags&(1ULL<<9U))!=0U)__asm__ volatile("sti":::"memory");
+ return ok;
 }
 extern "C" uint64_t sosos_user_exit_cleanup() noexcept {
  (void)sosos::address_space_activate_kernel();

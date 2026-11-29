@@ -83,7 +83,40 @@ bool user_process_ipc_self_test() noexcept {
     !equal_bytes(received,payload,sizeof(payload))||
     !process_isolation_fault_seen(receiver)) return false;
  if(!process_destroy(sender)||!process_destroy(receiver)) return false;
- serial_write("SOSOS: PASS: capability-checked cross-process message delivery verified\n");
+ if(!ipc::close_endpoint(endpoint))return false;
+ serial_write("SOSOS: PASS: sequential capability-checked IPC baseline verified\n");
+ const uint64_t endpoint2=ipc::create_endpoint();if(endpoint2==0U)return false;
+ uint8_t sender2[128]{},receiver2[128]{};
+ const uint32_t sender2_size=build_sender(sender2,endpoint2);
+ const uint32_t receiver2_size=build_receiver(receiver2,endpoint2);
+ const ProcessHandle receiver2_handle=process_spawn(receiver2,receiver2_size,true,true);
+ const ProcessHandle sender2_handle=process_spawn(sender2,sender2_size,false,false);
+ if(receiver2_handle==0U||sender2_handle==0U)return false;
+ const uint32_t receiver2_pid=process_id(receiver2_handle),sender2_pid=process_id(sender2_handle);
+ if(receiver2_pid==0U||sender2_pid==0U||
+    !ipc::grant(endpoint2,receiver2_pid,ipc::Receive)||
+    !ipc::grant(endpoint2,sender2_pid,ipc::Send))return false;
+ scheduler_start();
+ uint8_t received2[5]{};
+ if(!process_is_exited(receiver2_handle)||!process_is_exited(sender2_handle)||
+    !process_read_memory(receiver2_handle,received2,kUserDataAddress,sizeof(received2))||
+    !equal_bytes(received2,payload,sizeof(payload))||
+    !process_isolation_fault_seen(receiver2_handle))return false;
+ uint8_t fault_image[2]={0x0FU,0x0BU};
+ const ProcessHandle faulted_process=process_spawn(fault_image,sizeof(fault_image),false,false);
+ if(faulted_process==0U)return false;
+ scheduler_start();
+ int64_t fault_exit=0;
+ if(!process_is_exited(faulted_process)||!process_exit_code(faulted_process,&fault_exit)||fault_exit!=-14)return false;
+ ipc::Message stale_message{};
+ if(!ipc::revoke(endpoint2,sender2_pid)||ipc::send(endpoint2,sender2_pid,stale_message))return false;
+ if(!ipc::close_endpoint(endpoint2)||ipc::send(endpoint2,sender2_pid,stale_message)||ipc::close_endpoint(endpoint2))return false;
+ const uint64_t replacement_endpoint=ipc::create_endpoint();
+ if(replacement_endpoint==0U||replacement_endpoint==endpoint2||!ipc::close_endpoint(replacement_endpoint))return false;
+ if(!process_destroy(receiver2_handle)||!process_destroy(sender2_handle)||
+    !process_destroy(faulted_process))return false;
+ serial_write("SOSOS: PASS: concurrent Ring 3 process preemption and blocking IPC wakeup\n");
+ serial_write("SOSOS: PASS: user exception fault isolated and process reaped\n");
  return true;
 }
 }

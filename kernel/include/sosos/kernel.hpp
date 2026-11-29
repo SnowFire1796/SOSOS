@@ -10,15 +10,19 @@ enum class ThreadState : uint8_t {
     Ready,
     Running,
     Suspended,
+    Blocked,
     Terminated
 };
 using ThreadEntry = void (*)() noexcept;
+using ThreadContextEntry = void (*)(uint64_t) noexcept;
 void serial_init() noexcept;
 void serial_write(const char* text) noexcept;
 void serial_write_hex(uint64_t value) noexcept;
 void pmm_init(const BootInfoV1& info) noexcept;
 uint64_t pmm_alloc_page() noexcept;
 uint64_t pmm_alloc_page_below(uint64_t physical_limit) noexcept;
+uint64_t pmm_alloc_contiguous_pages(uint64_t count,uint64_t alignment_pages,uint64_t physical_limit) noexcept;
+bool pmm_free_contiguous_pages(uint64_t base,uint64_t count) noexcept;
 bool pmm_free_page(uint64_t address) noexcept;
 uint64_t pmm_free_pages() noexcept;
 bool vmm_validate_boot_mapping() noexcept;
@@ -38,6 +42,11 @@ bool scheduler_init() noexcept;
 bool scheduler_stack_self_test() noexcept;
 bool scheduler_thread_lifecycle_self_test() noexcept;
 uint64_t thread_create(ThreadEntry entry) noexcept;
+uint64_t thread_create_context(ThreadContextEntry entry, uint64_t context) noexcept;
+bool thread_wake(uint64_t handle) noexcept;
+InterruptFrame* scheduler_block_current(InterruptFrame* frame) noexcept;
+bool scheduler_bind_current_process(uint64_t process_handle) noexcept;
+bool scheduler_set_current_user_rsp0(uint64_t stack_pointer) noexcept;
 bool thread_terminate(uint64_t handle) noexcept;
 bool thread_suspend(uint64_t handle) noexcept;
 bool thread_resume(uint64_t handle) noexcept;
