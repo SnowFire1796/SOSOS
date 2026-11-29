@@ -30,7 +30,7 @@ The dispatcher uses negative errors: -1 invalid arguments, -2 denied/unavailable
 ## IPC model and lifecycle
 
 - Endpoint handles encode a slot and generation. Reusing a closed endpoint increments its generation, so stale handles are rejected.
-- The current kernel tables hold at most 4 endpoints, 8 grants, and 4 receiver waiters per endpoint.
+- The current kernel tables hold at most 4 endpoints, 8 grants, and 4 sender and 4 receiver waiters per endpoint.
 - Each endpoint has a queue of 8 messages. Each message carries a kernel-assigned sender process ID, a 32-bit message ID, a 16-bit length, 16-bit flags, and up to 64 payload bytes. User code cannot supply the sender ID.
 - The syscall dispatcher checks Send/Receive rights against the current process ID obtained from kernel state. The QEMU path verifies unauthorized Send/Receive attempts are rejected.
 - IpcReceive first attempts a dequeue. If the queue is empty and the caller has Receive rights, the kernel registers a bounded waiter and blocks the current task. A successful send wakes one waiter, which resumes and retries the receive syscall.
@@ -47,9 +47,14 @@ The boot serial test requires the sequential baseline and the concurrent scenari
 3. Spawns a second sender/receiver pair as independent scheduler tasks. Both execute bounded CPU work so PIT preemption is required; the receiver faults on the sender-only private page, blocks in IpcReceive, wakes after the sender sends, and exits.
 4. Checks that multiple context switches occurred, both processes exited, the received payload matches, and the expected isolation fault was observed.
 5. Injects an invalid-opcode UD2 process and verifies that it exits with status -14 while the kernel continues.
-6. Verifies grant revocation, endpoint close, stale-handle rejection, endpoint generation reuse, and process destruction.
+6. Fills the eight-message queue, blocks the ninth sender operation, and verifies that receive wakes the sender.
+7. Runs a user parent that spawns a child, blocks in WaitProcess, observes the child's exit code, and reaps it.
+8. Transfers a restricted Send right to another process and verifies the recipient cannot delegate beyond its granted rights.
+9. Cancels a blocked receiver using a separate process holding the endpoint Cancel right.
+10. Times out a blocked receive using PIT ticks and verifies the -4 return path.
+11. Verifies grant revocation, endpoint close, stale-handle rejection, endpoint generation reuse, and process destruction.
 
-The static suite also checks mailbox bounds and malformed message lengths. test_memory_runs exercises contiguous-run alignment, fragmentation, impossible ranges, and hostile bounds. The QEMU serial assertions are the acceptance authority for the architecture-specific scheduling and fault paths.
+The static suite also checks mailbox bounds and malformed message lengths, buddy split/coalesce, allocator exhaustion, fragmentation, heap ownership, and double-free rejection. test_memory_runs exercises contiguous-run alignment, fragmentation, impossible ranges, and hostile bounds. The QEMU serial assertions are the acceptance authority for the architecture-specific scheduling and fault paths.
 
 ## Explicit limitations
 

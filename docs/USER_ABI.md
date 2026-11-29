@@ -29,7 +29,7 @@
 | RDI | argument 0 |
 | RSI | argument 1 |
 | RDX | argument 2 |
-| R10 | reserved argument 3 |
+| R10 | timeout ticks for timed IPC calls; otherwise reserved |
 | R8 | reserved argument 4 |
 | R9 | reserved argument 5 |
 | RCX / R11 | preserved by the current INT 0x80 interrupt-frame path; reserved as clobbered if a future SYSCALL transport is introduced |
@@ -39,10 +39,17 @@
 | 0 | Exit | RDI is the process exit code; returns from the user entry to its kernel task |
 | 1 | Yield | Returns success but does not currently force an immediate scheduler switch |
 | 2 | ConsoleWrite | RDI=user buffer, RDX=length; copies 1–128 bytes and writes to COM1 |
-| 3 | IpcSend | RDI=endpoint handle, RSI=user payload, RDX=length; sends up to 64 bytes and is non-blocking |
-| 4 | IpcReceive | RDI=endpoint handle, RSI=writable user buffer, RDX=capacity; receives up to 64 bytes and may block until a sender wakes the task |
+| 3 | IpcSend | RDI=endpoint handle, RSI=user payload, RDX=length; sends up to 64 bytes and blocks when the queue is full |
+| 4 | IpcReceive | RDI=endpoint handle, RSI=writable user buffer, RDX=capacity; receives up to 64 bytes and blocks when empty |
+| 5 | WaitProcess | RDI=child process handle; blocks until the child exits and returns its exit code |
+| 6 | IpcTransfer | RDI=endpoint, RSI=target process ID, RDX=subset of caller rights; attenuating transfer requires Transfer |
+| 7 | ReapProcess | RDI=exited child handle; destroys the child and returns its exit code |
+| 8 | ProcessSpawn | RDI=user image pointer, RSI=image size (1–4096 bytes); creates a child and returns its handle |
+| 9 | IpcSendTimed | Same as IpcSend; R10 is the timeout in PIT ticks, returning -4 on expiry |
+| 10 | IpcReceiveTimed | Same as IpcReceive; R10 is the timeout in PIT ticks, returning -4 on expiry |
+| 11 | IpcCancel | RDI=endpoint, RSI=target process ID; requires Cancel right and returns -5 to the cancelled waiter |
 
-The dispatcher currently uses -1 for invalid arguments, -2 for denied/unavailable operations, and -3 for user-memory faults. This small set is an implementation detail of the current prototype, not a complete standardized error namespace.
+The dispatcher uses -1 for invalid arguments, -2 for denied/unavailable operations, -3 for user-memory faults, -4 for timeout, and -5 for cancellation. These values are prototype-specific, not a standardized error namespace.
 
 ## IPC message ABI
 
