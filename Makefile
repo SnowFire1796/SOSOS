@@ -31,8 +31,8 @@ $(BUILD_DIR)/stage1.bin: boot/bios/stage1.S boot/bios/stage1.ld | $(BUILD_DIR)
 $(BUILD_DIR)/layout.inc: $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/sosos-kernel.elf tools/gen_layout.py
 	python3 tools/gen_layout.py $(BUILD_DIR)/kernel.bin $(BUILD_DIR)/sosos-kernel.elf $@
 $(BUILD_DIR)/stage2.bin: boot/bios/stage2.S boot/bios/stage2.ld $(BUILD_DIR)/layout.inc | $(BUILD_DIR)
-	$(CLANG) --target=i386-elf -m32 -c $< -o $@
-	$(LD_LLD) -m elf_i386 -T boot/bios/stage2.ld $(BUILD_DIR)/stage2.o -o $@
+	$(CLANG) --target=i386-elf -m32 -c $< -o $(BUILD_DIR)/stage2.o
+	$(LD_LLD) -m elf_i386 -T boot/bios/stage2.ld $(BUILD_DIR)/stage2.o -o $(BUILD_DIR)/stage2.elf
 	$(OBJCOPY) -O binary $(BUILD_DIR)/stage2.elf $@
 $(BUILD_DIR)/sosos.img: $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin tools/mkimage.py
 	python3 tools/mkimage.py $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin $@
