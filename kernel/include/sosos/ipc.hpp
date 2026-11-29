@@ -1,0 +1,31 @@
+#ifndef SOSOS_IPC_HPP
+#define SOSOS_IPC_HPP
+#include <stdint.h>
+namespace sosos::ipc {
+inline constexpr uint32_t kPayloadBytes = 64U;
+enum Right : uint8_t { Send = 1U, Receive = 2U, Transfer = 4U };
+struct Message { uint64_t sender; uint32_t message_id; uint16_t length; uint16_t flags; uint8_t payload[kPayloadBytes]; };
+constexpr bool valid_message(const Message& m) noexcept { return m.length <= kPayloadBytes; }
+constexpr bool permits(uint8_t rights, Right requested) noexcept { return (rights & static_cast<uint8_t>(requested)) != 0U; }
+template <uint32_t Capacity> class Mailbox {
+    static_assert(Capacity > 0U, "mailbox capacity must be nonzero");
+public:
+    constexpr Mailbox() noexcept : head_(0U), tail_(0U), count_(0U) {}
+    bool send(const Message& message) noexcept {
+        if (!valid_message(message) || count_ == Capacity) return false;
+        messages_[tail_] = message; tail_ = (tail_ + 1U) % Capacity; ++count_; return true;
+    }
+    bool receive(Message* out) noexcept {
+        if (out == nullptr || count_ == 0U) return false;
+        *out = messages_[head_]; head_ = (head_ + 1U) % Capacity; --count_; return true;
+    }
+    constexpr uint32_t size() const noexcept { return count_; }
+    constexpr uint32_t capacity() const noexcept { return Capacity; }
+    constexpr bool empty() const noexcept { return count_ == 0U; }
+    constexpr bool full() const noexcept { return count_ == Capacity; }
+private:
+    Message messages_[Capacity]{};
+    uint32_t head_; uint32_t tail_; uint32_t count_;
+};
+}
+#endif

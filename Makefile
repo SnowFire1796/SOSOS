@@ -8,7 +8,7 @@ QEMU ?= qemu-system-x86_64
 CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -mgeneral-regs-only -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -fno-unwind-tables -fno-asynchronous-unwind-tables -mno-red-zone -mcmodel=kernel -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Ikernel/include
 ASFLAGS := --target=x86_64-elf -ffreestanding -fno-pic -fno-pie
 KERNEL_OBJS := $(BUILD_DIR)/entry.o $(BUILD_DIR)/gdt.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/tss.o $(BUILD_DIR)/main.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/idt.o $(BUILD_DIR)/pit.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/vmm.o
-.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi toolchain-info
+.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc toolchain-info
 all: $(BUILD_DIR)/sosos.img
 $(BUILD_DIR):
 	mkdir -p $@
@@ -18,7 +18,7 @@ $(BUILD_DIR)/gdt.o: kernel/arch/x86_64/gdt.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/interrupts.o: kernel/arch/x86_64/interrupts.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
-$(BUILD_DIR)/%.o: kernel/core/%.cpp kernel/include/sosos/boot_info.hpp kernel/include/sosos/kernel.hpp kernel/include/sosos/pmm_ranges.hpp kernel/include/sosos/boot_validation.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/interrupt_frame.hpp kernel/include/sosos/tss.hpp kernel/include/sosos/kernel_stack.hpp kernel/include/sosos/thread_handle.hpp kernel/include/sosos/user_abi.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/%.o: kernel/core/%.cpp kernel/include/sosos/boot_info.hpp kernel/include/sosos/kernel.hpp kernel/include/sosos/pmm_ranges.hpp kernel/include/sosos/boot_validation.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/interrupt_frame.hpp kernel/include/sosos/tss.hpp kernel/include/sosos/kernel_stack.hpp kernel/include/sosos/thread_handle.hpp kernel/include/sosos/user_abi.hpp kernel/include/sosos/address_space.hpp kernel/include/sosos/process_handle.hpp kernel/include/sosos/ipc.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/sosos-kernel.elf: $(KERNEL_OBJS) linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 --build-id=none -z noexecstack -T linker/x86_64.ld $(KERNEL_OBJS) -o $@
@@ -51,7 +51,7 @@ $(BUILD_DIR)/test-vmm-paging: tests/test_vmm_paging.cpp kernel/include/sosos/vmm
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-vmm-paging: $(BUILD_DIR)/test-vmm-paging
 	$(BUILD_DIR)/test-vmm-paging
-test-static: verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi
+test-static: verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc
 	python3 -m unittest discover -s tests -p 'test_*.py' -v
 test-qemu: $(BUILD_DIR)/sosos.img
 	command -v $(QEMU) >/dev/null || { echo 'QEMU is required for test-qemu' >&2; exit 127; }
@@ -85,3 +85,16 @@ $(BUILD_DIR)/test-user-abi: tests/test_user_abi.cpp kernel/include/sosos/user_ab
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-user-abi: $(BUILD_DIR)/test-user-abi
 	$(BUILD_DIR)/test-user-abi
+
+$(BUILD_DIR)/test-address-space: tests/test_address_space.cpp kernel/include/sosos/address_space.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
+test-address-space: $(BUILD_DIR)/test-address-space
+	$(BUILD_DIR)/test-address-space
+$(BUILD_DIR)/test-process-handle: tests/test_process_handle.cpp kernel/include/sosos/process_handle.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
+test-process-handle: $(BUILD_DIR)/test-process-handle
+	$(BUILD_DIR)/test-process-handle
+$(BUILD_DIR)/test-ipc: tests/test_ipc.cpp kernel/include/sosos/ipc.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
+test-ipc: $(BUILD_DIR)/test-ipc
+	$(BUILD_DIR)/test-ipc
