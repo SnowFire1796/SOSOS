@@ -2,7 +2,7 @@
 
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
-> **Status:** Experimental x86-64 BIOS bootable prototype. The current image includes a freestanding kernel, fail-closed BIOS/E820 handoff validation, bitmap physical-memory allocation, a dynamic 4 KiB virtual-memory manager, NX and W^X page permissions, page-fault recovery tests, interrupt/timer support, a preemptive round-robin kernel-thread scheduler, a loaded x86-64 TSS with dedicated IST exception stacks, and PMM-backed guarded kernel stacks with scheduler-selected TSS.RSP0 for the two kernel test threads. It is not production-ready, and the UEFI path is not implemented.
+> **Status:** Experimental x86-64 BIOS bootable prototype. The current image includes a freestanding kernel, fail-closed BIOS/E820 handoff validation, bitmap physical-memory allocation, a dynamic 4 KiB virtual-memory manager, NX and W^X page permissions, page-fault recovery tests, interrupt/timer support, a preemptive round-robin kernel-thread scheduler, a loaded x86-64 TSS with dedicated IST exception stacks, PMM-backed guarded kernel stacks with scheduler-selected TSS.RSP0, and a fixed-capacity thread manager with generation-tagged handles and dynamic create/terminate/suspend/resume operations. It is not production-ready, and the UEFI path is not implemented.
 
 SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. Compatibility with software from other operating systems is intended to be provided by separate runtimes and ABI layers.
 
