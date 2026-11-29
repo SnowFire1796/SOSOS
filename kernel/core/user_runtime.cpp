@@ -25,17 +25,19 @@ void mov_rsi(uint8_t* c,uint32_t& n,uint64_t v) noexcept {
 void mov_rdx(uint8_t* c,uint32_t& n,uint32_t v) noexcept {
  emit8(c,n,0x48U);emit8(c,n,0xC7U);emit8(c,n,0xC2U);emit32(c,n,v);
 }
-uint32_t build_sender(uint8_t* code,uint64_t endpoint) noexcept {
- uint32_t n=0U;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcSend));
+uint32_t build_sender(uint8_t* code,uint64_t endpoint,bool stress=false) noexcept {
+ uint32_t n=0U;
+ if(stress){emit8(code,n,0xB9U);emit32(code,n,0x00800000U);emit8(code,n,0xFFU);emit8(code,n,0xC9U);emit8(code,n,0x75U);emit8(code,n,0xFCU);}mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcSend));
  mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,5U);
  emit8(code,n,0xCDU);emit8(code,n,0x80U);
  mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
  emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
  return n;
 }
-uint32_t build_receiver(uint8_t* code,uint64_t endpoint) noexcept {
+uint32_t build_receiver(uint8_t* code,uint64_t endpoint,bool stress=false) noexcept {
  uint32_t n=0U;emit8(code,n,0x48U);emit8(code,n,0xB8U);emit64(code,n,kUserSecretAddress);
  emit8(code,n,0x48U);emit8(code,n,0x8BU);emit8(code,n,0x00U);
+ if(stress){emit8(code,n,0xB9U);emit32(code,n,0x00800000U);emit8(code,n,0xFFU);emit8(code,n,0xC9U);emit8(code,n,0x75U);emit8(code,n,0xFCU);}
  mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcReceive));
  mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,ipc::kPayloadBytes);
  emit8(code,n,0xCDU);emit8(code,n,0x80U);
@@ -87,16 +89,18 @@ bool user_process_ipc_self_test() noexcept {
  serial_write("SOSOS: PASS: sequential capability-checked IPC baseline verified\n");
  const uint64_t endpoint2=ipc::create_endpoint();if(endpoint2==0U)return false;
  uint8_t sender2[128]{},receiver2[128]{};
- const uint32_t sender2_size=build_sender(sender2,endpoint2);
- const uint32_t receiver2_size=build_receiver(receiver2,endpoint2);
- const ProcessHandle receiver2_handle=process_spawn(receiver2,receiver2_size,true,true);
+ const uint32_t sender2_size=build_sender(sender2,endpoint2,true);
+ const uint32_t receiver2_size=build_receiver(receiver2,endpoint2,true);
+ const ProcessHandle receiver2_handle=process_spawn(receiver2,receiver2_size,false,true);
  const ProcessHandle sender2_handle=process_spawn(sender2,sender2_size,false,false);
  if(receiver2_handle==0U||sender2_handle==0U)return false;
  const uint32_t receiver2_pid=process_id(receiver2_handle),sender2_pid=process_id(sender2_handle);
  if(receiver2_pid==0U||sender2_pid==0U||
     !ipc::grant(endpoint2,receiver2_pid,ipc::Receive)||
     !ipc::grant(endpoint2,sender2_pid,ipc::Send))return false;
+ const uint64_t switches_before=scheduler_context_switch_count();
  scheduler_start();
+ if(scheduler_context_switch_count()<switches_before+4U)return false;
  uint8_t received2[5]{};
  if(!process_is_exited(receiver2_handle)||!process_is_exited(sender2_handle)||
     !process_read_memory(receiver2_handle,received2,kUserDataAddress,sizeof(received2))||

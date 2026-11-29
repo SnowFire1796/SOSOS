@@ -509,6 +509,9 @@ InterruptFrame* scheduler_timer_interrupt(InterruptFrame* frame) noexcept {
  if(next!=previous)__atomic_add_fetch(&context_switches,1ULL,__ATOMIC_RELAXED);
  return incoming.saved_frame;
 }
+uint64_t scheduler_context_switch_count() noexcept {
+ return __atomic_load_n(&context_switches,__ATOMIC_RELAXED);
+}
 bool scheduler_self_test() noexcept {
     ThreadState state = ThreadState::Free;
     const bool probe_reaped = lifecycle_probe_handle != 0U &&

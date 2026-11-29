@@ -61,6 +61,7 @@ bool idt_self_test() noexcept;
 void pit_init(uint32_t frequency_hz) noexcept;
 uint64_t timer_ticks() noexcept;
 void scheduler_start() noexcept;
+uint64_t scheduler_context_switch_count() noexcept;
 InterruptFrame* scheduler_timer_interrupt(InterruptFrame* frame) noexcept;
 void scheduler_tick() noexcept;
 }
