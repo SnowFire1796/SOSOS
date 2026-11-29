@@ -5,7 +5,7 @@ for marker in \
   'SOSOS: BIOS bootloader entered x86_64 kernel' \
   'SOSOS: boot handoff and E820 map validated' \
   'SOSOS: PMM self-test PASS' \
-  'SOSOS: PASS: contiguous PMM allocation and all-or-nothing free validation' \\
+  'SOSOS: PASS: contiguous PMM allocation and all-or-nothing free validation' \
   'SOSOS: PASS: buddy allocator and kernel heap allocation/free' \
   'SOSOS: PASS: address-space mapping ownership, unmap, and reclamation' \
   'SOSOS: kernel GDT and TSS installed' \
@@ -25,7 +25,7 @@ for marker in \
   'SOSOS: PASS: Ring 3 sender executed syscall IPC_SEND and exited' \
   'SOSOS: PASS: Ring 3 receiver handled isolation page fault and IPC_RECEIVE' \
   'SOSOS: PASS: sequential capability-checked IPC baseline verified' \
-  'SOSOS: PASS: concurrent Ring 3 process preemption and blocking IPC wakeup' \\
+  'SOSOS: PASS: concurrent Ring 3 process preemption and blocking IPC wakeup' \
   'SOSOS: PASS: blocking IPC send backpressure and wakeup' \
   'SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess' \
   'SOSOS: PASS: attenuated IPC capability transfer and delegation denial' \
