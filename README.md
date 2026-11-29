@@ -2,7 +2,7 @@
 
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
-> **Status:** Experimental x86-64 BIOS-bootable prototype. The QEMU acceptance path now covers isolated CPL3 processes, preemptive scheduling across process tasks, blocking IPC receive/wakeup, endpoint grant revocation and closure, and synchronous user-exception containment. These are bounded bring-up mechanisms, not a production-ready process/security subsystem; UEFI is not implemented.
+> **Status:** Experimental x86-64 BIOS-bootable prototype. QEMU acceptance covers isolated concurrent Ring 3 processes, process spawn/wait/reap, buddy-backed memory allocation, blocking and timed IPC, attenuated capability transfer, authorized cancellation, and user-fault containment. These are bounded bring-up mechanisms, not a production-ready process/security subsystem; UEFI is not implemented.
 
 SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. Compatibility with software from other operating systems is intended to be provided by separate runtimes and ABI layers.
 
