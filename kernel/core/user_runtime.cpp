@@ -182,11 +182,11 @@ bool user_process_ipc_self_test() noexcept {
  const uint32_t burst_receiver_size=build_receiver_burst(burst_receiver,burst_endpoint);
  const ProcessHandle burst_sender_handle=process_spawn(burst_sender,burst_sender_size,false,false);
  const ProcessHandle burst_receiver_handle=process_spawn(burst_receiver,burst_receiver_size,false,true);
- if(burst_sender_handle==0U||burst_receiver_handle==0U)return false;
+ if(burst_sender_handle==0U||burst_receiver_handle==0U){serial_write("SOSOS: DEBUG: burst process spawn failed\n");return false;}
  const uint32_t burst_sender_pid=process_id(burst_sender_handle),burst_receiver_pid=process_id(burst_receiver_handle);
  if(!ipc::grant(burst_endpoint,burst_sender_pid,ipc::Send)||
     !ipc::grant(burst_endpoint,burst_receiver_pid,ipc::Receive)||
-    !process_write_memory(burst_sender_handle,kUserDataAddress,payload,sizeof(payload)))return false;
+    !process_write_memory(burst_sender_handle,kUserDataAddress,payload,sizeof(payload))){serial_write("SOSOS: DEBUG: burst grant or data setup failed\n");return false;}
  scheduler_start();
  int64_t burst_sender_exit=0,burst_receiver_exit=0;
  if(!process_is_exited(burst_sender_handle)){serial_write("SOSOS: DEBUG: burst sender did not exit\n");return false;}
