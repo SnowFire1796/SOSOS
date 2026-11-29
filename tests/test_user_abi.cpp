@@ -1,0 +1,56 @@
+#include "sosos/user_abi.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <limits>
+
+int main() {
+    using namespace sosos::user_abi;
+
+    if (!is_user_address(kUserAddressMin) ||
+        !is_user_address(kUserAddressMax) ||
+        is_user_address(0U) ||
+        is_user_address(kUserAddressMin - 1U) ||
+        is_user_address(kUserAddressMax + 1U)) {
+        return EXIT_FAILURE;
+    }
+
+    if (!is_user_range(kUserAddressMin, 1U) ||
+        !is_user_range(kUserAddressMax, 1U) ||
+        !is_user_range(kUserAddressMax - 15U, 16U) ||
+        is_user_range(kUserAddressMax, 2U) ||
+        is_user_range(kUserAddressMin - 1U, 1U) ||
+        is_user_range(std::numeric_limits<uint64_t>::max() - 3U, 8U) ||
+        !is_user_range(0U, 0U) ||
+        !is_user_range(kUserAddressMin, 0U)) {
+        return EXIT_FAILURE;
+    }
+
+    const uint64_t unsafe_flags = ~0ULL;
+    const uint64_t safe_flags = sanitize_user_rflags(unsafe_flags);
+    if ((safe_flags & (kRflagsInterruptEnable | kRflagsReservedOne)) !=
+            (kRflagsInterruptEnable | kRflagsReservedOne) ||
+        (safe_flags & ~ (kUserRflagsArithmeticMask |
+                         kRflagsInterruptEnable |
+                         kRflagsReservedOne)) != 0U) {
+        return EXIT_FAILURE;
+    }
+
+    const ReturnContext valid{kUserAddressMin, kUserAddressMax & ~0xFULL, 0U};
+    const ReturnContext bad_rip{0x0000800000000000ULL, valid.stack_pointer, 0U};
+    const ReturnContext bad_rsp{valid.instruction_pointer, 0x10001ULL, 0U};
+    if (!valid_return_context(valid) ||
+        valid_return_context(bad_rip) ||
+        valid_return_context(bad_rsp)) {
+        return EXIT_FAILURE;
+    }
+
+    if (!is_known_syscall(static_cast<uint64_t>(Syscall::Exit)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::ConsoleWrite)) ||
+        is_known_syscall(kSyscallCount)) {
+        return EXIT_FAILURE;
+    }
+
+    std::cout << "PASS: user ABI v1 bounds, overflow, RFLAGS, return context, and syscall IDs\n";
+    return EXIT_SUCCESS;
+}
