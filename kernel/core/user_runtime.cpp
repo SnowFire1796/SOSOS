@@ -189,9 +189,12 @@ bool user_process_ipc_self_test() noexcept {
     !process_write_memory(burst_sender_handle,kUserDataAddress,payload,sizeof(payload)))return false;
  scheduler_start();
  int64_t burst_sender_exit=0,burst_receiver_exit=0;
- if(!process_is_exited(burst_sender_handle)||!process_is_exited(burst_receiver_handle)||
-    !process_exit_code(burst_sender_handle,&burst_sender_exit)||burst_sender_exit!=0||
-    !process_exit_code(burst_receiver_handle,&burst_receiver_exit)||burst_receiver_exit!=0)return false;
+ if(!process_is_exited(burst_sender_handle)){serial_write("SOSOS: DEBUG: burst sender did not exit\n");return false;}
+ if(!process_is_exited(burst_receiver_handle)){serial_write("SOSOS: DEBUG: burst receiver did not exit\n");return false;}
+ if(!process_exit_code(burst_sender_handle,&burst_sender_exit)||burst_sender_exit!=0){
+  serial_write("SOSOS: DEBUG: burst sender exit code=");serial_write_hex(static_cast<uint64_t>(burst_sender_exit));serial_write("\n");return false;}
+ if(!process_exit_code(burst_receiver_handle,&burst_receiver_exit)||burst_receiver_exit!=0){
+  serial_write("SOSOS: DEBUG: burst receiver exit code=");serial_write_hex(static_cast<uint64_t>(burst_receiver_exit));serial_write("\n");return false;}
  if(!process_reap(burst_sender_handle,0U,&burst_sender_exit)||
     !process_reap(burst_receiver_handle,0U,&burst_receiver_exit))return false;
  if(!ipc::close_endpoint(burst_endpoint))return false;
