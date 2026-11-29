@@ -160,7 +160,9 @@ bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexce
     process->parent_pid!=caller_pid)return false;
  if(process->thread_handle!=0U&&!process->thread_finished)return false;
  *code=process->exit_code;
- return process_destroy(handle);
+ const bool destroyed=process_destroy(handle);
+ serial_write("SOSOS: DEBUG: reap current_slot=");serial_write_hex(static_cast<uint64_t>(current_slot));serial_write(" caller=");serial_write_hex(caller_pid);serial_write(" result=");serial_write_hex(destroyed?1U:0U);serial_write("\\n");
+ return destroyed;
 }
 InterruptFrame* process_wait_dispatch(ProcessHandle handle,InterruptFrame* frame) noexcept {
  if(frame==nullptr)return frame;
@@ -256,6 +258,7 @@ bool process_take_ipc_cancelled(uint32_t pid) noexcept {
  return false;
 }
 void process_request_exit(InterruptFrame* frame,int64_t code) noexcept {
+ serial_write("SOSOS: DEBUG: process exit current_slot=");serial_write_hex(static_cast<uint64_t>(current_slot));serial_write(" code=");serial_write_hex(static_cast<uint64_t>(code));serial_write("\\n");
  if(frame==nullptr||current_slot<0) return;
  ProcessSlot& process=processes[static_cast<uint32_t>(current_slot)];
  process.exit_code=code; frame->rip=reinterpret_cast<uint64_t>(&sosos_user_exit_stub);
