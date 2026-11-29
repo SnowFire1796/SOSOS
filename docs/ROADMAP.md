@@ -58,7 +58,7 @@ An experimental x86-64 process/IPC path is implemented and exercised by QEMU BIO
 Remaining deliverables:
 - ELF and native .sos image loading, arguments, environment, relocation, and dynamic linking.
 - Process arguments/environment, executable-loader integration, richer parent/child supervision, and resource ownership beyond the fixed process manager.
-- Queue backpressure policy, per-process quotas, IPC denial-of-service controls, and timed-send/cancellation race hardening.
+- Queue backpressure policy, per-process memory/CPU quotas, IPC denial-of-service controls, and timed-send/cancellation race hardening.
 - A general capability object model, endpoint ownership, user-space grant creation/management, and object handles. Current Send/Receive/Transfer/Cancel grants remain narrow prototype mechanisms.
 - Minimal service manager and init process, including service restart policy.
 - Resource limits, audit events, broader fault recovery, SMP-safe synchronization, and remote TLB shootdown.
@@ -178,7 +178,7 @@ A feature is done only when:
 - **Phase 0:** Makefile build, flat BIOS image assembly, static image checks, Python image-layout tests, and QEMU serial-test harness are implemented. CI installs QEMU and runs the boot test; tool versions are not yet pinned.
 - **Phase 1:** An experimental x86-64 BIOS stage 1/2 path performs EDD loading, fail-closed E820 discovery, NX capability detection, A20 enablement, long-mode transition, and a versioned handoff. Runtime QEMU evidence is required before Phase 1 exit criteria are met; UEFI is not implemented.
 - **Phase 2:** Bitmap PMM, a fixed 4 MiB buddy-managed arena, a page-granular kernel heap, validated bootstrap page tables, dynamic 4 KiB mapping/protection, 2 MiB splitting, NX/W^X policy, controlled page-fault recovery, IDT/PIC/PIT, preemptive round-robin kernel-thread scheduling, a loaded x86-64 TSS, dedicated IST routing, PMM-backed guarded thread stacks, and scheduler-integrated TSS.RSP0 are implemented and covered by the BIOS/QEMU acceptance path. The thread manager has generation-tagged handles, dynamic create/terminate/suspend/resume, stale-handle rejection, and deferred stack reclamation. The core single-CPU bring-up is established; UEFI, APIC, SMP, and guarded IST stacks remain open.
-- **Phase 3:** A bounded x86-64 process/IPC implementation is present. QEMU covers concurrent processes, process spawn/wait/reap, blocking send/receive, attenuating capability transfer, authorized cancellation, timed receive, endpoint close/revocation, stale-generation rejection, and user-fault containment. Fixed capacities, executable loading, general capability object management, per-process quotas, service management, and SMP support remain incomplete.
+- **Phase 3:** A bounded x86-64 process/IPC implementation is present. QEMU covers concurrent processes, process spawn/wait/reap, blocking send/receive, attenuating capability transfer, authorized cancellation, timed receive, endpoint close/revocation, stale-generation rejection, and user-fault containment. Fixed capacities, executable loading, general capability object management, per-process memory/CPU quotas, service management, and SMP support remain incomplete.
 
 
 ## Concurrent User Processes & Memory Manager v2

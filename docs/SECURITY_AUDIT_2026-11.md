@@ -22,11 +22,11 @@ SOSOS is an experimental single-core x86-64 microkernel prototype. It has real R
 ## Current hard limits
 
 - Process table: four slots; address-space table: eight slots; per-space mapping records: 64.
-- Endpoint table: four slots; grant table: eight slots; sender and receiver waiters: four each per endpoint.
+- Endpoint table: four slots; grant table: eight slots and at most three grants per process; sender and receiver waiters: four each per endpoint.
 - IPC payload: 64 bytes; mailbox capacity: eight messages.
 - Physical allocator: 4 GiB bitmap PMM plus a 4 MiB buddy-managed arena below 1 GiB. Page-table and kernel-stack single-page allocations use the buddy arena.
 - An initial page-granular kernel heap is backed by buddy blocks. It is not a slab allocator, does not grow the arena, and is not yet a general small-object allocator.
-- No demand paging, COW, shared-memory API, or per-process memory/CPU quotas. Current process, address-space, heap, endpoint, grant, waiter, and queue capacities are hard global limits.
+- No demand paging, COW, shared-memory API, or per-process memory/CPU quotas. The per-process endpoint-grant quota is three; other process, address-space, heap, endpoint, waiter, and queue capacities are fixed limits.
 - No ELF64 or native .sos loader. Process creation still accepts a small in-memory test image.
 - Synchronous CPL3 faults are contained in the tested single-thread-per-process path. Kernel faults, NMI, double fault, and machine check remain fatal.
 
