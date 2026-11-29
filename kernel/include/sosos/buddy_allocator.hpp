@@ -16,8 +16,7 @@ public:
         if (states == nullptr || backing == nullptr || page_count == 0U ||
             maximum_order > kMaximumOrder ||
             first_page > UINT32_MAX - page_count ||
-            (static_cast<uint64_t>(first_page) + page_count) >
-                (1ULL << (maximum_order + 1U))) {
+            static_cast<uint64_t>(page_count) > (1ULL << maximum_order)) {
             return false;
         }
         states_ = states;
@@ -53,21 +52,32 @@ public:
     }
 
     uint32_t allocate(uint8_t order) noexcept {
-        if (!initialized_ || order > maximum_order_) return kInvalidPage;
-        uint8_t found = order;
-        while (found <= maximum_order_ && heads_[found] == kInvalidPage) ++found;
-        if (found > maximum_order_) return kInvalidPage;
+        return allocate_below(order, end_page_);
+    }
 
-        const uint32_t page = heads_[found];
-        remove(page, found);
-        while (found > order) {
-            --found;
-            const uint32_t right = page + (1U << found);
-            insert(right, found);
+    uint32_t allocate_below(uint8_t order, uint32_t end_exclusive) noexcept {
+        if (!initialized_ || order > maximum_order_) return kInvalidPage;
+        if (end_exclusive > end_page_) end_exclusive = end_page_;
+        if (end_exclusive <= first_page_ ||
+            (1U << order) > end_exclusive - first_page_) return kInvalidPage;
+        for (uint8_t found = order; found <= maximum_order_; ++found) {
+            uint32_t page = heads_[found];
+            while (page != kInvalidPage) {
+                const uint32_t next = links(page)->next;
+                if ((1U << order) <= end_exclusive - page) {
+                    remove(page, found);
+                    while (found > order) {
+                        --found;
+                        insert(page + (1U << found), found);
+                    }
+                    mark_allocated(page, order);
+                    free_pages_ -= (1U << order);
+                    return page;
+                }
+                page = next;
+            }
         }
-        mark_allocated(page, order);
-        free_pages_ -= (1U << order);
-        return page;
+        return kInvalidPage;
     }
 
     bool release(uint32_t page, uint8_t order) noexcept {
