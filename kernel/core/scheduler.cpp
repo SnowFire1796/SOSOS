@@ -316,11 +316,18 @@ bool thread_query(uint64_t handle, ThreadState* state) noexcept {
 
 bool scheduler_init() noexcept {
     const bool were_enabled = interrupts_disable();
+    if (scheduler_active || current_index != kBootstrapIndex) {
+        interrupts_restore(were_enabled);
+        return false;
+    }
     for (uint32_t slot = 0U; slot < kThreadCapacity; ++slot) {
+        if (tasks[slot].state != ThreadState::Free ||
+            tasks[slot].mapped_pages != 0U) {
+            interrupts_restore(were_enabled);
+            return false;
+        }
         tasks[slot].saved_frame = nullptr;
         tasks[slot].stack_top = 0U;
-        tasks[slot].mapped_pages = 0U;
-        tasks[slot].state = ThreadState::Free;
         tasks[slot].entry = nullptr;
         if (tasks[slot].generation == 0U) {
             tasks[slot].generation = 1U;
@@ -341,14 +348,19 @@ bool scheduler_init() noexcept {
     __atomic_store_n(&context_switches, 0ULL, __ATOMIC_RELAXED);
 
     const uint64_t first = thread_create(task_a);
-    const uint64_t second = thread_create(task_b);
+    const uint64_t second = first == 0U ? 0U : thread_create(task_b);
     const bool ready = first != 0U && second != 0U &&
                        tss_set_rsp0(bootstrap_stack_top());
-    interrupts_restore(were_enabled);
     if (!ready) {
-        return false;
+        for (uint32_t slot = 0U; slot < kThreadCapacity; ++slot) {
+            if (tasks[slot].state != ThreadState::Free) {
+                tasks[slot].state = ThreadState::Terminated;
+            }
+        }
+        reap_terminated_threads(kBootstrapIndex);
     }
-    return true;
+    interrupts_restore(were_enabled);
+    return ready;
 }
 
 bool scheduler_stack_self_test() noexcept {
