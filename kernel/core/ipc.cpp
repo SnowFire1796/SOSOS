@@ -38,7 +38,7 @@ bool revoke(uint64_t h,uint32_t pid) noexcept{
 bool close_endpoint(uint64_t h) noexcept{
  Endpoint* e=find_endpoint(h);if(e==nullptr)return false;wake_all(*e);
  for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h)grants[i].used=false;
- e->used=false;e->handle=0U;e->mailbox=Mailbox<8U>{};++e->generation;if(e->generation==0U)e->generation=1U;return true;
+ e->used=false;e->handle=0U;e->mailbox.reset();++e->generation;if(e->generation==0U)e->generation=1U;return true;
 }
 void process_cleanup(uint32_t pid) noexcept{
  if(pid==0U)return;for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].process_id==pid)grants[i].used=false;
