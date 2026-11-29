@@ -206,11 +206,13 @@ bool user_process_ipc_self_test() noexcept {
  const uint32_t parent_code_size=build_parent_waiter(parent_image,child_size);
  for(uint32_t i=0U;i<child_size;++i)parent_image[128U+i]=child_image[i];
  const ProcessHandle parent_handle=process_spawn(parent_image,128U+child_size,false,false);
- if(parent_handle==0U)return false;
+ if(parent_handle==0U){serial_write("SOSOS: DEBUG: parent spawn failed\n");return false;}
  scheduler_start();
  int64_t parent_exit=0;
- if(!process_is_exited(parent_handle)||!process_exit_code(parent_handle,&parent_exit)||parent_exit!=0||
-    !process_reap(parent_handle,0U,&parent_exit))return false;
+ if(!process_is_exited(parent_handle)){serial_write("SOSOS: DEBUG: parent did not exit\n");return false;}
+ if(!process_exit_code(parent_handle,&parent_exit)){serial_write("SOSOS: DEBUG: parent exit code unavailable\n");return false;}
+ if(parent_exit!=0){serial_write("SOSOS: DEBUG: parent exit code=");serial_write_hex(static_cast<uint64_t>(parent_exit));serial_write("\n");return false;}
+ if(!process_reap(parent_handle,0U,&parent_exit)){serial_write("SOSOS: DEBUG: parent reap failed\n");return false;}
  (void)parent_code_size;
  serial_write("SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess\n");
 
