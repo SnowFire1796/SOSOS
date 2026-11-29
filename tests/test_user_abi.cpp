@@ -52,6 +52,7 @@ int main() {
         !is_known_syscall(static_cast<uint64_t>(Syscall::WaitProcess)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::IpcTransfer)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::ReapProcess)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::ProcessSpawn)) ||
         is_known_syscall(kSyscallCount)) {
         return EXIT_FAILURE;
     }

@@ -40,6 +40,17 @@ void process_task_entry(uint64_t raw) noexcept {
  const ProcessHandle handle=raw;
  if(!scheduler_bind_current_process(handle))return;
  (void)process_run(handle);
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(!decode(handle,&index,&process))return;
+ if(!process->exited){
+  process->exit_code=-1;process->exited=true;
+  ipc::process_cleanup(process->process_id);
+ }
+ if(process->thread_handle!=0U)(void)thread_terminate(process->thread_handle);
+ for(uint32_t i=0U;i<4U;++i){
+  const uint32_t waiter=process->waiters[i];process->waiters[i]=0U;
+  if(waiter!=0U)(void)process_wake_by_id(waiter);
+ }
 }
 }
 ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
@@ -83,7 +94,6 @@ bool process_run(ProcessHandle handle) noexcept {
  if(result!=static_cast<uint64_t>(process->exit_code)) return false;
  ipc::process_cleanup(process->process_id);
  process->exited=true;
- for(uint32_t i=0U;i<4U;++i){const uint32_t waiter=process->waiters[i];process->waiters[i]=0U;if(waiter!=0U)(void)process_wake_by_id(waiter);}
  return process->exit_code==0&&
         (!process->expect_isolation_fault||process->isolation_fault_seen);
 }
