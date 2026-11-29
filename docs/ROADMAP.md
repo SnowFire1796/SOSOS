@@ -53,20 +53,21 @@ Exit criteria:
 
 ## Phase 3 — Processes, IPC, and capability security
 
-Initial x86-64 bring-up has begun: separate address-space roots, CPL3 entry, an INT 0x80 syscall dispatcher, user-copy validation, and a bounded capability-checked message queue are exercised by a QEMU test with two sequential processes. This does not complete Phase 3.
+An experimental x86-64 process/IPC path is implemented and exercised by the QEMU BIOS acceptance test: separate address-space roots, CPL3 entry, an INT 0x80 syscall dispatcher, page-table-checked user copies, preemptively scheduled user-process tasks, blocking IPC receive/wakeup, endpoint close, grant revocation, process cleanup, and synchronous CPL3 exception containment. This is meaningful Phase 3 progress, but it is not a complete process or capability subsystem.
 
 Remaining deliverables:
-- General process image loading and lifecycle, including concurrent process scheduling and cleanup.
-- IPC endpoints with blocking/wakeup, timeout, cancellation, backpressure, endpoint close, and capability transfer/revocation.
-- Full capability object model and resource ownership.
-- Minimal service manager and init process.
-- Resource limits, audit events, fault isolation, and restart policies.
+- ELF and native .sos image loading, arguments, environment, relocation, and dynamic linking.
+- User-visible process wait/reap and supervision APIs; broader lifecycle and resource ownership beyond the current fixed test manager.
+- Blocking send, timeout, cancellation, queue backpressure policy, quotas, and IPC denial-of-service controls.
+- A general capability object model, safe delegation/transfer, endpoint ownership, and user-space capability-management interfaces. Current Send/Receive grants and revoke/close operations are narrow kernel prototype mechanisms.
+- Minimal service manager and init process, including service restart policy.
+- Resource limits, audit events, broader fault recovery, SMP-safe synchronization, and remote TLB shootdown.
 
 Exit criteria:
-- Unprivileged processes cannot read or write protected kernel or peer memory.
-- Unauthorized IPC and capability use are rejected under adversarial tests.
-- Concurrent user processes are preemptively scheduled and reaped safely.
-- A service can fail and restart without requiring a kernel reboot, where its dependencies permit.
+- QEMU tests demonstrate that unprivileged processes cannot access the tested supervisor and peer-private pages through the current mapping/copy paths.
+- Unauthorized endpoint Send/Receive operations, revoked grants, closed endpoints, and stale endpoint generations are rejected in the current adversarial test path.
+- Concurrent user-process tasks are preemptively scheduled, a receiver blocks and wakes on send, and terminated test processes are reaped safely.
+- A service can fail and restart without requiring a kernel reboot, where its dependencies permit; this remains unimplemented.
 
 ## Phase 4 — User-space drivers and core services
 
@@ -176,9 +177,10 @@ A feature is done only when:
 
 - **Phase 0:** Makefile build, flat BIOS image assembly, static image checks, Python image-layout tests, and QEMU serial-test harness are implemented. CI installs QEMU and runs the boot test; tool versions are not yet pinned.
 - **Phase 1:** An experimental x86-64 BIOS stage 1/2 path performs EDD loading, fail-closed E820 discovery, NX capability detection, A20 enablement, long-mode transition, and a versioned handoff. Runtime QEMU evidence is required before Phase 1 exit criteria are met; UEFI is not implemented.
-- **Phase 2:** Initial bitmap PMM, validated bootstrap page tables, dynamic 4 KiB mapping/protection, 2 MiB splitting, NX/W^X policy, page-fault recovery for controlled tests, IDT/PIC/PIT, preemptive round-robin kernel-thread scheduling, a loaded x86-64 TSS, dedicated IST stack routing, PMM-backed guarded stacks, and scheduler-integrated TSS.RSP0 are implemented. A fixed-capacity thread manager now supports generation-tagged handles, dynamic creation, termination, suspension, resumption, stale-handle rejection, and deferred stack reclamation on a different stack. The first per-process address-space roots, CPL3 IRETQ transition, INT 0x80 syscall dispatcher, user-copy checks, and bounded capability-checked IPC queue now have a QEMU end-to-end regression test. General concurrent user-process scheduling, full capability lifecycle, blocking IPC, executable loading, guarded IST stacks, and SMP TLB shootdown remain open.
+- **Phase 2:** Initial bitmap PMM, validated bootstrap page tables, dynamic 4 KiB mapping/protection, 2 MiB splitting, NX/W^X policy, controlled page-fault recovery, IDT/PIC/PIT, preemptive round-robin kernel-thread scheduling, a loaded x86-64 TSS, dedicated IST routing, PMM-backed guarded thread stacks, and scheduler-integrated TSS.RSP0 are implemented and covered by the BIOS/QEMU acceptance path. The thread manager has generation-tagged handles, dynamic create/terminate/suspend/resume, stale-handle rejection, and deferred stack reclamation. The core single-CPU bring-up is established; UEFI, APIC, SMP, and guarded IST stacks remain open.
+- **Phase 3:** Partial x86-64 process/IPC implementation is present. Separate address spaces and CPL3 entry are connected to the preemptive scheduler with CR3/TSS.RSP0 switching. The QEMU path covers two concurrent user-process tasks, blocking receive/wakeup, endpoint close, Send/Receive grant revocation, stale-generation rejection, synchronous user-fault termination, and process cleanup. IPC and process tables remain fixed-capacity; only a 1–2 GiB user virtual window is mapped; executable loading, general capability delegation/transfer, blocking send, timeouts/cancellation, service management, resource quotas, and SMP support remain incomplete.
 
 
 ## Concurrent User Processes & Memory Manager v2
 
-The v2 increment binds user processes to preemptively scheduled tasks with independent guarded kernel stacks, CR3/TSS switching, blocking receive/wakeup, endpoint lifecycle, grant revocation, and process cleanup. The PMM gains aligned contiguous physical-page allocation. Acceptance includes hostile bounds tests and QEMU end-to-end scheduling/IPC tests. SMP, a general heap/buddy allocator, demand paging, COW, and complete fault isolation remain separate milestones.
+Implemented on the current main checkpoint: context-bearing scheduler tasks for user processes; per-task guarded kernel stacks; CR3 and TSS.RSP0 switching; a fixed-capacity process manager; blocking receiver registration and wakeup; endpoint close and generation invalidation; Send/Receive grant revocation; process grant/waiter cleanup; synchronous CPL3 exception-to-exit handling; and aligned contiguous PMM allocation with all-or-nothing free validation. The acceptance suite requires both the sequential IPC baseline and a concurrent two-process scenario, validates payload delivery and context switches, checks a recoverable peer-private-page fault, injects UD2 and verifies exit status -14, and checks endpoint lifecycle/revocation. The single-core model, fixed capacities, no ELF/.sos loader, no blocking send/timeouts/cancellation, no capability delegation, no buddy allocator/general heap, no demand paging/COW, and incomplete fault containment remain explicit limits.

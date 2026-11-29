@@ -7,6 +7,11 @@
 
 namespace sosos {
 namespace {
+struct InterruptGuard {
+ bool restore;
+ InterruptGuard() noexcept { uint64_t f; __asm__ volatile("pushfq; popq %0; cli":"=r"(f)::"memory"); restore=(f&(1ULL<<9U))!=0U; }
+ ~InterruptGuard() noexcept { if(restore)__asm__ volatile("sti":::"memory"); }
+};
 constexpr uint32_t kProcessCapacity=4U;
 constexpr uint64_t kUserStackTop=kUserStackAddress+vmm::kPageSize;
 struct ProcessSlot {
@@ -37,6 +42,7 @@ void process_task_entry(uint64_t raw) noexcept {
 }
 ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
                              bool map_private_secret,bool expect_isolation_fault) noexcept {
+ InterruptGuard guard;
  if(image==nullptr||image_size==0U||image_size>vmm::kPageSize) return 0U;
  uint32_t index=kProcessCapacity;
  for(uint32_t i=0U;i<kProcessCapacity;++i) if(!processes[i].used){index=i;break;}
@@ -72,11 +78,13 @@ bool process_run(ProcessHandle handle) noexcept {
  if((flags&(1ULL<<9U))!=0U)__asm__ volatile("sti":::"memory");
  current_slot=-1;
  if(result!=static_cast<uint64_t>(process->exit_code)) return false;
+ ipc::process_cleanup(process->process_id);
  process->exited=true;
  return process->exit_code==0&&
         (!process->expect_isolation_fault||process->isolation_fault_seen);
 }
 bool process_destroy(ProcessHandle handle) noexcept {
+ InterruptGuard guard;
  uint32_t index=0U; ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process)||current_slot==static_cast<int32_t>(index)) return false;
  if(process->thread_handle!=0U){ThreadState state=ThreadState::Free;
@@ -88,6 +96,7 @@ bool process_destroy(ProcessHandle handle) noexcept {
  return true;
 }
 ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret,bool expect_fault) noexcept {
+ InterruptGuard guard;
  const ProcessHandle handle=process_create(image,image_size,secret,expect_fault);
  if(handle==0U)return 0U;
  uint32_t index=0U;ProcessSlot* process=nullptr;

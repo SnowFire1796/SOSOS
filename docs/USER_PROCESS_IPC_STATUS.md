@@ -16,7 +16,7 @@
 - Fixed-capacity process and endpoint records with generation-tagged handles.
 - Per-process Send/Receive grants and kernel-assigned message sender IDs.
 - Bounded 64-byte messages and eight-entry endpoint queue.
-- QEMU scenario with two sequential isolated processes, sender-to-receiver delivery, unauthorized-rights rejection, and recovery from a deliberate read of a sender-only page.
+- QEMU scenario with concurrently scheduled isolated processes, sender-to-receiver delivery, unauthorized-rights rejection, and recovery from a deliberate read of a sender-only page.
 
 ## Current architectural limits
 
@@ -24,10 +24,10 @@
 - User mappings currently restricted to PML4 slot 0 and PDPT indices 1..511 (1 GiB..512 GiB).
 - Physical and page-table frames remain below 1 GiB and rely on the bootstrap identity map.
 - Process creation accepts an in-memory code page; no ELF or native .sos loader, relocations, arguments, environment, or dynamic linker.
-- The QEMU test runs processes sequentially. General concurrent user-process scheduling and process/thread integration are not implemented.
+- The QEMU test runs processes sequentially. Process wait/join/reap semantics and a complete user-visible lifecycle ABI are not implemented.
 - The test runtime uses the caller's kernel stack as the temporary RSP0 stack; dedicated per-process guarded kernel stacks are still required.
-- IPC is non-blocking and bounded. Empty/full queues fail immediately.
-- No endpoint close, wait queues, blocking receive, timeout, cancellation, capability transfer/delegation/revocation, or quotas.
+- IPC is bounded. Blocking receive/wakeup is implemented; full queues still fail immediately.
+- No blocking send, timeout, cancellation, capability transfer/delegation, or quotas; endpoint close, blocking receive/wakeup, and grant revocation are implemented.
 - No SMP, per-CPU syscall entry stack, remote TLB shootdown, or SMP-safe synchronization.
 - Unexpected user faults still panic the kernel; only the explicitly armed isolation regression fault is recovered.
 

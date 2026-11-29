@@ -1,72 +1,66 @@
 # User Processes, Syscalls, and IPC — x86-64 prototype
 
-## Implemented path
+**Status:** Experimental single-core implementation. The current BIOS/QEMU acceptance path exercises sequential and concurrently scheduled Ring 3 workloads. This is not a stable public ABI or a production-ready process/security subsystem.
 
-The current BIOS prototype now contains a first end-to-end user-mode path:
+## Implemented process and address-space path
 
-1. A fixed-capacity Address Space Manager creates a fresh PML4 root and PDPT for each address space.
-2. Each root shares the kernel's supervisor-only low-canonical mapping and owns separate user page-table branches.
-3. User code, data, stack, and optional private pages are allocated as 4 KiB frames below the current 1 GiB direct-map ceiling.
-4. User pages are mapped with U/S set at every user page-table level. Kernel text/data leaves remain supervisor-only. Writable user pages are NX; executable user code is read-only.
-5. The TSS RSP0 is changed to an aligned kernel stack pointer before IRETQ enters CPL3.
-6. A DPL3 IDT gate at vector 0x80 dispatches Exit, Yield, ConsoleWrite, IpcSend, and IpcReceive.
-7. Copy-in/copy-out walks the process page tables, checks Present/User at every level, and requires writable leaf permissions for copy-out.
-8. IPC endpoints have generation-tagged handles, a bounded queue, kernel-assigned sender IDs, and per-process Send/Receive grants.
-9. The QEMU boot test executes two different user address spaces: sender A sends five bytes; receiver B first attempts to read a page mapped only in A, receives a recoverable user-mode non-present page fault, then receives the message and exits.
+- The Address Space Manager creates fixed-capacity per-process PML4 roots and private user page-table branches.
+- Each process root shares the kernel mappings through supervisor-only entries. PML4 slot 0 / PDPT index 1 is reserved for user mappings, so the actual mapped user window is **0x40000000–0x7FFFFFFF (1–2 GiB)**. The broader range helpers in user_abi.hpp do not widen the page-table mapper.
+- User code, data, stack, and the test-only private page use 4 KiB pages. User code is read-only/executable; writable user pages are NX. Copy-in/copy-out walks the selected process tables and validates Present/User at every level; copy-to-user also requires a writable leaf.
+- Physical frames and page-table frames used by process spaces are allocated below 1 GiB because the kernel currently accesses them through the bootstrap identity map.
+- A process task owns a two-page PMM-backed kernel stack with unmapped guard pages. The PIT-driven round-robin scheduler preempts process tasks and switches the active CR3 and TSS.RSP0 for the incoming task. Each user-entry return context is stored on that task's kernel stack rather than in a global singleton.
+- Current fixed capacities are: 4 process records, 8 address spaces, 16 scheduler threads, and 64 user mapping records per address space. These are bring-up limits, not resource-management policy.
 
-## Isolation model in this increment
+## Syscall ABI v1
 
-The current address-space implementation is intentionally narrow:
+The kernel enters Ring 3 with IRETQ using CS=0x2B and SS=0x33. A DPL3 IDT gate at vector 0x80 dispatches the current syscall set. The kernel preserves the interrupt frame and validates user memory through the active process address space.
 
-- PML4 slot 0 only; current user mapping range is restricted to PDPT indices 1..511 (1 GiB..512 GiB).
-- Kernel mappings are shared from the bootstrap PDPT and remain supervisor-only at leaf/intermediate mappings. User mappings are allocated in separate PDPT branches.
-- Physical frames and page-table frames are allocated below 1 GiB because the current kernel uses identity mapping as its direct-map access method.
-- Address spaces have fixed capacities and own the mapped user frames and page-table pages they allocate.
-- TLB invalidation is local and performed on active leaf protection changes. No SMP or remote shootdown exists.
+| RAX | Call | Arguments / behavior |
+|---:|---|---|
+| 0 | Exit | RDI is the process exit code; returns the process task to the kernel |
+| 1 | Yield | Returns success; it does not currently force an immediate scheduler switch |
+| 2 | ConsoleWrite | RDI=user buffer, RDX=length; length is 1–128 bytes; writes to COM1 |
+| 3 | IpcSend | RDI=endpoint handle, RSI=user payload, RDX=length; maximum 64 bytes; non-blocking |
+| 4 | IpcReceive | RDI=endpoint handle, RSI=writable user buffer, RDX=capacity; maximum 64 bytes; may block and retry after wakeup |
 
-## IPC model in this increment
+RAX carries the syscall number and return value. RDI, RSI, and RDX carry the first three arguments. R10, R8, and R9 are reserved for future arguments. The current transport is INT 0x80; SYSCALL/SYSRET MSRs are not configured.
 
-- Endpoint handles include a generation field and slot index.
-- A fixed grant table associates an endpoint with a process ID and a rights bitmask.
-- The syscall dispatcher overwrites the sender field with the current kernel-tracked process ID.
-- Payloads are limited to 64 bytes; each endpoint has a fixed queue of eight messages.
-- Unauthorized Send and Receive attempts are rejected.
-- Queue operations are non-blocking; a full queue or empty queue returns failure.
+The dispatcher uses a small negative error set: -1 for invalid arguments, -2 for denied/unavailable operations, and -3 for user-memory faults. The current syscall set is deliberately small; there is no general process wait, spawn, capability-management, filesystem, or networking syscall API.
 
-## Explicitly not complete
+## IPC model and lifecycle
 
-This is an end-to-end prototype, not 100% of the planned process/IPC subsystem. Remaining work includes:
+- Endpoint handles encode a slot and generation. Reusing a closed endpoint increments its generation, so stale handles are rejected.
+- The current kernel tables hold at most 4 endpoints, 8 grants, and 4 receiver waiters per endpoint.
+- Each endpoint has a queue of 8 messages. Each message carries a kernel-assigned sender process ID, a 32-bit message ID, a 16-bit length, 16-bit flags, and up to 64 payload bytes. User code cannot supply the sender ID.
+- The syscall dispatcher checks Send/Receive rights against the current process ID obtained from kernel state. The QEMU path verifies unauthorized Send/Receive attempts are rejected.
+- IpcReceive first attempts a dequeue. If the queue is empty and the caller has Receive rights, the kernel registers a bounded waiter and blocks the current task. A successful send wakes one waiter, which resumes and retries the receive syscall.
+- Revoking a grant removes the authorization and wakes a process waiting on that endpoint. Closing an endpoint wakes all registered waiters, clears its grants and queue, and advances the generation. Process cleanup removes its grants and waiter registrations.
+- IpcSend is non-blocking. A full queue fails; there is no blocking-send path, timeout, cancellation, shared-memory transfer, or queue backpressure policy.
+- The Transfer right is reserved in the current rights enum but no capability delegation or transfer operation is implemented. Grants are installed by kernel-side test setup; there is no user-facing capability-management API or general object-capability table.
 
-- General process image loading, ELF/.sos executable support, arguments, environment, and dynamic linking.
-- Process/thread relationship model, concurrent user scheduling, preemption between independent user processes, wait/exit/reap semantics, and robust resource cleanup.
-- Per-process kernel stacks with guard pages and scheduler-integrated RSP0 for user threads.
-- Address-space destruction under concurrency, mapping metadata ownership for arbitrary shared pages, demand paging, copy-on-write, and memory quotas.
-- Complete syscall validation, ABI error model, syscall tracing, and a dedicated syscall entry stack.
-- Capability object lifecycle, close/revoke/delegate/transfer semantics, endpoint ownership, blocking send/receive, wait queues, cancellation, timeouts, backpressure policy, and denial-of-service quotas.
-- IPC fuzzing, hostile-input testing, fault-injection, SMP-safe synchronization, and security review.
-- User-mode fault isolation and process termination/recovery rather than kernel panic for all unexpected faults.
+## QEMU acceptance coverage
 
-## QEMU acceptance test
+The boot serial test requires the sequential baseline and the concurrent scenario. The current test path:
 
-The boot serial test requires markers for:
-- Address-space manager initialization.
-- Creation of distinct address spaces with distinct code frames.
-- Ring 3 sender invoking IpcSend and Exit.
-- Ring 3 receiver faulting on the sender-only private page, recovering, then invoking IpcReceive and Exit.
-- Kernel verification that the received bytes match the sender payload and unauthorized endpoint rights are denied.
+1. Creates two distinct address spaces and verifies their code frames differ.
+2. Runs a sender and receiver sequentially to verify the syscall and IPC baseline, peer-private-page isolation, payload integrity, and unauthorized rights rejection.
+3. Spawns a second sender/receiver pair as independent scheduler tasks. Both execute bounded CPU work so PIT preemption is required; the receiver faults on the sender-only private page, blocks in IpcReceive, wakes after the sender sends, and exits.
+4. Checks that multiple context switches occurred, both processes exited, the received payload matches, and the expected isolation fault was observed.
+5. Injects an invalid-opcode UD2 process and verifies that it exits with status -14 while the kernel continues.
+6. Verifies grant revocation, endpoint close, stale-handle rejection, endpoint generation reuse, and process destruction.
 
-A successful QEMU run demonstrates this narrow end-to-end path only; it does not imply completion of the remaining items above.
+The static suite also checks mailbox bounds and malformed message lengths. test_memory_runs exercises contiguous-run alignment, fragmentation, impossible ranges, and hostile bounds. The QEMU serial assertions are the acceptance authority for the architecture-specific scheduling and fault paths.
 
-## Scheduler and memory-management v2 implementation boundary
+## Explicit limitations
 
-User processes are represented by context-bearing scheduler tasks. Timer preemption restores the selected process address space and TSS.RSP0; each user-entry trampoline stores its kernel return context on that task's guarded stack instead of global singleton storage. Process roots share supervisor-only kernel page-table branches while reserving PDPT slot 1 for private user mappings. IPC supports bounded receiver wait registration, wakeup on send, endpoint close, per-process grant revocation, and grant/waiter cleanup on process destruction. The PMM adds aligned contiguous-page allocation and all-or-nothing contiguous free validation.
+- Single CPU only. Critical sections use local interrupt masking, not SMP-safe locks; there is no remote TLB shootdown.
+- Legacy PIC/PIT timer only; no APIC or per-CPU scheduler state.
+- Fixed capacities listed above; no dynamic general-purpose kernel heap or buddy allocator.
+- Process creation accepts a supplied in-memory code image of at most one 4 KiB page. There is no ELF or native .sos loader, arguments, environment, relocation, or dynamic linking.
+- The user virtual mapping window is restricted to 1–2 GiB. The current direct-map assumption restricts process and page-table frames to below 1 GiB; the PMM tracks physical addresses below 4 GiB.
+- No user-visible capability create/grant/delegate/transfer API, no endpoint ownership model, and no full object-capability subsystem.
+- Blocking receive exists, but blocking send, timeout, cancellation, queue quotas/backpressure, and shared-memory IPC do not.
+- The tested synchronous CPL3 exception path terminates the process; the private-page regression probe is specially recovered. Kernel-mode faults, NMI, double fault, and machine check remain fatal. Nested-fault and asynchronous device-fault recovery are not implemented.
+- The syscall ABI and process APIs are experimental and are not compatibility guarantees.
 
-This remains a single-CPU prototype: synchronization is interrupt-masked, not SMP-safe. The PMM remains bitmap-based (not a buddy allocator or general heap). Blocking receive is implemented; blocking send, timeout, cancellation, capability delegation, shared-memory transfer, demand paging, and COW remain future work.
-
-## Fault containment and adversarial acceptance
-
-A synchronous exception raised while executing CPL3 code is converted into a process exit (exit status -14) instead of immediately panicking the kernel. The narrowly scoped private-page isolation probe remains recoverable and resumes after the expected instruction. The QEMU scenario includes a deliberately injected UD2 invalid-opcode fault and requires the faulting process to exit while the kernel and remaining scheduler continue.
-
-Host tests exercise malformed message lengths, full/empty queue behavior, null receive destinations, contiguous-run alignment, impossible ranges, and deterministic hostile bounds sweeps. The QEMU test additionally checks receiver blocking/wakeup, unauthorized access, grant revocation, endpoint closure, stale-handle rejection, and endpoint-generation reuse.
-
-This fault policy currently covers synchronous CPU exceptions routed through the common exception entry on a single CPU. It is not a complete fault-recovery framework: NMI, double fault, and machine check remain fatal; kernel-mode faults remain fatal; asynchronous device errors and nested-fault recovery are not implemented.
+Do not use this prototype to run untrusted workloads.

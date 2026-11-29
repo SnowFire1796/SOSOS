@@ -1,0 +1,42 @@
+# SOSOS Security Audit — 2026-11-29
+
+**Scope:** Review of main at 38705af682d9e501ed64b62a1847146064966aaf, followed by targeted single-CPU synchronization hardening on this branch. This is an engineering review, not a formal security certification.
+
+## Executive result
+
+SOSOS is an experimental single-core x86-64 microkernel prototype. It has real Ring 3 execution, per-process page-table roots, scheduled process contexts, guarded kernel stacks, and bounded IPC. It is not ready for hostile multi-user workloads, SMP, or production security claims.
+
+## Findings
+
+| Priority | Area | Finding | Disposition |
+|---|---|---|---|
+| High | PMM | Single-page allocation/free touched shared bitmaps and counters without preserving interrupt state. | Added interrupt-state-preserving guards to single-page allocate/free. CI validation required. |
+| High | IPC | Endpoint queues, waiters, endpoint slots, and grants relied implicitly on syscall interrupt-gate context for serialization. | Added interrupt-state-preserving guards to all public IPC operations. This only protects one CPU. |
+| High | Process lifecycle | Exited processes could retain IPC grants/waiter references until explicit destruction. | Added IPC cleanup at successful process-return boundary. |
+| Medium | Capability model | Transfer right was accepted although no transfer/delegation operation existed. | Transfer grants are now rejected; the bit remains reserved. |
+| Medium | Resource exhaustion | Process/address-space/mapping/endpoint/grant/waiter capacities are fixed; no quotas exist. | Documented as a hard limitation. |
+| Medium | Process lifecycle ABI | No user-visible wait/join/reap syscall exists. | Remains open. |
+| Medium | IPC semantics | Blocking receive exists; blocking send, timeout, cancellation, and robust backpressure do not. | Remains open. |
+| High | SMP | Interrupt masking is not an SMP lock; TLB invalidation is local. | Explicitly single-core only. |
+
+## Current hard limits
+
+- Process table: four slots; address-space table: eight slots; per-space mapping records: 64.
+- Endpoint table: four slots; grant table: eight slots; receiver waiters: four per endpoint.
+- IPC payload: 64 bytes; mailbox capacity: eight messages.
+- Physical allocator: bitmap-based, up to 4 GiB. User/page-table frames must remain below the 1 GiB identity-map ceiling.
+- No Buddy allocator, general kernel heap, demand paging, COW, shared-memory API, or memory quotas.
+- No ELF64 or native .sos loader. Process creation still accepts a small in-memory test image.
+- Synchronous CPL3 faults are contained in the tested single-thread-per-process path. Kernel faults, NMI, double fault, and machine check remain fatal.
+
+## Required release gates
+
+1. SMP-safe locks and TLB shootdown, or an explicit single-core-only product target.
+2. Complete capability object ownership, transfer, attenuation, and revocation.
+3. Process wait/reap and deterministic cleanup on every exit path.
+4. Memory, CPU, endpoint, and handle quotas.
+5. IPC timeout/cancellation/backpressure and adversarial queue tests.
+6. Sanitizer-enabled host tests and fuzzing for parsers.
+7. Formal review of syscall entry, interrupt nesting, user-copy, and address-space lifetime rules.
+
+Changes on this branch are not validated until CI passes. Do not claim SMP safety, production readiness, or complete capability security.

@@ -25,7 +25,7 @@ A capability is an unforgeable reference to a specific object or operation, with
 
 Capabilities must be explicitly granted, attenuated when delegated, and revocable according to documented object semantics. Names and numeric IDs are discovery mechanisms, not authority.
 
-Capability enforcement is a future kernel milestone. The current prototype must not claim that page permissions alone provide a complete sandbox or object-capability security model.
+The prototype now has a narrow kernel-managed IPC grant table: endpoint handles are generation-tagged, Send/Receive rights are checked against the kernel-tracked current process ID, and the test path exercises grant revocation and endpoint closure. This is not a general object-capability system. The Transfer right is reserved in the current enum but capability delegation/transfer is not implemented; grants are established by kernel-side test setup rather than a user-facing capability-management API. Do not equate this limited IPC authorization with complete capability enforcement or a general sandbox.
 
 ## 3. Process isolation and memory permissions
 
@@ -44,7 +44,7 @@ The current x86-64 bootstrap has a narrower, tested permission baseline:
 - The first MiB is unmapped after the boot handoff and E820 data have been consumed, except for the three bootstrap page-table pages.
 - Expected write-protection and NX instruction-fetch faults are tested through an explicitly armed recovery path. Unexpected page faults remain fatal.
 
-These mechanisms do **not** yet provide process isolation. The current VMM operates on one bootstrap page-table root, has no Ring 3 transition or per-process address spaces, and invalidates TLB entries only on the current CPU. The remaining identity map covers the first GiB; it is supervisor-only, writable, and NX outside the kernel's protected sections. SMP TLB shootdown and cross-CPU page-table synchronization are not implemented.
+The x86-64 prototype now creates separate process PML4 roots and enters CPL3 with IRETQ. Process roots share supervisor-only kernel mappings while reserving PML4 slot 0 / PDPT index 1 (the 1–2 GiB virtual window) for private user mappings. User-copy routines walk the selected page tables and check Present/User at every level; copy-to-user also requires a writable leaf. Writable user pages are NX and executable user code is read-only. The preemptive scheduler switches CR3 and TSS.RSP0 between process tasks, each of which has a PMM-backed guarded kernel stack. The QEMU test checks a receiver's failed access to a sender-private page and verifies that the fault is contained. This is still a narrow, fixed-capacity test implementation, not a complete security boundary: user mappings are confined to one PDPT slot, physical and page-table frames are below the first-GiB direct-map ceiling, TLB invalidation is local, and SMP shootdown/cross-CPU synchronization are absent. The first-GiB bootstrap identity map remains supervisor-only, writable, and NX outside the kernel's protected sections.
 
 ## 4. Sandboxing and permissions
 
@@ -77,6 +77,8 @@ C++ does not automatically provide memory safety. The project must use:
 No release may claim a security property based solely on design documents. Claims require implementation evidence, tests, and a published scope. Critical kernel and package parsing changes require review and regression tests.
 
 
-## Current user-mode prototype boundary
+## Current implementation boundary
 
-The experimental x86-64 branch now enters CPL3 using IRETQ and routes initial calls through a DPL3 INT 0x80 gate. Per-process page-table roots share supervisor-only kernel mappings; user-copy checks validate user page-table permissions. A small kernel-managed grant table gates a bounded IPC queue. These mechanisms are not yet a complete security boundary: process scheduling is sequential in the QEMU self-test, IPC is non-blocking, capabilities cannot yet be revoked or transferred, and unexpected user faults still panic the kernel. No SMP or remote TLB shootdown is supported. Do not use this prototype for untrusted workloads.
+The prototype now has concurrent scheduled Ring 3 processes, separate page-table roots, blocking IPC receive/wakeup, endpoint close, grant revocation, and synchronous user-fault containment. This remains a single-CPU design. Local interrupt masking is not an SMP lock; TLB invalidation is local. The process, address-space, endpoint, grant, waiter, and mapping tables have fixed capacities. There is no Buddy allocator, general kernel heap, demand paging, COW, shared-memory API, memory quota, wait/reap syscall, blocking send, timeout, cancellation, or capability transfer/delegation.
+
+The Transfer right is reserved and grant creation rejects it until transfer semantics are implemented. Do not use this prototype for untrusted workloads.

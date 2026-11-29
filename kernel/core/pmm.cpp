@@ -3,6 +3,11 @@
 
 namespace sosos {
 namespace {
+struct InterruptGuard {
+ bool restore;
+ InterruptGuard() noexcept { uint64_t f; __asm__ volatile("pushfq; popq %0; cli":"=r"(f)::"memory"); restore=(f&(1ULL<<9U))!=0U; }
+ ~InterruptGuard() noexcept { if(restore)__asm__ volatile("sti":::"memory"); }
+};
 constexpr uint64_t kMaxPhysical = memory::kPhysicalLimit;
 constexpr uint64_t kPageCount = kMaxPhysical / memory::kPageSize;
 constexpr uint64_t kBitmapBytes = kPageCount / 8U;
@@ -81,6 +86,7 @@ void pmm_init(const BootInfoV1& info) noexcept {
 }
 
 uint64_t pmm_alloc_page_below(uint64_t physical_limit) noexcept {
+    InterruptGuard guard;
     if (free_count == 0U) return 0U;
     uint64_t end_page = physical_limit / memory::kPageSize;
     if (end_page > kPageCount) end_page = kPageCount;
@@ -136,6 +142,7 @@ uint64_t pmm_alloc_page() noexcept {
 }
 
 bool pmm_free_page(uint64_t address) noexcept {
+    InterruptGuard guard;
     if ((address & (memory::kPageSize - 1U)) != 0U ||
         address < 0x100000U || address >= kMaxPhysical) {
         return false;
@@ -150,6 +157,6 @@ bool pmm_free_page(uint64_t address) noexcept {
 }
 
 uint64_t pmm_free_pages() noexcept {
-    return free_count;
+    return __atomic_load_n(&free_count, __ATOMIC_RELAXED);
 }
 }
