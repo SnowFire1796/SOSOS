@@ -2,7 +2,7 @@
 
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
-> **Status:** Experimental x86-64 BIOS bootable prototype. In addition to the kernel/thread foundation, the current development branch contains per-process address-space roots, a first CPL3 IRETQ transition, an INT 0x80 syscall dispatcher, user-copy permission checks, and a bounded capability-checked IPC path exercised by a QEMU test with two sequential processes. This is an early bring-up milestone, not a production-ready process or IPC subsystem; UEFI is not implemented.
+> **Status:** Experimental x86-64 BIOS-bootable prototype. The QEMU acceptance path now covers isolated CPL3 processes, preemptive scheduling across process tasks, blocking IPC receive/wakeup, endpoint grant revocation and closure, and synchronous user-exception containment. These are bounded bring-up mechanisms, not a production-ready process/security subsystem; UEFI is not implemented.
 
 SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. Compatibility with software from other operating systems is intended to be provided by separate runtimes and ABI layers.
 
@@ -12,17 +12,20 @@ SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. 
 - E820 discovery that rejects failed, malformed, undersized, or truncated memory maps; a versioned handoff is validated before PMM initialization.
 - x86-64 long-mode entry with a temporary 1 GiB identity map and NX enabled.
 - Freestanding C++20 kernel and Assembly interrupt/context-switch routines.
-- Bitmap physical page allocator with reserved-range precedence and next-fit byte scanning.
+- Bitmap physical page allocator with reserved-range precedence and next-fit byte scanning, plus aligned contiguous-page allocation and all-or-nothing contiguous-free validation.
 - Dynamic 4 KiB page mapping, unmapping, protection, and translation; 2 MiB pages can be split into 4 KiB tables.
 - NX and supervisor write-protect enforcement; kernel text is read-only/executable, read-only data is NX, and writable data is NX.
 - Page-fault diagnostics and QEMU runtime checks for write protection, NX instruction-fetch faults, executable mappings, and page-table reclamation.
 - IDT exception handlers, legacy PIC remapping, PIT timer IRQ, and a preemptive round-robin kernel-thread scheduler.
 - Kernel-owned GDT with reserved Ring 3 selectors, a loaded 64-bit TSS, per-thread RSP0 selection, dedicated IST stacks for double fault, NMI, and machine check, and PMM-backed two-page kernel stacks with unmapped guard pages; descriptor/TR, stack mappings, guard faults, and IDT routing are checked at boot.
 - Fixed-capacity thread manager with generation-tagged handles, dynamic creation, termination, suspension, resumption, stale-handle rejection, and deferred stack reclamation.
-- Versioned x86-64 user ABI v1 with an initial CPL3 entry path, INT 0x80 syscalls (Exit, Yield, ConsoleWrite, IpcSend, IpcReceive), validated copy-in/copy-out, and bounded endpoint grants.
-- Host regression tests for boot metadata, E820 policy, bitmap scanning, VMM address/permission encoding, large-page splitting, interrupt-frame layout, TSS descriptor encoding, guarded kernel-stack virtual layout, thread handles, and user ABI validation.
+- Versioned x86-64 user ABI v1 with CPL3 entry, INT 0x80 syscalls (Exit, Yield, ConsoleWrite, IpcSend, IpcReceive), and page-table-checked copy-in/copy-out.
+- Fixed-capacity per-process address spaces and scheduler tasks. The PIT-driven scheduler switches CR3 and TSS.RSP0 while preempting separate Ring 3 workloads.
+- Bounded IPC endpoints with generation-tagged handles, per-process Send/Receive grants, blocking receiver wait/wakeup, grant revocation, endpoint closure, and process cleanup.
+- Synchronous CPL3 exception containment: the QEMU test injects UD2, expects exit status -14, and verifies the process can be reaped.
+- Host regression tests for boot metadata, E820 policy, bitmap scanning and contiguous runs, VMM address/permission encoding, large-page splitting, interrupt-frame layout, TSS descriptor encoding, guarded kernel-stack layout, thread/process handles, IPC mailbox behavior, and user ABI validation.
 
-The current VMM manages only the active bootstrap address space in the low canonical 512 GiB and maps physical addresses below 4 GiB; page-table frames must remain in the first 1 GiB direct map. TLB invalidation is local to the current CPU. The process/IPC path remains limited to sequential test processes, fixed-capacity metadata, non-blocking 64-byte messages, one low-canonical user mapping region, and local TLB handling. There is no general concurrent user-process scheduler, ELF/.sos loader, complete capability lifecycle, blocking IPC, SMP shootdown, UEFI loader, filesystem, networking, desktop, or Linux/Windows application compatibility. TSS.RSP0 is initialized to the bootstrap stack and switched to the incoming kernel test thread during scheduling. The thread table has a fixed capacity of 16 and uses a single-core interrupt-disable critical section; it is not an SMP-safe synchronization primitive. The user ABI v1 header does not enable syscall execution and its range helpers do not replace page-table permission or lifetime checks.
+The bootstrap VMM retains a kernel page-table root; the experimental Address Space Manager creates separate process roots that share supervisor-only kernel mappings. Actual user mappings are restricted to PML4 slot 0 / PDPT index 1 (the 1–2 GiB virtual window), and process/page-table frames remain below the first-GiB identity-map ceiling. The PMM tracks physical addresses below 4 GiB. TLB invalidation is local to the current CPU. Current capacities are deliberately small: 4 process records, 8 address spaces, 16 scheduler threads, 64 mappings per address space, 4 IPC endpoints, 8 grants, 4 receiver waiters per endpoint, and 8 queued messages of at most 64 bytes each. IpcSend is non-blocking; IpcReceive can block and wake. There is no ELF/.sos loader, general user-facing capability lifecycle or delegation, blocking send, timeout/cancellation, SMP synchronization or TLB shootdown, UEFI loader, filesystem, networking, desktop, or Linux/Windows application compatibility. Synchronous CPL3 exceptions are converted to process exit in the tested path, but kernel faults, NMI, double fault, and machine check remain fatal. Kernel critical sections use local interrupt masking and are not SMP-safe.
 
 ## Build and test
 
@@ -44,6 +47,7 @@ Output: build/sosos.img and build/sosos-kernel.elf. See [Development and Test En
 - [Bootloader design](docs/BOOTLOADER.md)
 - [Security model](docs/SECURITY.md)
 - [User ABI v1](docs/USER_ABI.md)
+- [Process, syscall, and IPC prototype](docs/PROCESS_IPC.md)
 - [Executable and package formats](docs/FORMATS.md)
 - [Compatibility strategy](docs/COMPATIBILITY.md)
 - [Release process](docs/RELEASES.md)
