@@ -18,6 +18,8 @@ struct ProcessSlot {
  bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
  uint64_t thread_handle;
+ uint32_t parent_pid;
+ uint32_t waiters[4];
 };
 ProcessSlot processes[kProcessCapacity]{};
 int32_t current_slot=-1;
@@ -63,6 +65,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  process.isolation_fault_seen=false; process.process_id=next_process_id++;
  if(next_process_id==0U) next_process_id=1U;
  process.address_space=space; process.exit_code=-1; process.thread_handle=0U;
+ process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
 bool process_run(ProcessHandle handle) noexcept {
@@ -80,6 +83,7 @@ bool process_run(ProcessHandle handle) noexcept {
  if(result!=static_cast<uint64_t>(process->exit_code)) return false;
  ipc::process_cleanup(process->process_id);
  process->exited=true;
+ for(uint32_t i=0U;i<4U;++i){const uint32_t waiter=process->waiters[i];process->waiters[i]=0U;if(waiter!=0U)(void)process_wake_by_id(waiter);}
  return process->exit_code==0&&
         (!process->expect_isolation_fault||process->isolation_fault_seen);
 }
@@ -103,10 +107,37 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
  if(!decode(handle,&index,&process))return 0U;
  const uint64_t thread=thread_create_context(process_task_entry,handle);
  if(thread==0U){(void)process_destroy(handle);return 0U;}
+ process->parent_pid=process_current_id();
  if(!address_space_sync_kernel_mappings(process->address_space)){
   (void)thread_terminate(thread);process->thread_handle=thread;(void)process_destroy(handle);return 0U;
  }
  process->thread_handle=thread;return handle;
+}
+
+bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexcept {
+ InterruptGuard guard;
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(code==nullptr||!decode(handle,&index,&process)||!process->exited||
+    process->parent_pid!=caller_pid)return false;
+ if(process->thread_handle!=0U){ThreadState state=ThreadState::Free;
+  if(!thread_query(process->thread_handle,&state)||state!=ThreadState::Terminated)return false;}
+ *code=process->exit_code;
+ return process_destroy(handle);
+}
+InterruptFrame* process_wait_dispatch(ProcessHandle handle,InterruptFrame* frame) noexcept {
+ if(frame==nullptr)return frame;
+ const uint32_t caller=process_current_id();
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(caller==0U||!decode(handle,&index,&process)||process->parent_pid!=caller){
+  frame->rax=static_cast<uint64_t>(-2LL);return frame;
+ }
+ if(process->exited){frame->rax=static_cast<uint64_t>(process->exit_code);return frame;}
+ for(uint32_t i=0U;i<4U;++i)if(process->waiters[i]==caller)
+  return scheduler_block_current(frame);
+ for(uint32_t i=0U;i<4U;++i)if(process->waiters[i]==0U){
+  process->waiters[i]=caller;return scheduler_block_current(frame);
+ }
+ frame->rax=static_cast<uint64_t>(-3LL);return frame;
 }
 bool process_is_exited(ProcessHandle handle) noexcept {
  uint32_t index=0U;ProcessSlot* process=nullptr;

@@ -37,6 +37,16 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=frame->rdx;
         return frame;
     }
+    case user_abi::Syscall::WaitProcess:
+        return process_wait_dispatch(frame->rdi,frame);
+    case user_abi::Syscall::IpcTransfer:
+        if(frame->rsi>UINT32_MAX||frame->rdx>UINT8_MAX){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        frame->rax=ipc::transfer(frame->rdi,pid,static_cast<uint32_t>(frame->rsi),
+                                 static_cast<uint8_t>(frame->rdx))?0U:
+                  static_cast<uint64_t>(kErrorDenied);
+        return frame;
     case user_abi::Syscall::IpcSend: {
         if (frame->rdx>ipc::kPayloadBytes) {
             frame->rax=static_cast<uint64_t>(kErrorInvalid); return frame;
@@ -51,6 +61,8 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
             frame->rax=static_cast<uint64_t>(kErrorFault); return frame;
         }
         if (!ipc::send(frame->rdi,pid,message)) {
+            if(frame->rip>=2U&&ipc::register_sender_wait(frame->rdi,pid))
+                return scheduler_block_current(frame);
             frame->rax=static_cast<uint64_t>(kErrorDenied); return frame;
         }
         frame->rax=0U;

@@ -50,6 +50,8 @@ bool grant(uint64_t endpoint, uint32_t process_id, uint8_t rights) noexcept;
 bool send(uint64_t endpoint, uint32_t process_id, const Message& message) noexcept;
 bool receive(uint64_t endpoint, uint32_t process_id, Message* message) noexcept;
 bool register_receiver_wait(uint64_t endpoint, uint32_t process_id) noexcept;
+bool register_sender_wait(uint64_t endpoint,uint32_t process_id) noexcept;
+bool transfer(uint64_t endpoint,uint32_t from_process,uint32_t to_process,uint8_t rights) noexcept;
 bool revoke(uint64_t endpoint, uint32_t process_id) noexcept;
 bool close_endpoint(uint64_t endpoint) noexcept;
 void process_cleanup(uint32_t process_id) noexcept;
