@@ -124,20 +124,38 @@ bool process_destroy(ProcessHandle handle) noexcept {
 ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret,bool expect_fault) noexcept {
  InterruptGuard guard;
  const uint32_t parent_pid=process_current_id();
+ const ProcessHandle parent_handle=(current_slot>=0&&
+     static_cast<uint32_t>(current_slot)<kProcessCapacity)
+     ?make_handle(static_cast<uint32_t>(current_slot),processes[current_slot].generation):0U;
  const ProcessHandle handle=process_create(image,image_size,secret,expect_fault);
  if(handle==0U){serial_write("SOSOS: DEBUG: process_spawn create failed parent=");serial_write_hex(parent_pid);serial_write("\n");return 0U;}
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process))return 0U;
+ // Kernel stacks must be mapped in the canonical kernel root, not only in
+ // the currently running parent's private CR3.
+ if(parent_handle!=0U&&!address_space_activate_kernel()){
+  (void)process_destroy(handle);return 0U;
+ }
  const uint64_t thread=thread_create_context(process_task_entry,handle);
- if(thread==0U){serial_write("SOSOS: DEBUG: process_spawn thread allocation failed\n");(void)process_destroy(handle);return 0U;}
+ if(thread==0U){
+  serial_write("SOSOS: DEBUG: process_spawn thread allocation failed\n");
+  if(parent_handle!=0U)(void)process_context_switch(parent_handle);
+  (void)process_destroy(handle);return 0U;
+ }
  process->parent_pid=parent_pid;
+ process->thread_handle=thread;
  if(!address_space_sync_kernel_mappings(process->address_space)){
   serial_write("SOSOS: DEBUG: process_spawn kernel-map sync failed\n");
-  (void)thread_terminate(thread);process->thread_handle=thread;process->thread_finished=true;(void)process_destroy(handle);return 0U;
+  (void)thread_terminate(thread);process->thread_finished=true;
+  if(parent_handle!=0U)(void)process_context_switch(parent_handle);
+  (void)process_destroy(handle);return 0U;
  }
- process->thread_handle=thread;return handle;
+ if(parent_handle!=0U&&!process_context_switch(parent_handle)){
+  (void)thread_terminate(thread);process->thread_finished=true;
+  (void)process_destroy(handle);return 0U;
+ }
+ return handle;
 }
-
 bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexcept {
  InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
@@ -182,7 +200,8 @@ bool process_context_switch(ProcessHandle handle) noexcept {
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process))return false;
  if(process->exited){current_slot=-1;return address_space_activate_kernel();}
- if(!address_space_activate(process->address_space))return false;
+ if(!address_space_sync_kernel_mappings(process->address_space)||
+    !address_space_activate(process->address_space))return false;
  current_slot=static_cast<int32_t>(index);return true;
 }
 uint32_t process_id(ProcessHandle handle) noexcept {
