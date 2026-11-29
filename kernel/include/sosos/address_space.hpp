@@ -13,6 +13,7 @@ bool address_space_sync_kernel_mappings(AddressSpaceHandle handle) noexcept;
 uint64_t address_space_kernel_root() noexcept;
 bool address_space_allocate_page(AddressSpaceHandle handle,uint64_t virtual_address,
                                  uint64_t permissions,uint64_t* physical_out=nullptr) noexcept;
+bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address) noexcept;
 bool address_space_protect_page(AddressSpaceHandle handle,uint64_t virtual_address,
                                 uint64_t permissions) noexcept;
 bool address_space_translate(AddressSpaceHandle handle,uint64_t virtual_address,

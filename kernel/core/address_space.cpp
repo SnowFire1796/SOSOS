@@ -287,17 +287,66 @@ bool address_space_allocate_page(AddressSpaceHandle handle, uint64_t virtual_add
     return ok;
 }
 
+
+bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address) noexcept {
+    uint32_t index=0U;SpaceSlot* slot=nullptr;
+    if(!decode(handle,&index,&slot)||!valid_user_page(virtual_address,kUser|kNoExecute))return false;
+    const bool enabled=interrupts_disable();
+    uint32_t record=slot->mapping_count;
+    for(uint32_t i=0U;i<slot->mapping_count;++i)
+        if(slot->mappings[i].virtual_address==virtual_address){record=i;break;}
+    if(record==slot->mapping_count){interrupts_restore(enabled);return false;}
+    uint64_t* pdpt=table(slot->pdpt);
+    if(pdpt==nullptr){interrupts_restore(enabled);return false;}
+    const uint64_t pe=pdpt[1];
+    if((pe&kPresent)==0U){interrupts_restore(enabled);return false;}
+    uint64_t* pd=table(pe&vmm::kPhysicalAddressMask);
+    if(pd==nullptr){interrupts_restore(enabled);return false;}
+    const uint16_t di=vmm::pd_index(virtual_address);
+    const uint64_t de=pd[di];
+    if((de&kPresent)==0U||(de&vmm::kLargePage)!=0U){interrupts_restore(enabled);return false;}
+    uint64_t* pt=table(de&vmm::kPhysicalAddressMask);
+    if(pt==nullptr){interrupts_restore(enabled);return false;}
+    const uint16_t ti=vmm::pt_index(virtual_address);
+    const uint64_t entry=pt[ti];
+    if((entry&kPresent)==0U||
+       (entry&vmm::kPhysicalAddressMask)!=slot->mappings[record].physical_address){
+        interrupts_restore(enabled);return false;
+    }
+    pt[ti]=0U;
+    if(active_slot==static_cast<int32_t>(index))
+        __asm__ volatile("invlpg (%0)"::"r"(virtual_address):"memory");
+    const uint64_t physical=slot->mappings[record].physical_address;
+    for(uint32_t i=record+1U;i<slot->mapping_count;++i)
+        slot->mappings[i-1U]=slot->mappings[i];
+    --slot->mapping_count;
+    bool pt_empty=true;
+    for(uint32_t i=0U;i<512U;++i)if((pt[i]&kPresent)!=0U){pt_empty=false;break;}
+    if(pt_empty){
+        pd[di]=0U;
+        (void)pmm_free_page(de&vmm::kPhysicalAddressMask);
+        bool pd_empty=true;
+        for(uint32_t i=0U;i<512U;++i)if((pd[i]&kPresent)!=0U){pd_empty=false;break;}
+        if(pd_empty){pdpt[1]=0U;(void)pmm_free_page(pe&vmm::kPhysicalAddressMask);}
+    }
+    const bool released=pmm_free_page(physical);
+    interrupts_restore(enabled);
+    return released;
+}
+
 bool address_space_protect_page(AddressSpaceHandle handle, uint64_t virtual_address,
                                 uint64_t permissions) noexcept {
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
     if (!decode(handle, &index, &slot) || !valid_user_page(virtual_address, permissions)) return false;
+    const bool enabled=interrupts_disable();
     uint64_t* leaf = nullptr;
-    if (!walk_leaf(*slot, virtual_address, false, &leaf) || (*leaf & kPresent) == 0U) return false;
+    if (!walk_leaf(*slot, virtual_address, false, &leaf) || (*leaf & kPresent) == 0U) { interrupts_restore(enabled); return false; }
     *leaf = (*leaf & vmm::kPhysicalAddressMask) | vmm::make_page_entry(0U, permissions);
     *leaf = (*leaf & vmm::kPhysicalAddressMask) | kPresent | permissions;
     if (active_slot == static_cast<int32_t>(index)) {
         __asm__ volatile("invlpg (%0)" : : "r"(virtual_address) : "memory");
     }
+    interrupts_restore(enabled);
     return true;
 }
 

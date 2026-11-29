@@ -166,6 +166,19 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PASS: isolated address-space manager initialized\n");
+    const uint64_t as_free_before=sosos::pmm_free_pages();
+    const sosos::AddressSpaceHandle as_probe=sosos::address_space_create();
+    uint64_t as_frame=0U,as_translated=0U;
+    const uint64_t as_permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+    if(as_probe==0U||!sosos::address_space_allocate_page(as_probe,0x40000000ULL,as_permissions,&as_frame)||
+       !sosos::address_space_translate(as_probe,0x40000000ULL,&as_translated)||
+       as_translated!=as_frame||!sosos::address_space_unmap_page(as_probe,0x40000000ULL)||
+       sosos::address_space_translate(as_probe,0x40000000ULL,&as_translated)||
+       !sosos::address_space_destroy(as_probe)||sosos::pmm_free_pages()!=as_free_before){
+        sosos::serial_write("SOSOS: FAIL: address-space mapping ownership/unmap test\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: PASS: address-space mapping ownership, unmap, and reclamation\n");
     if (!sosos::user_process_ipc_self_test()) {
         sosos::serial_write("SOSOS: FAIL: Ring 3, syscall, isolation, or IPC self-test\n");
         sosos::halt_forever();
