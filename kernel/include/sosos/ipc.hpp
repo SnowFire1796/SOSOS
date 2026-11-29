@@ -35,6 +35,7 @@ public:
         --count_;
         return true;
     }
+    void reset() noexcept { head_=0U;tail_=0U;count_=0U; }
     constexpr uint32_t size() const noexcept { return count_; }
     constexpr bool empty() const noexcept { return count_ == 0U; }
     constexpr bool full() const noexcept { return count_ == Capacity; }

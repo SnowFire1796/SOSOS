@@ -13,7 +13,7 @@ void wake_one(Endpoint& e) noexcept{for(uint32_t i=0U;i<kWaiterCapacity;++i){con
 void wake_all(Endpoint& e) noexcept{for(uint32_t i=0U;i<kWaiterCapacity;++i){const uint32_t pid=e.waiters[i];e.waiters[i]=0U;if(pid!=0U)(void)process_wake_by_id(pid);}}
 }
 uint64_t create_endpoint() noexcept{
- for(uint32_t i=0U;i<kEndpointCapacity;++i)if(!endpoints[i].used){Endpoint& e=endpoints[i];if(e.generation==0U)e.generation=1U;e.used=true;e.mailbox=Mailbox<8U>{};for(uint32_t j=0U;j<kWaiterCapacity;++j)e.waiters[j]=0U;e.handle=(static_cast<uint64_t>(e.generation)<<32U)|(static_cast<uint64_t>(i)+1ULL);return e.handle;}return 0U;
+ for(uint32_t i=0U;i<kEndpointCapacity;++i)if(!endpoints[i].used){Endpoint& e=endpoints[i];if(e.generation==0U)e.generation=1U;e.used=true;e.mailbox.reset();for(uint32_t j=0U;j<kWaiterCapacity;++j)e.waiters[j]=0U;e.handle=(static_cast<uint64_t>(e.generation)<<32U)|(static_cast<uint64_t>(i)+1ULL);return e.handle;}return 0U;
 }
 bool grant(uint64_t h,uint32_t pid,uint8_t rights) noexcept{
  if(find_endpoint(h)==nullptr||pid==0U||(rights&static_cast<uint8_t>(~(Send|Receive|Transfer)))!=0U||rights==0U)return false;
