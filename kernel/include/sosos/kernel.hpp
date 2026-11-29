@@ -58,6 +58,7 @@ void scheduler_tick() noexcept;
 extern "C" sosos::InterruptFrame* interrupt_dispatch(sosos::InterruptFrame* frame, uint64_t vector) noexcept;
 extern "C" void isr_default() noexcept;
 extern "C" void isr_timer() noexcept;
+extern "C" void isr_syscall() noexcept;
 extern "C" void exception_dispatch(uint64_t vector, uint64_t error_code,
                                   uint64_t* saved_instruction_pointer) noexcept;
 extern "C" void (*isr_exception_table[32])() noexcept;

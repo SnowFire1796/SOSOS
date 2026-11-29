@@ -1,0 +1,89 @@
+#include "sosos/user_runtime.hpp"
+#include "sosos/process.hpp"
+#include "sosos/ipc.hpp"
+#include "sosos/kernel.hpp"
+#include "sosos/user_abi.hpp"
+#include "sosos/vmm_paging.hpp"
+namespace sosos {
+namespace {
+void emit8(uint8_t* code,uint32_t& size,uint8_t value) noexcept { code[size++]=value; }
+void emit32(uint8_t* code,uint32_t& size,uint32_t value) noexcept {
+ for(uint32_t i=0U;i<4U;++i) emit8(code,size,static_cast<uint8_t>(value>>(i*8U)));
+}
+void emit64(uint8_t* code,uint32_t& size,uint64_t value) noexcept {
+ for(uint32_t i=0U;i<8U;++i) emit8(code,size,static_cast<uint8_t>(value>>(i*8U)));
+}
+void mov_rax(uint8_t* c,uint32_t& n,uint32_t v) noexcept {
+ emit8(c,n,0x48U);emit8(c,n,0xC7U);emit8(c,n,0xC0U);emit32(c,n,v);
+}
+void mov_rdi(uint8_t* c,uint32_t& n,uint64_t v) noexcept {
+ emit8(c,n,0x48U);emit8(c,n,0xBFU);emit64(c,n,v);
+}
+void mov_rsi(uint8_t* c,uint32_t& n,uint64_t v) noexcept {
+ emit8(c,n,0x48U);emit8(c,n,0xBEU);emit64(c,n,v);
+}
+void mov_rdx(uint8_t* c,uint32_t& n,uint32_t v) noexcept {
+ emit8(c,n,0x48U);emit8(c,n,0xC7U);emit8(c,n,0xC2U);emit32(c,n,v);
+}
+uint32_t build_sender(uint8_t* code,uint64_t endpoint) noexcept {
+ uint32_t n=0U;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcSend));
+ mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,5U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ return n;
+}
+uint32_t build_receiver(uint8_t* code,uint64_t endpoint) noexcept {
+ uint32_t n=0U;emit8(code,n,0x48U);emit8(code,n,0xB8U);emit64(code,n,kUserSecretAddress);
+ emit8(code,n,0x48U);emit8(code,n,0x8BU);emit8(code,n,0x00U);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcReceive));
+ mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,ipc::kPayloadBytes);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ return n;
+}
+bool equal_bytes(const uint8_t* a,const uint8_t* b,uint32_t n) noexcept {
+ for(uint32_t i=0U;i<n;++i) if(a[i]!=b[i]) return false;
+ return true;
+}
+}
+bool user_process_ipc_self_test() noexcept {
+ const uint64_t endpoint=ipc::create_endpoint();
+ if(endpoint==0U) return false;
+ uint8_t sender_code[128],receiver_code[128]{};
+ const uint32_t sender_size=build_sender(sender_code,endpoint);
+ const uint32_t receiver_size=build_receiver(receiver_code,endpoint);
+ const ProcessHandle sender=process_create(sender_code,sender_size,true,false);
+ const ProcessHandle receiver=process_create(receiver_code,receiver_size,false,true);
+ if(sender==0U||receiver==0U) return false;
+ const uint32_t sender_pid=process_id(sender),receiver_pid=process_id(receiver);
+ if(sender_pid==0U||receiver_pid==0U||
+    !ipc::grant(endpoint,sender_pid,ipc::Send)||
+    !ipc::grant(endpoint,receiver_pid,ipc::Receive)) return false;
+ uint64_t sender_code_pa=0U,receiver_code_pa=0U,secret_pa=0U,missing_pa=0U;
+ const AddressSpaceHandle sender_space=process_address_space(sender);
+ const AddressSpaceHandle receiver_space=process_address_space(receiver);
+ if(!address_space_translate(sender_space,kUserCodeAddress,&sender_code_pa)||
+    !address_space_translate(receiver_space,kUserCodeAddress,&receiver_code_pa)||
+    sender_code_pa==receiver_code_pa||
+    !address_space_translate(sender_space,kUserSecretAddress,&secret_pa)||
+    address_space_translate(receiver_space,kUserSecretAddress,&missing_pa)) return false;
+ static constexpr uint8_t payload[5]={'S','O','S','O','S'};
+ if(!process_write_memory(sender,kUserDataAddress,payload,sizeof(payload))) return false;
+ ipc::Message denied;
+ if(ipc::send(endpoint,receiver_pid,denied)||ipc::receive(endpoint,sender_pid,&denied)) return false;
+ serial_write("SOSOS: PASS: independent user address spaces created\n");
+ if(!process_run(sender)) return false;
+ serial_write("SOSOS: PASS: Ring 3 sender executed syscall IPC_SEND and exited\n");
+ if(!process_run(receiver)) return false;
+ serial_write("SOSOS: PASS: Ring 3 receiver handled isolation page fault and IPC_RECEIVE\n");
+ uint8_t received[5];
+ if(!process_read_memory(receiver,received,kUserDataAddress,sizeof(received))||
+    !equal_bytes(received,payload,sizeof(payload))||
+    !process_isolation_fault_seen(receiver)) return false;
+ if(!process_destroy(sender)||!process_destroy(receiver)) return false;
+ serial_write("SOSOS: PASS: capability-checked cross-process message delivery verified\n");
+ return true;
+}
+}

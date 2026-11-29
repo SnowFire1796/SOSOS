@@ -1,0 +1,79 @@
+#include "sosos/syscall.hpp"
+#include "sosos/ipc.hpp"
+#include "sosos/kernel.hpp"
+#include "sosos/process.hpp"
+#include "sosos/user_abi.hpp"
+
+namespace sosos {
+namespace {
+constexpr int64_t kErrorInvalid = -1;
+constexpr int64_t kErrorDenied = -2;
+constexpr int64_t kErrorFault = -3;
+}
+InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
+    if (frame==nullptr) return frame;
+    const uint32_t pid=process_current_id();
+    if (pid==0U || (frame->cs & 3ULL)!=3ULL) {
+        frame->rax=static_cast<uint64_t>(kErrorDenied); return frame;
+    }
+    const auto number=static_cast<user_abi::Syscall>(frame->rax);
+    switch(number) {
+    case user_abi::Syscall::Exit:
+        process_request_exit(frame,static_cast<int64_t>(frame->rdi));
+        return frame;
+    case user_abi::Syscall::Yield:
+        frame->rax=0U;
+        return frame;
+    case user_abi::Syscall::ConsoleWrite: {
+        if (frame->rdx==0U || frame->rdx>128U) {
+            frame->rax=static_cast<uint64_t>(kErrorInvalid); return frame;
+        }
+        char buffer[129];
+        if (!process_copy_from_user(buffer,frame->rdi,frame->rdx)) {
+            frame->rax=static_cast<uint64_t>(kErrorFault); return frame;
+        }
+        buffer[frame->rdx]='\0';
+        serial_write(buffer);
+        frame->rax=frame->rdx;
+        return frame;
+    }
+    case user_abi::Syscall::IpcSend: {
+        if (frame->rdx>ipc::kPayloadBytes) {
+            frame->rax=static_cast<uint64_t>(kErrorInvalid); return frame;
+        }
+        ipc::Message message;
+        message.sender=pid;
+        message.message_id=1U;
+        message.length=static_cast<uint16_t>(frame->rdx);
+        message.flags=0U;
+        for (uint32_t i=0U;i<ipc::kPayloadBytes;++i) message.payload[i]=0U;
+        if (!process_copy_from_user(message.payload,frame->rsi,frame->rdx)) {
+            frame->rax=static_cast<uint64_t>(kErrorFault); return frame;
+        }
+        if (!ipc::send(frame->rdi,pid,message)) {
+            frame->rax=static_cast<uint64_t>(kErrorDenied); return frame;
+        }
+        frame->rax=0U;
+        return frame;
+    }
+    case user_abi::Syscall::IpcReceive: {
+        if (frame->rdx>ipc::kPayloadBytes) {
+            frame->rax=static_cast<uint64_t>(kErrorInvalid); return frame;
+        }
+        ipc::Message message;
+        if (!ipc::receive(frame->rdi,pid,&message)) {
+            frame->rax=static_cast<uint64_t>(kErrorDenied); return frame;
+        }
+        if (message.length>frame->rdx ||
+            !process_copy_to_user(frame->rsi,message.payload,message.length)) {
+            frame->rax=static_cast<uint64_t>(kErrorFault); return frame;
+        }
+        frame->rax=message.length;
+        return frame;
+    }
+    default:
+        frame->rax=static_cast<uint64_t>(kErrorInvalid);
+        return frame;
+    }
+}
+}

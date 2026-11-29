@@ -1,0 +1,315 @@
+#include "sosos/address_space.hpp"
+#include "sosos/kernel.hpp"
+#include "sosos/user_abi.hpp"
+#include "sosos/vmm_paging.hpp"
+
+namespace sosos {
+namespace {
+constexpr uint32_t kSpaceCapacity = 8U;
+constexpr uint32_t kMappingCapacity = 64U;
+constexpr uint64_t kDirectMapLimit = 0x40000000ULL;
+constexpr uint64_t kPresent = vmm::kPresent;
+constexpr uint64_t kWritable = vmm::kWritable;
+constexpr uint64_t kUser = vmm::kUser;
+constexpr uint64_t kNoExecute = vmm::kNoExecute;
+struct MappingRecord { uint64_t virtual_address; uint64_t physical_address; };
+struct SpaceSlot {
+    bool used;
+    uint32_t generation;
+    uint64_t root;
+    uint64_t pdpt;
+    uint32_t mapping_count;
+    MappingRecord mappings[kMappingCapacity];
+};
+SpaceSlot spaces[kSpaceCapacity]{};
+uint64_t kernel_root = 0U;
+uint64_t kernel_pdpt_entry = 0U;
+int32_t active_slot = -1;
+
+uint64_t read_cr3() noexcept {
+    uint64_t value;
+    __asm__ volatile("mov %%cr3, %0" : "=r"(value));
+    return value & vmm::kPhysicalAddressMask;
+}
+void write_cr3(uint64_t value) noexcept {
+    __asm__ volatile("mov %0, %%cr3" : : "r"(value) : "memory");
+}
+bool interrupts_disable() noexcept {
+    uint64_t flags;
+    __asm__ volatile("pushfq; popq %0; cli" : "=r"(flags) : : "memory");
+    return (flags & (1ULL << 9U)) != 0U;
+}
+void interrupts_restore(bool enabled) noexcept {
+    if (enabled) __asm__ volatile("sti" : : : "memory");
+}
+uint64_t* table(uint64_t physical) noexcept {
+    if (physical == 0U || physical >= kDirectMapLimit ||
+        (physical & (vmm::kPageSize - 1U)) != 0U) return nullptr;
+    return reinterpret_cast<uint64_t*>(physical);
+}
+uint64_t allocate_table() noexcept {
+    const uint64_t physical = pmm_alloc_page_below(kDirectMapLimit);
+    uint64_t* entries = table(physical);
+    if (entries == nullptr) {
+        if (physical != 0U) (void)pmm_free_page(physical);
+        return 0U;
+    }
+    for (uint32_t i = 0U; i < 512U; ++i) entries[i] = 0U;
+    return physical;
+}
+bool decode(AddressSpaceHandle handle, uint32_t* index, SpaceSlot** slot) noexcept {
+    const uint32_t encoded = static_cast<uint32_t>(handle);
+    const uint32_t generation = static_cast<uint32_t>(handle >> 32U);
+    if (handle == 0U || encoded == 0U || encoded > kSpaceCapacity || generation == 0U ||
+        index == nullptr || slot == nullptr) return false;
+    const uint32_t i = encoded - 1U;
+    if (!spaces[i].used || spaces[i].generation != generation) return false;
+    *index = i; *slot = &spaces[i]; return true;
+}
+AddressSpaceHandle encode(uint32_t index, uint32_t generation) noexcept {
+    return (static_cast<uint64_t>(generation) << 32U) |
+           (static_cast<uint64_t>(index) + 1ULL);
+}
+bool valid_user_page(uint64_t address, uint64_t permissions) noexcept {
+    return user_abi::is_user_address(address) &&
+           address < vmm::kLowCanonicalLimit &&
+           (address & (vmm::kPageSize - 1U)) == 0U &&
+           (permissions & kUser) != 0U && vmm::valid_permissions(permissions) &&
+           ((permissions & kWritable) == 0U || (permissions & kNoExecute) != 0U) &&
+           vmm::pdpt_index(address) != 0U;
+}
+bool walk_leaf(SpaceSlot& space, uint64_t address, bool create,
+               uint64_t** leaf) noexcept {
+    if (leaf == nullptr || !vmm::valid_virtual_address(address) ||
+        vmm::pml4_index(address) != 0U || vmm::pdpt_index(address) == 0U) return false;
+    uint64_t* pdpt = table(space.pdpt);
+    if (pdpt == nullptr) return false;
+    const uint16_t pi = vmm::pdpt_index(address);
+    uint64_t pe = pdpt[pi];
+    if ((pe & kPresent) == 0U) {
+        if (!create) return false;
+        const uint64_t frame = allocate_table();
+        if (frame == 0U) return false;
+        pe = frame | kPresent | kWritable | kUser;
+        pdpt[pi] = pe;
+    }
+    uint64_t* pd = table(pe & vmm::kPhysicalAddressMask);
+    if (pd == nullptr) return false;
+    const uint16_t di = vmm::pd_index(address);
+    uint64_t de = pd[di];
+    if ((de & kPresent) == 0U) {
+        if (!create) return false;
+        const uint64_t frame = allocate_table();
+        if (frame == 0U) return false;
+        de = frame | kPresent | kWritable | kUser;
+        pd[di] = de;
+    } else if ((de & vmm::kLargePage) != 0U) {
+        return false;
+    }
+    uint64_t* pt = table(de & vmm::kPhysicalAddressMask);
+    if (pt == nullptr) return false;
+    *leaf = &pt[vmm::pt_index(address)];
+    return true;
+}
+bool translate(SpaceSlot& space, uint64_t address, uint64_t* physical,
+               uint64_t* permissions) noexcept {
+    if (physical == nullptr || !user_abi::is_user_address(address) ||
+        address >= vmm::kLowCanonicalLimit) return false;
+    uint64_t* pdpt = table(space.pdpt);
+    if (pdpt == nullptr) return false;
+    const uint64_t pe = pdpt[vmm::pdpt_index(address)];
+    if ((pe & (kPresent | kUser)) != (kPresent | kUser)) return false;
+    uint64_t* pd = table(pe & vmm::kPhysicalAddressMask);
+    if (pd == nullptr) return false;
+    const uint64_t de = pd[vmm::pd_index(address)];
+    if ((de & (kPresent | kUser)) != (kPresent | kUser) ||
+        (de & vmm::kLargePage) != 0U) return false;
+    uint64_t* pt = table(de & vmm::kPhysicalAddressMask);
+    if (pt == nullptr) return false;
+    const uint64_t entry = pt[vmm::pt_index(address)];
+    if ((entry & (kPresent | kUser)) != (kPresent | kUser)) return false;
+    *physical = (entry & vmm::kPhysicalAddressMask) |
+                (address & (vmm::kPageSize - 1U));
+    if (permissions != nullptr) *permissions = entry & vmm::kPermissionMask;
+    return true;
+}
+bool copy_user(SpaceSlot& space, uint64_t user_address, void* kernel_buffer,
+               uint64_t length, bool to_user) noexcept {
+    if (!user_abi::is_user_range(user_address, length) ||
+        (length != 0U && kernel_buffer == nullptr)) return false;
+    auto* bytes = static_cast<uint8_t*>(kernel_buffer);
+    uint64_t copied = 0U;
+    while (copied < length) {
+        const uint64_t current = user_address + copied;
+        uint64_t physical = 0U, permissions = 0U;
+        if (!translate(space, current, &physical, &permissions) ||
+            (to_user && (permissions & kWritable) == 0U)) return false;
+        const uint64_t offset = current & (vmm::kPageSize - 1U);
+        uint64_t chunk = vmm::kPageSize - offset;
+        if (chunk > length - copied) chunk = length - copied;
+        auto* memory = reinterpret_cast<volatile uint8_t*>(physical);
+        for (uint64_t i = 0U; i < chunk; ++i) {
+            if (to_user) memory[i] = bytes[copied + i];
+            else bytes[copied + i] = memory[i];
+        }
+        copied += chunk;
+    }
+    return true;
+}
+void free_space_tables(SpaceSlot& space) noexcept {
+    uint64_t* pdpt = table(space.pdpt);
+    if (pdpt != nullptr) {
+        for (uint32_t pi = 1U; pi < 512U; ++pi) {
+            const uint64_t pe = pdpt[pi];
+            if ((pe & kPresent) == 0U) continue;
+            uint64_t* pd = table(pe & vmm::kPhysicalAddressMask);
+            if (pd == nullptr) continue;
+            for (uint32_t di = 0U; di < 512U; ++di) {
+                const uint64_t de = pd[di];
+                if ((de & kPresent) == 0U || (de & vmm::kLargePage) != 0U) continue;
+                (void)pmm_free_page(de & vmm::kPhysicalAddressMask);
+            }
+            (void)pmm_free_page(pe & vmm::kPhysicalAddressMask);
+            pdpt[pi] = 0U;
+        }
+    }
+}
+}
+
+bool address_space_init() noexcept {
+    if (kernel_root != 0U) return read_cr3() == kernel_root;
+    kernel_root = read_cr3();
+    uint64_t* root = table(kernel_root);
+    if (root == nullptr || (root[0] & kPresent) == 0U) {
+        kernel_root = 0U; return false;
+    }
+    uint64_t* pdpt = table(root[0] & vmm::kPhysicalAddressMask);
+    if (pdpt == nullptr || (pdpt[0] & kPresent) == 0U) {
+        kernel_root = 0U; return false;
+    }
+    kernel_pdpt_entry = pdpt[0] & ~kUser;
+    return true;
+}
+
+AddressSpaceHandle address_space_create() noexcept {
+    if (kernel_root == 0U && !address_space_init()) return 0U;
+    const bool enabled = interrupts_disable();
+    uint32_t index = kSpaceCapacity;
+    for (uint32_t i = 0U; i < kSpaceCapacity; ++i) {
+        if (!spaces[i].used) { index = i; break; }
+    }
+    if (index == kSpaceCapacity) { interrupts_restore(enabled); return 0U; }
+    SpaceSlot& slot = spaces[index];
+    if (slot.generation == 0U) slot.generation = 1U;
+    const uint64_t root_frame = allocate_table();
+    const uint64_t pdpt_frame = allocate_table();
+    if (root_frame == 0U || pdpt_frame == 0U) {
+        if (root_frame != 0U) (void)pmm_free_page(root_frame);
+        if (pdpt_frame != 0U) (void)pmm_free_page(pdpt_frame);
+        interrupts_restore(enabled); return 0U;
+    }
+    auto* root = table(root_frame);
+    auto* pdpt = table(pdpt_frame);
+    root[0] = pdpt_frame | kPresent | kWritable | kUser;
+    pdpt[0] = kernel_pdpt_entry | kUser;
+    slot.root = root_frame; slot.pdpt = pdpt_frame;
+    slot.mapping_count = 0U; slot.used = true;
+    const AddressSpaceHandle handle = encode(index, slot.generation);
+    interrupts_restore(enabled);
+    return handle;
+}
+
+bool address_space_destroy(AddressSpaceHandle handle) noexcept {
+    uint32_t index = 0U; SpaceSlot* slot = nullptr;
+    if (!decode(handle, &index, &slot)) return false;
+    if (active_slot == static_cast<int32_t>(index) && !address_space_activate_kernel()) return false;
+    const bool enabled = interrupts_disable();
+    for (uint32_t i = 0U; i < slot->mapping_count; ++i) {
+        (void)pmm_free_page(slot->mappings[i].physical_address);
+    }
+    free_space_tables(*slot);
+    (void)pmm_free_page(slot->pdpt);
+    (void)pmm_free_page(slot->root);
+    slot->root = 0U; slot->pdpt = 0U; slot->mapping_count = 0U; slot->used = false;
+    ++slot->generation;
+    if (slot->generation == 0U) slot->generation = 1U;
+    interrupts_restore(enabled);
+    return true;
+}
+
+bool address_space_activate(AddressSpaceHandle handle) noexcept {
+    uint32_t index = 0U; SpaceSlot* slot = nullptr;
+    if (!decode(handle, &index, &slot)) return false;
+    write_cr3(slot->root);
+    active_slot = static_cast<int32_t>(index);
+    return true;
+}
+bool address_space_activate_kernel() noexcept {
+    if (kernel_root == 0U) return false;
+    write_cr3(kernel_root); active_slot = -1; return true;
+}
+uint64_t address_space_kernel_root() noexcept { return kernel_root; }
+
+bool address_space_allocate_page(AddressSpaceHandle handle, uint64_t virtual_address,
+                                 uint64_t permissions, uint64_t* physical_out) noexcept {
+    uint32_t index = 0U; SpaceSlot* slot = nullptr;
+    if (!decode(handle, &index, &slot) ||
+        !valid_user_page(virtual_address, permissions) ||
+        slot->mapping_count >= kMappingCapacity) return false;
+    const bool enabled = interrupts_disable();
+    uint64_t* leaf = nullptr;
+    bool ok = walk_leaf(*slot, virtual_address, true, &leaf) && (*leaf & kPresent) == 0U;
+    uint64_t frame = 0U;
+    if (ok) {
+        frame = pmm_alloc_page_below(kDirectMapLimit);
+        ok = frame != 0U;
+    }
+    if (ok) {
+        auto* memory = reinterpret_cast<volatile uint64_t*>(frame);
+        for (uint32_t i = 0U; i < 512U; ++i) memory[i] = 0U;
+        *leaf = vmm::make_page_entry(frame, permissions);
+        ok = *leaf != 0U;
+    }
+    if (ok) {
+        slot->mappings[slot->mapping_count++] = {virtual_address, frame};
+        if (physical_out != nullptr) *physical_out = frame;
+    } else if (frame != 0U) {
+        (void)pmm_free_page(frame);
+    }
+    interrupts_restore(enabled);
+    return ok;
+}
+
+bool address_space_protect_page(AddressSpaceHandle handle, uint64_t virtual_address,
+                                uint64_t permissions) noexcept {
+    uint32_t index = 0U; SpaceSlot* slot = nullptr;
+    if (!decode(handle, &index, &slot) || !valid_user_page(virtual_address, permissions)) return false;
+    uint64_t* leaf = nullptr;
+    if (!walk_leaf(*slot, virtual_address, false, &leaf) || (*leaf & kPresent) == 0U) return false;
+    *leaf = (*leaf & vmm::kPhysicalAddressMask) | vmm::make_page_entry(0U, permissions);
+    *leaf = (*leaf & vmm::kPhysicalAddressMask) | kPresent | permissions;
+    if (active_slot == static_cast<int32_t>(index)) {
+        __asm__ volatile("invlpg (%0)" : : "r"(virtual_address) : "memory");
+    }
+    return true;
+}
+
+bool address_space_translate(AddressSpaceHandle handle, uint64_t virtual_address,
+                             uint64_t* physical_out, uint64_t* permissions_out) noexcept {
+    uint32_t index = 0U; SpaceSlot* slot = nullptr;
+    return decode(handle, &index, &slot) &&
+           translate(*slot, virtual_address, physical_out, permissions_out);
+}
+bool address_space_copy_from_user(AddressSpaceHandle handle, void* destination,
+                                  uint64_t source, uint64_t length) noexcept {
+    uint32_t index = 0U; SpaceSlot* slot = nullptr;
+    return decode(handle, &index, &slot) &&
+           copy_user(*slot, source, destination, length, false);
+}
+bool address_space_copy_to_user(AddressSpaceHandle handle, uint64_t destination,
+                                const void* source, uint64_t length) noexcept {
+    uint32_t index = 0U; SpaceSlot* slot = nullptr;
+    return decode(handle, &index, &slot) &&
+           copy_user(*slot, destination, const_cast<void*>(source), length, true);
+}
+}

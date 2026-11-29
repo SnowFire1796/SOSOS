@@ -1,0 +1,36 @@
+#ifndef SOSOS_PROCESS_HPP
+#define SOSOS_PROCESS_HPP
+#include <stdint.h>
+#include "sosos/address_space.hpp"
+#include "sosos/interrupt_frame.hpp"
+namespace sosos {
+using ProcessHandle = uint64_t;
+inline constexpr uint64_t kUserCodeAddress = 0x40000000ULL;
+inline constexpr uint64_t kUserDataAddress = 0x40001000ULL;
+inline constexpr uint64_t kUserStackAddress = 0x40002000ULL;
+inline constexpr uint64_t kUserSecretAddress = 0x40003000ULL;
+ProcessHandle process_create(const uint8_t* image, uint64_t image_size,
+                             bool map_private_secret, bool expect_isolation_fault) noexcept;
+bool process_run(ProcessHandle handle) noexcept;
+bool process_destroy(ProcessHandle handle) noexcept;
+uint32_t process_id(ProcessHandle handle) noexcept;
+AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept;
+bool process_write_memory(ProcessHandle handle, uint64_t destination,
+                          const void* source, uint64_t length) noexcept;
+bool process_read_memory(ProcessHandle handle, void* destination,
+                         uint64_t source, uint64_t length) noexcept;
+bool process_isolation_fault_seen(ProcessHandle handle) noexcept;
+uint32_t process_current_id() noexcept;
+AddressSpaceHandle process_current_address_space() noexcept;
+bool process_copy_from_user(void* destination, uint64_t source, uint64_t length) noexcept;
+bool process_copy_to_user(uint64_t destination, const void* source, uint64_t length) noexcept;
+void process_request_exit(InterruptFrame* frame, int64_t code) noexcept;
+bool process_handle_user_fault(uint64_t address, uint64_t error_code,
+                               uint64_t* saved_instruction_pointer) noexcept;
+uint64_t process_current_exit_code() noexcept;
+}
+extern "C" uint64_t sosos_enter_user(uint64_t instruction_pointer, uint64_t stack_pointer) noexcept;
+extern "C" void sosos_user_exit_stub() noexcept;
+extern "C" bool sosos_set_user_rsp0(uint64_t stack_pointer) noexcept;
+extern "C" uint64_t sosos_user_exit_cleanup() noexcept;
+#endif
