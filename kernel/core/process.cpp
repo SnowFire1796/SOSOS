@@ -70,14 +70,14 @@ void process_task_entry(uint64_t raw) noexcept {
 ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
                              bool map_private_secret,bool expect_isolation_fault) noexcept {
  InterruptGuard guard;
- if(image==nullptr||image_size==0U||image_size>vmm::kPageSize){serial_write("SOSOS: DEBUG: process_create invalid image\n");return 0U;}
+ if(image==nullptr||image_size==0U||image_size>vmm::kPageSize){serial_write("SOSOS: ERROR: process_create invalid image\n");return 0U;}
  uint32_t index=kProcessCapacity;
  for(uint32_t i=0U;i<kProcessCapacity;++i) if(!processes[i].used){index=i;break;}
- if(index==kProcessCapacity){serial_write("SOSOS: DEBUG: process table exhausted\n");return 0U;}
+ if(index==kProcessCapacity){serial_write("SOSOS: ERROR: process table exhausted\n");return 0U;}
  ProcessSlot& process=processes[index];
  if(process.generation==0U) process.generation=1U;
  const AddressSpaceHandle space=address_space_create();
- if(space==0U){serial_write("SOSOS: DEBUG: address-space table/allocation failed\n");return 0U;}
+ if(space==0U){serial_write("SOSOS: ERROR: address-space table/allocation failed\n");return 0U;}
  const uint64_t rw_user_nx=vmm::kUser|vmm::kWritable|vmm::kNoExecute;
  bool ok=address_space_allocate_page(space,kUserCodeAddress,rw_user_nx)&&
          address_space_allocate_page(space,kUserDataAddress,rw_user_nx)&&
@@ -85,7 +85,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  if(ok&&map_private_secret) ok=address_space_allocate_page(space,kUserSecretAddress,rw_user_nx);
  if(ok) ok=address_space_copy_to_user(space,kUserCodeAddress,image,image_size);
  if(ok) ok=address_space_protect_page(space,kUserCodeAddress,vmm::kUser);
- if(!ok){serial_write("SOSOS: DEBUG: process address-space mapping failed\n");(void)address_space_destroy(space);return 0U;}
+ if(!ok){serial_write("SOSOS: ERROR: process address-space mapping failed\n");(void)address_space_destroy(space);return 0U;}
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=next_process_id++;
  if(next_process_id==0U) next_process_id=1U;
