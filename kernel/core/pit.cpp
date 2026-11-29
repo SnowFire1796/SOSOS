@@ -1,4 +1,5 @@
 #include "sosos/kernel.hpp"
+#include "sosos/ipc.hpp"
 namespace sosos {
 namespace { volatile uint64_t ticks = 0; inline void out8(uint16_t p, uint8_t v) noexcept { __asm__ volatile("outb %0, %1" : : "a"(v), "Nd"(p)); } }
 void pit_init(uint32_t hz) noexcept {
@@ -8,5 +9,5 @@ void pit_init(uint32_t hz) noexcept {
     __asm__ volatile("sti" : : : "memory");
 }
 uint64_t timer_ticks() noexcept { return ticks; }
-void scheduler_tick() noexcept { __atomic_add_fetch(&ticks, 1ULL, __ATOMIC_RELAXED); }
+void scheduler_tick() noexcept { __atomic_add_fetch(&ticks, 1ULL, __ATOMIC_RELAXED); ipc::tick(); }
 }

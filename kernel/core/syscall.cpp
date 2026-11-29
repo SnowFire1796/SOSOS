@@ -9,6 +9,8 @@ namespace {
 constexpr int64_t kErrorInvalid = -1;
 constexpr int64_t kErrorDenied = -2;
 constexpr int64_t kErrorFault = -3;
+constexpr int64_t kErrorTimeout = -4;
+constexpr int64_t kErrorCancelled = -5;
 }
 InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     if (frame==nullptr) return frame;
@@ -72,6 +74,11 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=static_cast<uint64_t>(exit_code);
         return frame;
     }
+    case user_abi::Syscall::IpcCancel:
+        if(frame->rsi>UINT32_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        frame->rax=ipc::cancel_wait(frame->rdi,pid,static_cast<uint32_t>(frame->rsi))?0U:
+                  static_cast<uint64_t>(kErrorDenied);
+        return frame;
     case user_abi::Syscall::IpcTransfer:
         if(frame->rsi>UINT32_MAX||frame->rdx>UINT8_MAX){
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
@@ -80,7 +87,12 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
                                  static_cast<uint8_t>(frame->rdx))?0U:
                   static_cast<uint64_t>(kErrorDenied);
         return frame;
-    case user_abi::Syscall::IpcSend: {
+    case user_abi::Syscall::IpcSend:
+    case user_abi::Syscall::IpcSendTimed: {
+        const bool timed=number==user_abi::Syscall::IpcSendTimed;
+        const uint64_t timeout=timed?frame->r10:UINT64_MAX;
+        if(process_take_ipc_cancelled(pid)){frame->rax=static_cast<uint64_t>(kErrorCancelled);return frame;}
+        if(process_take_ipc_timeout(pid)){frame->rax=static_cast<uint64_t>(kErrorTimeout);return frame;}
         if (frame->rdx>ipc::kPayloadBytes) {
             frame->rax=static_cast<uint64_t>(kErrorInvalid); return frame;
         }
@@ -94,20 +106,27 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
             frame->rax=static_cast<uint64_t>(kErrorFault); return frame;
         }
         if (!ipc::send(frame->rdi,pid,message)) {
-            if(frame->rip>=2U&&ipc::register_sender_wait(frame->rdi,pid))
+            if(timed&&timeout==0U){frame->rax=static_cast<uint64_t>(kErrorTimeout);return frame;}
+            if(frame->rip>=2U&&ipc::register_sender_wait(frame->rdi,pid,timeout))
                 return scheduler_block_current(frame);
             frame->rax=static_cast<uint64_t>(kErrorDenied); return frame;
         }
         frame->rax=0U;
         return frame;
     }
-    case user_abi::Syscall::IpcReceive: {
+    case user_abi::Syscall::IpcReceive:
+    case user_abi::Syscall::IpcReceiveTimed: {
+        const bool timed=number==user_abi::Syscall::IpcReceiveTimed;
+        const uint64_t timeout=timed?frame->r10:UINT64_MAX;
+        if(process_take_ipc_cancelled(pid)){frame->rax=static_cast<uint64_t>(kErrorCancelled);return frame;}
+        if(process_take_ipc_timeout(pid)){frame->rax=static_cast<uint64_t>(kErrorTimeout);return frame;}
         if (frame->rdx>ipc::kPayloadBytes) {
             frame->rax=static_cast<uint64_t>(kErrorInvalid); return frame;
         }
         ipc::Message message;
         if (!ipc::receive(frame->rdi,pid,&message)) {
-            if(frame->rip>=2U&&ipc::register_receiver_wait(frame->rdi,pid))
+            if(timed&&timeout==0U){frame->rax=static_cast<uint64_t>(kErrorTimeout);return frame;}
+            if(frame->rip>=2U&&ipc::register_receiver_wait(frame->rdi,pid,timeout))
                 return scheduler_block_current(frame);
             frame->rax=static_cast<uint64_t>(kErrorDenied); return frame;
         }

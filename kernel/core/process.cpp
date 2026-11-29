@@ -15,7 +15,7 @@ struct InterruptGuard {
 constexpr uint32_t kProcessCapacity=4U;
 constexpr uint64_t kUserStackTop=kUserStackAddress+vmm::kPageSize;
 struct ProcessSlot {
- bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished;
+ bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
  uint64_t thread_handle;
  uint32_t parent_pid;
@@ -85,7 +85,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=next_process_id++;
  if(next_process_id==0U) next_process_id=1U;
- process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.thread_finished=false;
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -239,6 +239,24 @@ bool process_copy_from_user(void* destination,uint64_t source,uint64_t length) n
 bool process_copy_to_user(uint64_t destination,const void* source,uint64_t length) noexcept {
  const AddressSpaceHandle space=process_current_address_space();
  return space!=0U&&address_space_copy_to_user(space,destination,source,length);
+}
+void process_mark_ipc_timeout(uint32_t pid) noexcept {
+ InterruptGuard guard;for(uint32_t i=0U;i<kProcessCapacity;++i)
+  if(processes[i].used&&processes[i].process_id==pid)processes[i].ipc_timed_out=true;
+}
+void process_mark_ipc_cancelled(uint32_t pid) noexcept {
+ InterruptGuard guard;for(uint32_t i=0U;i<kProcessCapacity;++i)
+  if(processes[i].used&&processes[i].process_id==pid)processes[i].ipc_cancelled=true;
+}
+bool process_take_ipc_timeout(uint32_t pid) noexcept {
+ InterruptGuard guard;for(uint32_t i=0U;i<kProcessCapacity;++i)
+  if(processes[i].used&&processes[i].process_id==pid&&processes[i].ipc_timed_out){processes[i].ipc_timed_out=false;return true;}
+ return false;
+}
+bool process_take_ipc_cancelled(uint32_t pid) noexcept {
+ InterruptGuard guard;for(uint32_t i=0U;i<kProcessCapacity;++i)
+  if(processes[i].used&&processes[i].process_id==pid&&processes[i].ipc_cancelled){processes[i].ipc_cancelled=false;return true;}
+ return false;
 }
 void process_request_exit(InterruptFrame* frame,int64_t code) noexcept {
  if(frame==nullptr||current_slot<0) return;

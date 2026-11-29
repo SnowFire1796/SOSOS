@@ -9,22 +9,22 @@ struct InterruptGuard {
  ~InterruptGuard() noexcept { if(restore)__asm__ volatile("sti":::"memory"); }
 };
 constexpr uint32_t kEndpointCapacity=4U,kGrantCapacity=8U,kWaiterCapacity=4U;
-struct Endpoint{bool used;uint32_t generation;uint64_t handle;Mailbox<8U> mailbox;uint32_t waiters[kWaiterCapacity];uint32_t send_waiters[kWaiterCapacity];};
+struct Endpoint{bool used;uint32_t generation;uint64_t handle;Mailbox<8U> mailbox;uint32_t waiters[kWaiterCapacity];uint32_t send_waiters[kWaiterCapacity];uint64_t receive_deadlines[kWaiterCapacity];uint64_t send_deadlines[kWaiterCapacity];};
 struct Grant{bool used;uint64_t endpoint;uint32_t process_id;uint8_t rights;};
 Endpoint endpoints[kEndpointCapacity]{};Grant grants[kGrantCapacity]{};uint64_t test_endpoint=0U;
 Endpoint* find_endpoint(uint64_t h) noexcept{for(uint32_t i=0U;i<kEndpointCapacity;++i)if(endpoints[i].used&&endpoints[i].handle==h)return &endpoints[i];return nullptr;}
 uint8_t rights_for(uint64_t h,uint32_t pid) noexcept{for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h&&grants[i].process_id==pid)return grants[i].rights;return 0U;}
-void wake_one_receiver(Endpoint& e) noexcept{for(uint32_t i=0U;i<kWaiterCapacity;++i){const uint32_t pid=e.waiters[i];if(pid==0U)continue;e.waiters[i]=0U;if(process_wake_by_id(pid))return;}}
-void wake_one_sender(Endpoint& e) noexcept{for(uint32_t i=0U;i<kWaiterCapacity;++i){const uint32_t pid=e.send_waiters[i];if(pid==0U)continue;e.send_waiters[i]=0U;if(process_wake_by_id(pid))return;}}
-void wake_all(Endpoint& e) noexcept{for(uint32_t i=0U;i<kWaiterCapacity;++i){const uint32_t rp=e.waiters[i],sp=e.send_waiters[i];e.waiters[i]=0U;e.send_waiters[i]=0U;if(rp!=0U)(void)process_wake_by_id(rp);if(sp!=0U)(void)process_wake_by_id(sp);}}
+void wake_one_receiver(Endpoint& e) noexcept{for(uint32_t i=0U;i<kWaiterCapacity;++i){const uint32_t pid=e.waiters[i];if(pid==0U)continue;e.waiters[i]=0U;e.receive_deadlines[i]=0U;if(process_wake_by_id(pid))return;}}
+void wake_one_sender(Endpoint& e) noexcept{for(uint32_t i=0U;i<kWaiterCapacity;++i){const uint32_t pid=e.send_waiters[i];if(pid==0U)continue;e.send_waiters[i]=0U;e.send_deadlines[i]=0U;if(process_wake_by_id(pid))return;}}
+void wake_all(Endpoint& e) noexcept{for(uint32_t i=0U;i<kWaiterCapacity;++i){const uint32_t rp=e.waiters[i],sp=e.send_waiters[i];e.waiters[i]=0U;e.send_waiters[i]=0U;e.receive_deadlines[i]=0U;e.send_deadlines[i]=0U;if(rp!=0U)(void)process_wake_by_id(rp);if(sp!=0U)(void)process_wake_by_id(sp);}}
 }
 uint64_t create_endpoint() noexcept{
  InterruptGuard guard;
- for(uint32_t i=0U;i<kEndpointCapacity;++i)if(!endpoints[i].used){Endpoint& e=endpoints[i];if(e.generation==0U)e.generation=1U;e.used=true;e.mailbox.reset();for(uint32_t j=0U;j<kWaiterCapacity;++j){e.waiters[j]=0U;e.send_waiters[j]=0U;}e.handle=(static_cast<uint64_t>(e.generation)<<32U)|(static_cast<uint64_t>(i)+1ULL);return e.handle;}return 0U;
+ for(uint32_t i=0U;i<kEndpointCapacity;++i)if(!endpoints[i].used){Endpoint& e=endpoints[i];if(e.generation==0U)e.generation=1U;e.used=true;e.mailbox.reset();for(uint32_t j=0U;j<kWaiterCapacity;++j){e.waiters[j]=0U;e.send_waiters[j]=0U;e.receive_deadlines[j]=0U;e.send_deadlines[j]=0U;}e.handle=(static_cast<uint64_t>(e.generation)<<32U)|(static_cast<uint64_t>(i)+1ULL);return e.handle;}return 0U;
 }
 bool grant(uint64_t h,uint32_t pid,uint8_t rights) noexcept{
  InterruptGuard guard;
- if(find_endpoint(h)==nullptr||pid==0U||(rights&static_cast<uint8_t>(~(Send|Receive|Transfer)))!=0U||rights==0U)return false;
+ if(find_endpoint(h)==nullptr||pid==0U||(rights&static_cast<uint8_t>(~(Send|Receive|Transfer|Cancel)))!=0U||rights==0U)return false;
  for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h&&grants[i].process_id==pid){grants[i].rights=rights;return true;}
  for(uint32_t i=0U;i<kGrantCapacity;++i)if(!grants[i].used){grants[i]={true,h,pid,rights};return true;}return false;
 }
@@ -36,33 +36,68 @@ bool receive(uint64_t h,uint32_t pid,Message* m) noexcept{
  InterruptGuard guard;
  Endpoint* e=find_endpoint(h);if(e==nullptr||!permits(rights_for(h,pid),Receive))return false;if(!e->mailbox.receive(m))return false;wake_one_sender(*e);return true;
 }
-bool register_receiver_wait(uint64_t h,uint32_t pid) noexcept{
+bool register_receiver_wait(uint64_t h,uint32_t pid,uint64_t timeout) noexcept{
  InterruptGuard guard;
  Endpoint* e=find_endpoint(h);if(e==nullptr||pid==0U||!permits(rights_for(h,pid),Receive)||!e->mailbox.empty())return false;
  for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->waiters[i]==pid)return true;
- for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->waiters[i]==0U){e->waiters[i]=pid;return true;}return false;
+ for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->waiters[i]==0U){
+  e->waiters[i]=pid;e->receive_deadlines[i]=timeout==UINT64_MAX?0U:timer_ticks()+timeout;return true;
+ }return false;
 }
 
-bool register_sender_wait(uint64_t h,uint32_t pid) noexcept{
+bool register_sender_wait(uint64_t h,uint32_t pid,uint64_t timeout) noexcept{
  InterruptGuard guard;
  Endpoint* e=find_endpoint(h);
  if(e==nullptr||pid==0U||!permits(rights_for(h,pid),Send)||!e->mailbox.full())return false;
  for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->send_waiters[i]==pid)return true;
- for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->send_waiters[i]==0U){e->send_waiters[i]=pid;return true;}
+ for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->send_waiters[i]==0U){
+  e->send_waiters[i]=pid;e->send_deadlines[i]=timeout==UINT64_MAX?0U:timer_ticks()+timeout;return true;
+ }
  return false;
 }
 bool transfer(uint64_t h,uint32_t from,uint32_t to,uint8_t rights) noexcept{
  InterruptGuard guard;
  if(to==0U||from==0U||from==to||rights==0U||
-    (rights&static_cast<uint8_t>(~(Send|Receive|Transfer)))!=0U)return false;
+    (rights&static_cast<uint8_t>(~(Send|Receive|Transfer|Cancel)))!=0U)return false;
  const uint8_t source=rights_for(h,from);
  if(!permits(source,Transfer)||(rights&static_cast<uint8_t>(~source))!=0U)return false;
  return grant(h,to,rights);
 }
+
+bool cancel_wait(uint64_t h,uint32_t actor,uint32_t target) noexcept{
+ InterruptGuard guard;Endpoint* e=find_endpoint(h);
+ if(e==nullptr||actor==0U||target==0U||!permits(rights_for(h,actor),Cancel))return false;
+ bool removed=false;
+ for(uint32_t i=0U;i<kWaiterCapacity;++i){
+  if(e->waiters[i]==target){e->waiters[i]=0U;e->receive_deadlines[i]=0U;removed=true;}
+  if(e->send_waiters[i]==target){e->send_waiters[i]=0U;e->send_deadlines[i]=0U;removed=true;}
+ }
+ if(removed){process_mark_ipc_cancelled(target);(void)process_wake_by_id(target);}
+ return removed;
+}
+void tick() noexcept{
+ InterruptGuard guard;const uint64_t now=timer_ticks();
+ for(uint32_t e=0U;e<kEndpointCapacity;++e)if(endpoints[e].used){
+  for(uint32_t i=0U;i<kWaiterCapacity;++i){
+   const uint32_t receiver=endpoints[e].waiters[i];
+   const uint64_t rd=endpoints[e].receive_deadlines[i];
+   if(receiver!=0U&&rd!=0U&&now>=rd){
+    endpoints[e].waiters[i]=0U;endpoints[e].receive_deadlines[i]=0U;
+    process_mark_ipc_timeout(receiver);(void)process_wake_by_id(receiver);
+   }
+   const uint32_t sender=endpoints[e].send_waiters[i];
+   const uint64_t sd=endpoints[e].send_deadlines[i];
+   if(sender!=0U&&sd!=0U&&now>=sd){
+    endpoints[e].send_waiters[i]=0U;endpoints[e].send_deadlines[i]=0U;
+    process_mark_ipc_timeout(sender);(void)process_wake_by_id(sender);
+   }
+  }
+ }
+}
 bool revoke(uint64_t h,uint32_t pid) noexcept{
  InterruptGuard guard;
  bool removed=false;for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h&&grants[i].process_id==pid){grants[i].used=false;removed=true;}
- Endpoint* e=find_endpoint(h);if(e!=nullptr)for(uint32_t i=0U;i<kWaiterCapacity;++i){if(e->waiters[i]==pid){e->waiters[i]=0U;(void)process_wake_by_id(pid);}if(e->send_waiters[i]==pid){e->send_waiters[i]=0U;(void)process_wake_by_id(pid);}}return removed;
+ Endpoint* e=find_endpoint(h);if(e!=nullptr)for(uint32_t i=0U;i<kWaiterCapacity;++i){if(e->waiters[i]==pid){e->waiters[i]=0U;e->receive_deadlines[i]=0U;(void)process_wake_by_id(pid);}if(e->send_waiters[i]==pid){e->send_waiters[i]=0U;e->send_deadlines[i]=0U;(void)process_wake_by_id(pid);}}return removed;
 }
 bool close_endpoint(uint64_t h) noexcept{
  InterruptGuard guard;
@@ -73,7 +108,7 @@ bool close_endpoint(uint64_t h) noexcept{
 void process_cleanup(uint32_t pid) noexcept{
  InterruptGuard guard;
  if(pid==0U)return;for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].process_id==pid)grants[i].used=false;
- for(uint32_t i=0U;i<kEndpointCapacity;++i)for(uint32_t j=0U;j<kWaiterCapacity;++j){if(endpoints[i].waiters[j]==pid)endpoints[i].waiters[j]=0U;if(endpoints[i].send_waiters[j]==pid)endpoints[i].send_waiters[j]=0U;}
+ for(uint32_t i=0U;i<kEndpointCapacity;++i)for(uint32_t j=0U;j<kWaiterCapacity;++j){if(endpoints[i].waiters[j]==pid){endpoints[i].waiters[j]=0U;endpoints[i].receive_deadlines[j]=0U;}if(endpoints[i].send_waiters[j]==pid){endpoints[i].send_waiters[j]=0U;endpoints[i].send_deadlines[j]=0U;}}
 }
 bool initialize_test_channel(uint32_t sender,uint32_t receiver,uint64_t* out) noexcept{
  InterruptGuard guard;

@@ -3,7 +3,7 @@
 #include <stdint.h>
 namespace sosos::ipc {
 inline constexpr uint32_t kPayloadBytes = 64U;
-enum Right : uint8_t { Send = 1U, Receive = 2U, Transfer = 4U };
+enum Right : uint8_t { Send = 1U, Receive = 2U, Transfer = 4U, Cancel = 8U };
 struct Message {
     uint64_t sender;
     uint32_t message_id;
@@ -49,9 +49,11 @@ uint64_t create_endpoint() noexcept;
 bool grant(uint64_t endpoint, uint32_t process_id, uint8_t rights) noexcept;
 bool send(uint64_t endpoint, uint32_t process_id, const Message& message) noexcept;
 bool receive(uint64_t endpoint, uint32_t process_id, Message* message) noexcept;
-bool register_receiver_wait(uint64_t endpoint, uint32_t process_id) noexcept;
-bool register_sender_wait(uint64_t endpoint,uint32_t process_id) noexcept;
+bool register_receiver_wait(uint64_t endpoint,uint32_t process_id,uint64_t timeout_ticks) noexcept;
+bool register_sender_wait(uint64_t endpoint,uint32_t process_id,uint64_t timeout_ticks) noexcept;
 bool transfer(uint64_t endpoint,uint32_t from_process,uint32_t to_process,uint8_t rights) noexcept;
+bool cancel_wait(uint64_t endpoint,uint32_t actor_process,uint32_t target_process) noexcept;
+void tick() noexcept;
 bool revoke(uint64_t endpoint, uint32_t process_id) noexcept;
 bool close_endpoint(uint64_t endpoint) noexcept;
 void process_cleanup(uint32_t process_id) noexcept;
