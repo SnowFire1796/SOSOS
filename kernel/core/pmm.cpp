@@ -183,6 +183,11 @@ bool pmm_free_contiguous_pages(uint64_t base,uint64_t count) noexcept {
  if(count==0U||(base&(memory::kPageSize-1U))!=0U||base<0x100000U||base>=kMaxPhysical)return false;
  uint64_t flags;__asm__ volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");
  const uint64_t first=base/memory::kPageSize;bool valid=count<=kPageCount-first;
+ if(valid&&buddy_ready){
+  const uint64_t arena_first=buddy_arena_base/memory::kPageSize;
+  const uint64_t arena_end=arena_first+kBuddyArenaPages;
+  if(first<arena_end&&first+count>arena_first)valid=false;
+ }
  for(uint64_t i=0U;valid&&i<count;++i)valid=used(first+i)&&allocated(first+i);
  if(valid){for(uint64_t i=0U;i<count;++i){clear_allocated(first+i);set_free(first+i);}
   free_count+=count;if(first<search_hint)search_hint=first;}
