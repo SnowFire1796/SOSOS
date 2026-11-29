@@ -5,7 +5,7 @@ for marker in \
   'SOSOS: BIOS bootloader entered x86_64 kernel' \
   'SOSOS: boot handoff and E820 map validated' \
   'SOSOS: PMM self-test PASS' \
-  'SOSOS: PASS: contiguous PMM allocation and all-or-nothing free validation' \\
+  'SOSOS: PASS: contiguous PMM allocation and all-or-nothing free validation' \
   'SOSOS: kernel GDT and TSS installed' \
   'SOSOS: PASS: TSS descriptor and TR validated' \
   'SOSOS: IDT initialized' \
