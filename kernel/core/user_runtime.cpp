@@ -193,27 +193,26 @@ bool user_process_ipc_self_test() noexcept {
  const uint32_t receiver2_size=build_receiver(receiver2,endpoint2,true);
  const ProcessHandle receiver2_handle=process_spawn(receiver2,receiver2_size,false,true);
  const ProcessHandle sender2_handle=process_spawn(sender2,sender2_size,false,false);
- if(receiver2_handle==0U||sender2_handle==0U){serial_write("SOSOS: DEBUG: process spawn failed\n");return false;}
- serial_write("SOSOS: DEBUG: concurrent processes spawned\n");
+ if(receiver2_handle==0U||sender2_handle==0U){serial_write("SOSOS: FAIL process spawn failed\n");return false;}
+ serial_write("SOSOS: FAIL concurrent processes spawned\n");
  const uint32_t receiver2_pid=process_id(receiver2_handle),sender2_pid=process_id(sender2_handle);
  if(receiver2_pid==0U||sender2_pid==0U||
     !ipc::grant(endpoint2,receiver2_pid,ipc::Receive)||
     !ipc::grant(endpoint2,sender2_pid,ipc::Send)||
     !process_write_memory(sender2_handle,kUserDataAddress,payload,sizeof(payload))){
-  serial_write("SOSOS: DEBUG: IPC grants or sender data initialization failed\n");return false;
+  serial_write("SOSOS: FAIL IPC grants or sender data initialization failed\n");return false;
  }
  const uint64_t switches_before=scheduler_context_switch_count();
  scheduler_start();
  const uint64_t switches_after=scheduler_context_switch_count();
- serial_write("SOSOS: DEBUG: scheduler returned, switches delta=");
  serial_write_hex(switches_after-switches_before);serial_write("\n");
- if(switches_after<switches_before+4U){serial_write("SOSOS: DEBUG: insufficient context switches\n");return false;}
- if(!process_is_exited(receiver2_handle)||!process_is_exited(sender2_handle)){serial_write("SOSOS: DEBUG: process not exited\n");return false;}
+ if(switches_after<switches_before+4U){serial_write("SOSOS: FAIL insufficient context switches\n");return false;}
+ if(!process_is_exited(receiver2_handle)||!process_is_exited(sender2_handle)){serial_write("SOSOS: FAIL process not exited\n");return false;}
  uint8_t received2[5]{};
- if(!process_read_memory(receiver2_handle,received2,kUserDataAddress,sizeof(received2))){serial_write("SOSOS: DEBUG: user readback failed\n");return false;}
- if(!equal_bytes(received2,payload,sizeof(payload))){serial_write("SOSOS: DEBUG: IPC payload mismatch\n");return false;}
- if(!process_isolation_fault_seen(receiver2_handle)){serial_write("SOSOS: DEBUG: isolation fault not observed\n");return false;}
- serial_write("SOSOS: DEBUG: concurrent process assertions passed\n");
+ if(!process_read_memory(receiver2_handle,received2,kUserDataAddress,sizeof(received2))){serial_write("SOSOS: FAIL user readback failed\n");return false;}
+ if(!equal_bytes(received2,payload,sizeof(payload))){serial_write("SOSOS: FAIL IPC payload mismatch\n");return false;}
+ if(!process_isolation_fault_seen(receiver2_handle)){serial_write("SOSOS: FAIL isolation fault not observed\n");return false;}
+ serial_write("SOSOS: FAIL concurrent process assertions passed\n");
 
  // Fill the eight-slot mailbox and force the ninth sender syscall to block.
  const uint64_t burst_endpoint=ipc::create_endpoint();if(burst_endpoint==0U)return false;
@@ -222,19 +221,19 @@ bool user_process_ipc_self_test() noexcept {
  const uint32_t burst_receiver_size=build_receiver_burst(burst_receiver,burst_endpoint);
  const ProcessHandle burst_sender_handle=process_spawn(burst_sender,burst_sender_size,false,false);
  const ProcessHandle burst_receiver_handle=process_spawn(burst_receiver,burst_receiver_size,false,true);
- if(burst_sender_handle==0U||burst_receiver_handle==0U){serial_write("SOSOS: DEBUG: burst process spawn failed\n");return false;}
+ if(burst_sender_handle==0U||burst_receiver_handle==0U){serial_write("SOSOS: FAIL burst process spawn failed\n");return false;}
  const uint32_t burst_sender_pid=process_id(burst_sender_handle),burst_receiver_pid=process_id(burst_receiver_handle);
  if(!ipc::grant(burst_endpoint,burst_sender_pid,ipc::Send)||
     !ipc::grant(burst_endpoint,burst_receiver_pid,ipc::Receive)||
-    !process_write_memory(burst_sender_handle,kUserDataAddress,payload,sizeof(payload))){serial_write("SOSOS: DEBUG: burst grant or data setup failed\n");return false;}
+    !process_write_memory(burst_sender_handle,kUserDataAddress,payload,sizeof(payload))){serial_write("SOSOS: FAIL burst grant or data setup failed\n");return false;}
  scheduler_start();
  int64_t burst_sender_exit=0,burst_receiver_exit=0;
- if(!process_is_exited(burst_sender_handle)){serial_write("SOSOS: DEBUG: burst sender did not exit\n");return false;}
- if(!process_is_exited(burst_receiver_handle)){serial_write("SOSOS: DEBUG: burst receiver did not exit\n");return false;}
+ if(!process_is_exited(burst_sender_handle)){serial_write("SOSOS: FAIL burst sender did not exit\n");return false;}
+ if(!process_is_exited(burst_receiver_handle)){serial_write("SOSOS: FAIL burst receiver did not exit\n");return false;}
  if(!process_exit_code(burst_sender_handle,&burst_sender_exit)||burst_sender_exit!=0){
-  serial_write("SOSOS: DEBUG: burst sender exit code=");serial_write_hex(static_cast<uint64_t>(burst_sender_exit));serial_write("\n");return false;}
+  serial_write("SOSOS: FAIL burst sender exit code=");serial_write_hex(static_cast<uint64_t>(burst_sender_exit));serial_write("\n");return false;}
  if(!process_exit_code(burst_receiver_handle,&burst_receiver_exit)||burst_receiver_exit!=0){
-  serial_write("SOSOS: DEBUG: burst receiver exit code=");serial_write_hex(static_cast<uint64_t>(burst_receiver_exit));serial_write("\n");return false;}
+  serial_write("SOSOS: FAIL burst receiver exit code=");serial_write_hex(static_cast<uint64_t>(burst_receiver_exit));serial_write("\n");return false;}
  if(!process_reap(burst_sender_handle,0U,&burst_sender_exit)||
     !process_reap(burst_receiver_handle,0U,&burst_receiver_exit))return false;
  if(!ipc::close_endpoint(burst_endpoint))return false;
@@ -246,13 +245,13 @@ bool user_process_ipc_self_test() noexcept {
  const uint32_t parent_code_size=build_parent_waiter(parent_image,child_size);
  for(uint32_t i=0U;i<child_size;++i)parent_image[128U+i]=child_image[i];
  const ProcessHandle parent_handle=process_spawn(parent_image,128U+child_size,false,false);
- if(parent_handle==0U){serial_write("SOSOS: DEBUG: parent spawn failed\n");return false;}
+ if(parent_handle==0U){serial_write("SOSOS: FAIL parent spawn failed\n");return false;}
  scheduler_start();
  int64_t parent_exit=0;
- if(!process_is_exited(parent_handle)){serial_write("SOSOS: DEBUG: parent did not exit\n");return false;}
- if(!process_exit_code(parent_handle,&parent_exit)){serial_write("SOSOS: DEBUG: parent exit code unavailable\n");return false;}
- if(parent_exit!=0){serial_write("SOSOS: DEBUG: parent exit code=");serial_write_hex(static_cast<uint64_t>(parent_exit));serial_write("\n");return false;}
- if(!process_reap(parent_handle,0U,&parent_exit)){serial_write("SOSOS: DEBUG: parent reap failed\n");return false;}
+ if(!process_is_exited(parent_handle)){serial_write("SOSOS: FAIL parent did not exit\n");return false;}
+ if(!process_exit_code(parent_handle,&parent_exit)){serial_write("SOSOS: FAIL parent exit code unavailable\n");return false;}
+ if(parent_exit!=0){serial_write("SOSOS: FAIL parent exit code=");serial_write_hex(static_cast<uint64_t>(parent_exit));serial_write("\n");return false;}
+ if(!process_reap(parent_handle,0U,&parent_exit)){serial_write("SOSOS: FAIL parent reap failed\n");return false;}
  (void)parent_code_size;
  serial_write("SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess\n");
 

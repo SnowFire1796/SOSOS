@@ -132,7 +132,7 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
      static_cast<uint32_t>(current_slot)<kProcessCapacity)
      ?encode(static_cast<uint32_t>(current_slot),processes[static_cast<uint32_t>(current_slot)].generation):0U;
  const ProcessHandle handle=process_create(image,image_size,secret,expect_fault);
- if(handle==0U){serial_write("SOSOS: DEBUG: process_spawn create failed parent=");serial_write_hex(parent_pid);serial_write("\n");return 0U;}
+ if(handle==0U){serial_write("SOSOS: ERROR: process_spawn create failed parent=");serial_write_hex(parent_pid);serial_write("\n");return 0U;}
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process))return 0U;
  // Kernel stacks must be mapped in the canonical kernel root, not only in
@@ -142,14 +142,14 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
  }
  const uint64_t thread=thread_create_context(process_task_entry,handle);
  if(thread==0U){
-  serial_write("SOSOS: DEBUG: process_spawn thread allocation failed\n");
+  serial_write("SOSOS: ERROR: process_spawn thread allocation failed\n");
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
   (void)process_destroy(handle);return 0U;
  }
  process->parent_pid=parent_pid;
  process->thread_handle=thread;
  if(!address_space_sync_kernel_mappings(process->address_space)){
-  serial_write("SOSOS: DEBUG: process_spawn kernel-map sync failed\n");
+  serial_write("SOSOS: ERROR: process_spawn kernel-map sync failed\n");
   (void)thread_terminate(thread);process->thread_finished=true;
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
   (void)process_destroy(handle);return 0U;
@@ -164,9 +164,7 @@ bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexce
     process->parent_pid!=caller_pid)return false;
  if(process->thread_handle!=0U&&!process->thread_finished)return false;
  *code=process->exit_code;
- const bool destroyed=process_destroy(handle);
- serial_write("SOSOS: DEBUG: reap current_slot=");serial_write_hex(static_cast<uint64_t>(current_slot));serial_write(" caller=");serial_write_hex(caller_pid);serial_write(" result=");serial_write_hex(destroyed?1U:0U);serial_write("\\n");
- return destroyed;
+ return process_destroy(handle);
 }
 InterruptFrame* process_wait_dispatch(ProcessHandle handle,InterruptFrame* frame) noexcept {
  if(frame==nullptr)return frame;
@@ -262,7 +260,6 @@ bool process_take_ipc_cancelled(uint32_t pid) noexcept {
  return false;
 }
 void process_request_exit(InterruptFrame* frame,int64_t code) noexcept {
- serial_write("SOSOS: DEBUG: process exit current_slot=");serial_write_hex(static_cast<uint64_t>(current_slot));serial_write(" code=");serial_write_hex(static_cast<uint64_t>(code));serial_write("\\n");
  if(frame==nullptr||current_slot<0) return;
  ProcessSlot& process=processes[static_cast<uint32_t>(current_slot)];
  process.exit_code=code; frame->rip=reinterpret_cast<uint64_t>(&sosos_user_exit_stub);
