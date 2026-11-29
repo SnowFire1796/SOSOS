@@ -18,7 +18,7 @@ public:
 
     void* allocate(uint64_t bytes) noexcept {
         if (allocator_ == nullptr || bytes == 0U ||
-            bytes > UINT64_MAX - sizeof(Header)) return nullptr;
+            bytes > UINT64_MAX - sizeof(Header) - (BuddyAllocator::kPageSize - 1U)) return nullptr;
         const uint64_t pages =
             (bytes + sizeof(Header) + BuddyAllocator::kPageSize - 1U) /
             BuddyAllocator::kPageSize;

@@ -64,7 +64,7 @@ public:
             uint32_t page = heads_[found];
             while (page != kInvalidPage) {
                 const uint32_t next = links(page)->next;
-                if ((1U << order) <= end_exclusive - page) {
+                if (page < end_exclusive && (1U << order) <= end_exclusive - page) {
                     remove(page, found);
                     while (found > order) {
                         --found;
