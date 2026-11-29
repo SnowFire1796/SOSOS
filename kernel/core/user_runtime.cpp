@@ -25,6 +25,9 @@ void mov_rsi(uint8_t* c,uint32_t& n,uint64_t v) noexcept {
 void mov_rdx(uint8_t* c,uint32_t& n,uint32_t v) noexcept {
  emit8(c,n,0x48U);emit8(c,n,0xC7U);emit8(c,n,0xC2U);emit32(c,n,v);
 }
+void mov_r10(uint8_t* c,uint32_t& n,uint64_t v) noexcept {
+ emit8(c,n,0x49U);emit8(c,n,0xBAU);emit64(c,n,v);
+}
 uint32_t build_sender(uint8_t* code,uint64_t endpoint,bool stress=false) noexcept {
  uint32_t n=0U;
  if(stress){emit8(code,n,0xB9U);emit32(code,n,0x00800000U);emit8(code,n,0xFFU);emit8(code,n,0xC9U);emit8(code,n,0x75U);emit8(code,n,0xFCU);}mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcSend));
@@ -108,6 +111,43 @@ uint32_t build_parent_waiter(uint8_t* code,uint32_t child_size) noexcept {
  code[wait_fail+1U]=static_cast<uint8_t>(static_cast<int32_t>(fail)-static_cast<int32_t>(wait_fail+2U));
  code[reap_fail+1U]=static_cast<uint8_t>(static_cast<int32_t>(fail)-static_cast<int32_t>(reap_fail+2U));
  return n;
+}
+
+
+uint32_t build_timed_receiver(uint8_t* code,uint64_t endpoint,uint64_t timeout) noexcept {
+ uint32_t n=0U;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcReceiveTimed));
+ mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,ipc::kPayloadBytes);mov_r10(code,n,timeout);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0x48U);emit8(code,n,0x83U);emit8(code,n,0xF8U);emit8(code,n,0xFCU);
+ const uint32_t jf=n;emit8(code,n,0x75U);emit8(code,n,0U);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ const uint32_t fail=n;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,UINT64_MAX);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ code[jf+1U]=static_cast<uint8_t>(static_cast<int32_t>(fail)-static_cast<int32_t>(jf+2U));return n;
+}
+uint32_t build_cancel_receiver(uint8_t* code,uint64_t endpoint) noexcept {
+ uint32_t n=0U;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcReceive));
+ mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,ipc::kPayloadBytes);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0x48U);emit8(code,n,0x83U);emit8(code,n,0xF8U);emit8(code,n,0xFBU);
+ const uint32_t jf=n;emit8(code,n,0x75U);emit8(code,n,0U);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ const uint32_t fail=n;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,UINT64_MAX);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ code[jf+1U]=static_cast<uint8_t>(static_cast<int32_t>(fail)-static_cast<int32_t>(jf+2U));return n;
+}
+uint32_t build_cancel_manager(uint8_t* code,uint64_t endpoint,uint32_t target) noexcept {
+ uint32_t n=0U;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcCancel));
+ mov_rdi(code,n,endpoint);mov_rsi(code,n,target);emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0x48U);emit8(code,n,0x85U);emit8(code,n,0xC0U);
+ const uint32_t jf=n;emit8(code,n,0x75U);emit8(code,n,0U);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ const uint32_t fail=n;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,UINT64_MAX);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ code[jf+1U]=static_cast<uint8_t>(static_cast<int32_t>(fail)-static_cast<int32_t>(jf+2U));return n;
 }
 
 bool user_process_ipc_self_test() noexcept {
@@ -231,6 +271,44 @@ bool user_process_ipc_self_test() noexcept {
     ipc::transfer(endpoint2,cap_target_pid,cap_source_pid,ipc::Receive))return false;
  if(!process_destroy(cap_source)||!process_destroy(cap_target))return false;
  serial_write("SOSOS: PASS: attenuated IPC capability transfer and delegation denial\n");
+
+
+ // A Cancel-capable manager wakes a receiver blocked on an empty endpoint.
+ const uint64_t cancel_endpoint=ipc::create_endpoint();if(cancel_endpoint==0U)return false;
+ uint8_t cancel_receiver_code[128],cancel_manager_code[128];
+ const uint32_t cancel_receiver_size=build_cancel_receiver(cancel_receiver_code,cancel_endpoint);
+ const ProcessHandle cancel_receiver=process_spawn(cancel_receiver_code,cancel_receiver_size,false,false);
+ if(cancel_receiver==0U)return false;
+ const uint32_t cancel_receiver_pid=process_id(cancel_receiver);
+ const uint32_t cancel_manager_size=build_cancel_manager(cancel_manager_code,cancel_endpoint,cancel_receiver_pid);
+ const ProcessHandle cancel_manager=process_spawn(cancel_manager_code,cancel_manager_size,false,false);
+ if(cancel_manager==0U)return false;
+ const uint32_t cancel_manager_pid=process_id(cancel_manager);
+ if(!ipc::grant(cancel_endpoint,cancel_receiver_pid,ipc::Receive)||
+    !ipc::grant(cancel_endpoint,cancel_manager_pid,ipc::Cancel))return false;
+ scheduler_start();
+ int64_t cancel_receiver_exit=0,cancel_manager_exit=0;
+ if(!process_exit_code(cancel_receiver,&cancel_receiver_exit)||cancel_receiver_exit!=0||
+    !process_exit_code(cancel_manager,&cancel_manager_exit)||cancel_manager_exit!=0||
+    !process_reap(cancel_manager,0U,&cancel_manager_exit)||
+    !process_reap(cancel_receiver,0U,&cancel_receiver_exit)||
+    !ipc::close_endpoint(cancel_endpoint))return false;
+ serial_write("SOSOS: PASS: capability-authorized IPC wait cancellation\n");
+
+ // Timed receive expires through PIT ticks and returns a stable timeout code.
+ const uint64_t timeout_endpoint=ipc::create_endpoint();if(timeout_endpoint==0U)return false;
+ uint8_t timed_receiver_code[128];
+ const uint32_t timed_receiver_size=build_timed_receiver(timed_receiver_code,timeout_endpoint,5U);
+ const ProcessHandle timed_receiver=process_spawn(timed_receiver_code,timed_receiver_size,false,false);
+ if(timed_receiver==0U)return false;
+ const uint32_t timed_receiver_pid=process_id(timed_receiver);
+ if(!ipc::grant(timeout_endpoint,timed_receiver_pid,ipc::Receive))return false;
+ scheduler_start();
+ int64_t timed_receiver_exit=0;
+ if(!process_exit_code(timed_receiver,&timed_receiver_exit)||timed_receiver_exit!=0||
+    !process_reap(timed_receiver,0U,&timed_receiver_exit)||
+    !ipc::close_endpoint(timeout_endpoint))return false;
+ serial_write("SOSOS: PASS: timed IPC receive timeout and wakeup\n");
 
  uint8_t fault_image[2]={0x0FU,0x0BU};
  const ProcessHandle faulted_process=process_spawn(fault_image,sizeof(fault_image),false,false);
