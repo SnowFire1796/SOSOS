@@ -138,6 +138,8 @@ bool valid_thread(uint64_t handle, uint32_t* slot_out) noexcept {
     return true;
 }
 
+[[noreturn]] void task_trampoline() noexcept;
+
 void prepare_task(Task& task, TaskEntry entry) noexcept {
     uintptr_t stack_pointer = static_cast<uintptr_t>(task.stack_top);
     stack_pointer &= ~static_cast<uintptr_t>(0xFU);
