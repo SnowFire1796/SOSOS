@@ -2,7 +2,7 @@
 
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
-> **Status:** Experimental x86-64 BIOS bootable prototype. The current image includes a freestanding kernel, fail-closed BIOS/E820 handoff validation, bitmap physical-memory allocation, a dynamic 4 KiB virtual-memory manager, NX and W^X page permissions, page-fault recovery tests, interrupt/timer support, a preemptive round-robin kernel-thread scheduler, and a loaded x86-64 TSS with dedicated IST exception stacks. It is not production-ready, and the UEFI path is not implemented.
+> **Status:** Experimental x86-64 BIOS bootable prototype. The current image includes a freestanding kernel, fail-closed BIOS/E820 handoff validation, bitmap physical-memory allocation, a dynamic 4 KiB virtual-memory manager, NX and W^X page permissions, page-fault recovery tests, interrupt/timer support, a preemptive round-robin kernel-thread scheduler, a loaded x86-64 TSS with dedicated IST exception stacks, and PMM-backed guarded kernel stacks with scheduler-selected TSS.RSP0 for the two kernel test threads. It is not production-ready, and the UEFI path is not implemented.
 
 SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. Compatibility with software from other operating systems is intended to be provided by separate runtimes and ABI layers.
 
@@ -17,10 +17,10 @@ SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. 
 - NX and supervisor write-protect enforcement; kernel text is read-only/executable, read-only data is NX, and writable data is NX.
 - Page-fault diagnostics and QEMU runtime checks for write protection, NX instruction-fetch faults, executable mappings, and page-table reclamation.
 - IDT exception handlers, legacy PIC remapping, PIT timer IRQ, and a preemptive round-robin kernel-thread scheduler.
-- Kernel-owned GDT with reserved Ring 3 selectors, a loaded 64-bit TSS, bootstrap RSP0, and dedicated IST stacks for double fault, NMI, and machine check; descriptor/TR and IDT routing are checked at boot.
-- Host regression tests for boot metadata, E820 policy, bitmap scanning, VMM address/permission encoding, large-page splitting, interrupt-frame layout, and TSS descriptor encoding; plus static image/ELF and QEMU serial boot tests.
+- Kernel-owned GDT with reserved Ring 3 selectors, a loaded 64-bit TSS, per-thread RSP0 selection, dedicated IST stacks for double fault, NMI, and machine check, and PMM-backed two-page kernel stacks with unmapped guard pages; descriptor/TR, stack mappings, guard faults, and IDT routing are checked at boot.
+- Host regression tests for boot metadata, E820 policy, bitmap scanning, VMM address/permission encoding, large-page splitting, interrupt-frame layout, TSS descriptor encoding, and guarded kernel-stack virtual layout; plus static image/ELF and QEMU serial boot tests.
 
-The current VMM manages only the active bootstrap address space in the low canonical 512 GiB and maps physical addresses below 4 GiB; page-table frames must remain in the first 1 GiB direct map. TLB invalidation is local to the current CPU. There is no Ring 3, process/address-space isolation, capability enforcement, SMP shootdown, UEFI loader, filesystem, networking, desktop, or Linux/Windows application compatibility. The TSS RSP0 still points to the bootstrap stack; scheduler-integrated per-thread privilege stacks and guard pages are not implemented.
+The current VMM manages only the active bootstrap address space in the low canonical 512 GiB and maps physical addresses below 4 GiB; page-table frames must remain in the first 1 GiB direct map. TLB invalidation is local to the current CPU. There is no Ring 3, process/address-space isolation, capability enforcement, SMP shootdown, UEFI loader, filesystem, networking, desktop, or Linux/Windows application compatibility. TSS.RSP0 is initialized to the bootstrap stack and switched to the incoming kernel test thread during scheduling. Two static test threads currently use PMM-backed stacks with unmapped guard pages; a general thread-creation API, Ring 3 isolation, and guarded IST stacks remain unimplemented.
 
 ## Build and test
 

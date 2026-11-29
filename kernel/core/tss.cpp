@@ -60,6 +60,10 @@ bool tss_init() noexcept {
     return tss_loaded;
 }
 
+uint64_t tss_rsp0() noexcept {
+    return tss_loaded ? kernel_tss.rsp0 : 0U;
+}
+
 bool tss_set_rsp0(uint64_t stack_pointer) noexcept {
     if (!tss_loaded || stack_pointer == 0U ||
         !is_canonical_48(stack_pointer) || (stack_pointer & 0xFULL) != 0U) {
