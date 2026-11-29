@@ -93,19 +93,24 @@ bool user_process_ipc_self_test() noexcept {
  const uint32_t receiver2_size=build_receiver(receiver2,endpoint2,true);
  const ProcessHandle receiver2_handle=process_spawn(receiver2,receiver2_size,false,true);
  const ProcessHandle sender2_handle=process_spawn(sender2,sender2_size,false,false);
- if(receiver2_handle==0U||sender2_handle==0U)return false;
+ if(receiver2_handle==0U||sender2_handle==0U){serial_write("SOSOS: DEBUG: process spawn failed\n");return false;}
+ serial_write("SOSOS: DEBUG: concurrent processes spawned\n");
  const uint32_t receiver2_pid=process_id(receiver2_handle),sender2_pid=process_id(sender2_handle);
  if(receiver2_pid==0U||sender2_pid==0U||
     !ipc::grant(endpoint2,receiver2_pid,ipc::Receive)||
-    !ipc::grant(endpoint2,sender2_pid,ipc::Send))return false;
+    !ipc::grant(endpoint2,sender2_pid,ipc::Send)){serial_write("SOSOS: DEBUG: IPC grants failed\n");return false;}
  const uint64_t switches_before=scheduler_context_switch_count();
  scheduler_start();
- if(scheduler_context_switch_count()<switches_before+4U)return false;
+ const uint64_t switches_after=scheduler_context_switch_count();
+ serial_write("SOSOS: DEBUG: scheduler returned, switches delta=");
+ serial_write_hex(switches_after-switches_before);serial_write("\n");
+ if(switches_after<switches_before+4U){serial_write("SOSOS: DEBUG: insufficient context switches\n");return false;}
+ if(!process_is_exited(receiver2_handle)||!process_is_exited(sender2_handle)){serial_write("SOSOS: DEBUG: process not exited\n");return false;}
  uint8_t received2[5]{};
- if(!process_is_exited(receiver2_handle)||!process_is_exited(sender2_handle)||
-    !process_read_memory(receiver2_handle,received2,kUserDataAddress,sizeof(received2))||
-    !equal_bytes(received2,payload,sizeof(payload))||
-    !process_isolation_fault_seen(receiver2_handle))return false;
+ if(!process_read_memory(receiver2_handle,received2,kUserDataAddress,sizeof(received2))){serial_write("SOSOS: DEBUG: user readback failed\n");return false;}
+ if(!equal_bytes(received2,payload,sizeof(payload))){serial_write("SOSOS: DEBUG: IPC payload mismatch\n");return false;}
+ if(!process_isolation_fault_seen(receiver2_handle)){serial_write("SOSOS: DEBUG: isolation fault not observed\n");return false;}
+ serial_write("SOSOS: DEBUG: concurrent process assertions passed\n");
  uint8_t fault_image[2]={0x0FU,0x0BU};
  const ProcessHandle faulted_process=process_spawn(fault_image,sizeof(fault_image),false,false);
  if(faulted_process==0U)return false;
