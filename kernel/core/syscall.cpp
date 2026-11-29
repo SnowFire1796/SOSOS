@@ -28,7 +28,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         if (frame->rdx==0U || frame->rdx>128U) {
             frame->rax=static_cast<uint64_t>(kErrorInvalid); return frame;
         }
-        char buffer[129]{};
+        char buffer[129];
         if (!process_copy_from_user(buffer,frame->rdi,frame->rdx)) {
             frame->rax=static_cast<uint64_t>(kErrorFault); return frame;
         }
@@ -41,10 +41,12 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         if (frame->rdx>ipc::kPayloadBytes) {
             frame->rax=static_cast<uint64_t>(kErrorInvalid); return frame;
         }
-        ipc::Message message{};
+        ipc::Message message;
         message.sender=pid;
         message.message_id=1U;
         message.length=static_cast<uint16_t>(frame->rdx);
+        message.flags=0U;
+        for (uint32_t i=0U;i<ipc::kPayloadBytes;++i) message.payload[i]=0U;
         if (!process_copy_from_user(message.payload,frame->rsi,frame->rdx)) {
             frame->rax=static_cast<uint64_t>(kErrorFault); return frame;
         }
