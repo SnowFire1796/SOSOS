@@ -32,7 +32,10 @@ sosos_enter_user:
  xorq %rax,%rax
  ret
 sosos_user_exit_stub:
- addq $16,%rsp
+ movw $0x20,%ax
+ movw %ax,%ss
+ movq user_saved_kernel_rsp(%rip),%rsp
+ andq $-16,%rsp
  call sosos_user_exit_cleanup
  movq user_saved_kernel_rsp(%rip),%rsp
  ret
