@@ -126,7 +126,7 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
  const uint32_t parent_pid=process_current_id();
  const ProcessHandle parent_handle=(current_slot>=0&&
      static_cast<uint32_t>(current_slot)<kProcessCapacity)
-     ?make_handle(static_cast<uint32_t>(current_slot),processes[current_slot].generation):0U;
+     ?encode(static_cast<uint32_t>(current_slot),processes[static_cast<uint32_t>(current_slot)].generation):0U;
  const ProcessHandle handle=process_create(image,image_size,secret,expect_fault);
  if(handle==0U){serial_write("SOSOS: DEBUG: process_spawn create failed parent=");serial_write_hex(parent_pid);serial_write("\n");return 0U;}
  uint32_t index=0U;ProcessSlot* process=nullptr;
