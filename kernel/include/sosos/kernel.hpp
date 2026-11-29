@@ -25,6 +25,9 @@ uint64_t pmm_alloc_contiguous_pages(uint64_t count,uint64_t alignment_pages,uint
 bool pmm_free_contiguous_pages(uint64_t base,uint64_t count) noexcept;
 bool pmm_free_page(uint64_t address) noexcept;
 uint64_t pmm_free_pages() noexcept;
+void* pmm_heap_allocate(uint64_t bytes) noexcept;
+bool pmm_heap_release(void* pointer) noexcept;
+bool pmm_buddy_ready() noexcept;
 bool vmm_validate_boot_mapping() noexcept;
 bool vmm_init() noexcept;
 bool vmm_map_page(uint64_t virtual_address, uint64_t physical_address,

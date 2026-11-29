@@ -1,5 +1,7 @@
 #include "sosos/kernel.hpp"
 #include "sosos/pmm_ranges.hpp"
+#include "sosos/buddy_allocator.hpp"
+#include "sosos/kernel_heap.hpp"
 
 namespace sosos {
 namespace {
@@ -12,6 +14,14 @@ constexpr uint64_t kMaxPhysical = memory::kPhysicalLimit;
 constexpr uint64_t kPageCount = kMaxPhysical / memory::kPageSize;
 constexpr uint64_t kBitmapBytes = kPageCount / 8U;
 constexpr uint64_t kFirstAllocatablePage = 256U;
+constexpr uint64_t kBuddyArenaPages = 1024U;
+constexpr uint64_t kBuddyArenaAlignmentPages = 256U;
+constexpr uint64_t kBuddyPhysicalLimit = 0x40000000ULL;
+constexpr uint8_t kBuddyMaximumOrder = 10U;
+memory::BuddyAllocator buddy;
+memory::KernelHeap kernel_heap;
+uint64_t buddy_arena_base = 0U;
+bool buddy_ready = false;
 
 alignas(4096) uint8_t bitmap[kBitmapBytes];
 alignas(4096) uint8_t allocation_bitmap[kBitmapBytes];
@@ -83,6 +93,35 @@ void pmm_init(const BootInfoV1& info) noexcept {
                   static_cast<uint64_t>(info.memory_map_count) * sizeof(E820Entry));
     reserve_range(0x8000U, 0x88000U);
     reserve_range(0x90000U, 0x3000U);
+
+    // Keep allocator metadata outside the buddy arena. The arena itself is a
+    // 4 MiB, 1 MiB-aligned region below the current identity-map ceiling.
+    const uint64_t state_page = pmm_alloc_page_below(kBuddyPhysicalLimit);
+    const uint64_t arena = pmm_alloc_contiguous_pages(
+        kBuddyArenaPages, kBuddyArenaAlignmentPages, kBuddyPhysicalLimit);
+    if (state_page != 0U && arena != 0U) {
+        const uint32_t first = static_cast<uint32_t>(arena / memory::kPageSize);
+        const bool initialized = buddy.initialize(
+            reinterpret_cast<uint8_t*>(state_page),
+            reinterpret_cast<uint8_t*>(arena), first,
+            static_cast<uint32_t>(kBuddyArenaPages), kBuddyMaximumOrder);
+        if (initialized && buddy.add_free_range(first,
+                static_cast<uint32_t>(kBuddyArenaPages)) &&
+            kernel_heap.initialize(&buddy)) {
+            buddy_arena_base = arena;
+            buddy_ready = true;
+            for (uint64_t i = 0U; i < kBuddyArenaPages; ++i) {
+                clear_allocated(static_cast<uint64_t>(first) + i);
+            }
+            free_count += kBuddyArenaPages;
+        } else {
+            (void)pmm_free_contiguous_pages(arena, kBuddyArenaPages);
+            (void)pmm_free_page(state_page);
+        }
+    } else {
+        if (arena != 0U) (void)pmm_free_contiguous_pages(arena, kBuddyArenaPages);
+        if (state_page != 0U) (void)pmm_free_page(state_page);
+    }
 }
 
 uint64_t pmm_alloc_page_below(uint64_t physical_limit) noexcept {
@@ -91,6 +130,20 @@ uint64_t pmm_alloc_page_below(uint64_t physical_limit) noexcept {
     uint64_t end_page = physical_limit / memory::kPageSize;
     if (end_page > kPageCount) end_page = kPageCount;
     if (end_page <= kFirstAllocatablePage) return 0U;
+
+    if (buddy_ready) {
+        const uint32_t arena_first = static_cast<uint32_t>(buddy_arena_base / memory::kPageSize);
+        const uint32_t arena_limit = end_page < buddy.end_page()
+            ? static_cast<uint32_t>(end_page) : buddy.end_page();
+        if (arena_limit > arena_first) {
+            const uint32_t page = buddy.allocate_below(0U, arena_limit);
+            if (page != memory::BuddyAllocator::kInvalidPage) {
+                set_allocated(page);
+                --free_count;
+                return static_cast<uint64_t>(page) * memory::kPageSize;
+            }
+        }
+    }
 
     uint64_t start_page = search_hint;
     if (start_page < kFirstAllocatablePage || start_page >= end_page) {
@@ -149,6 +202,16 @@ bool pmm_free_page(uint64_t address) noexcept {
     }
     const uint64_t page = address / memory::kPageSize;
     if (!used(page) || !allocated(page)) return false;
+    if (buddy_ready) {
+        const uint64_t arena_first = buddy_arena_base / memory::kPageSize;
+        const uint64_t arena_end = arena_first + kBuddyArenaPages;
+        if (page >= arena_first && page < arena_end) {
+            if (!buddy.release(static_cast<uint32_t>(page), 0U)) return false;
+            clear_allocated(page);
+            ++free_count;
+            return true;
+        }
+    }
     clear_allocated(page);
     set_free(page);
     ++free_count;
@@ -156,6 +219,25 @@ bool pmm_free_page(uint64_t address) noexcept {
     return true;
 }
 
+void* pmm_heap_allocate(uint64_t bytes) noexcept {
+    InterruptGuard guard;
+    if (!buddy_ready) return nullptr;
+    const uint32_t before = buddy.free_pages();
+    void* result = kernel_heap.allocate(bytes);
+    const uint32_t after = buddy.free_pages();
+    free_count -= static_cast<uint64_t>(before - after);
+    return result;
+}
+bool pmm_heap_release(void* pointer) noexcept {
+    InterruptGuard guard;
+    if (!buddy_ready) return false;
+    const uint32_t before = buddy.free_pages();
+    const bool result = kernel_heap.release(pointer);
+    const uint32_t after = buddy.free_pages();
+    free_count += static_cast<uint64_t>(after - before);
+    return result;
+}
+bool pmm_buddy_ready() noexcept { return buddy_ready; }
 uint64_t pmm_free_pages() noexcept {
     return __atomic_load_n(&free_count, __ATOMIC_RELAXED);
 }

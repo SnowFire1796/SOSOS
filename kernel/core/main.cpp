@@ -89,6 +89,25 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PASS: contiguous PMM allocation and all-or-nothing free validation\n");
+    if (!sosos::pmm_buddy_ready()) {
+        sosos::serial_write("SOSOS: FAIL: buddy allocator arena initialization\n");
+        sosos::halt_forever();
+    }
+    const uint64_t heap_free_before = sosos::pmm_free_pages();
+    void* heap_probe = sosos::pmm_heap_allocate(7000U);
+    if (heap_probe == nullptr) {
+        sosos::serial_write("SOSOS: FAIL: kernel heap allocation\n");
+        sosos::halt_forever();
+    }
+    auto* heap_bytes = static_cast<uint8_t*>(heap_probe);
+    for (uint32_t i = 0U; i < 7000U; ++i) heap_bytes[i] = static_cast<uint8_t>(i & 0xFFU);
+    if (!sosos::pmm_heap_release(heap_probe) ||
+        sosos::pmm_heap_release(heap_probe) ||
+        sosos::pmm_free_pages() != heap_free_before) {
+        sosos::serial_write("SOSOS: FAIL: kernel heap release or double-free rejection\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: PASS: buddy allocator and kernel heap allocation/free\n");
 
     sosos::serial_write("SOSOS: installing kernel GDT and TSS\n");
     if (!sosos::tss_init() || !sosos::tss_self_test()) {

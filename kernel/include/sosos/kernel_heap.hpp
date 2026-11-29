@@ -63,7 +63,6 @@ public:
             allocator_->page_address(header->page) != base) return false;
         const uint32_t page = header->page;
         const uint8_t order = header->order;
-        header->magic = 0U;
         return allocator_->release(page, order);
     }
 
