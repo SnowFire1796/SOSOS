@@ -452,7 +452,9 @@ void scheduler_start() noexcept {
 bool thread_wake(uint64_t handle) noexcept {
  const bool enabled=interrupts_disable();uint32_t slot=0U;
  const bool ok=valid_thread(handle,&slot)&&tasks[slot].state==ThreadState::Blocked;
- if(ok)tasks[slot].state=ThreadState::Ready;interrupts_restore(enabled);return ok;
+ if(ok) tasks[slot].state=ThreadState::Ready;
+ interrupts_restore(enabled);
+ return ok;
 }
 bool scheduler_set_current_user_rsp0(uint64_t pointer) noexcept {
  const uint32_t slot=current_index;

@@ -171,7 +171,6 @@ void free_space_tables(SpaceSlot& space) noexcept {
  pdpt[1]=0U;
 }
 }
-}
 
 bool address_space_init() noexcept {
     if (kernel_root != 0U) return read_cr3() == kernel_root;

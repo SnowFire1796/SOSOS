@@ -3,7 +3,6 @@
 #include "sosos/kernel.hpp"
 #include "sosos/process.hpp"
 #include "sosos/user_abi.hpp"
-#include "sosos/kernel.hpp"
 
 namespace sosos {
 namespace {
