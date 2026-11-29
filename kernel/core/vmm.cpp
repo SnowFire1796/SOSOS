@@ -452,6 +452,35 @@ bool vmm_handle_page_fault(uint64_t fault_address, uint64_t error_code,
     return true;
 }
 
+bool vmm_probe_unmapped_write(uint64_t address) noexcept {
+    if (!initialized || !valid_virtual_address(address) ||
+        (address & (kPageSize - 1U)) != 0U || expected_fault_active) return false;
+    const bool interrupts_were_enabled = disable_interrupts();
+    uint64_t physical = 0U;
+    if (translate_locked(address, &physical, nullptr)) {
+        restore_interrupts(interrupts_were_enabled);
+        return false;
+    }
+    const uint64_t previous_fault_count = expected_fault_count;
+    expected_fault_address = address;
+    expected_fault_mask = kPageFaultExpectedMask;
+    expected_fault_value = 0x2U;
+    expected_fault_active = true;
+    volatile uint64_t* target = reinterpret_cast<volatile uint64_t*>(address);
+    volatile uint64_t* resume_slot = &expected_fault_resume;
+    __asm__ volatile("leaq 1f(%%rip), %%r11\n\t"
+                     "movq %%r11, (%1)\n\t"
+                     "movq $0, (%0)\n"
+                     "1:"
+                     :
+                     : "r"(target), "r"(resume_slot)
+                     : "r11", "memory");
+    const bool recovered = !expected_fault_active &&
+                           expected_fault_count == previous_fault_count + 1U;
+    restore_interrupts(interrupts_were_enabled);
+    return recovered;
+}
+
 bool vmm_self_test() noexcept {
     if (!initialized) return false;
     serial_write("SOSOS: VMM self-test started\n");
