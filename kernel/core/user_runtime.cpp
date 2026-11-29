@@ -98,7 +98,10 @@ bool user_process_ipc_self_test() noexcept {
  const uint32_t receiver2_pid=process_id(receiver2_handle),sender2_pid=process_id(sender2_handle);
  if(receiver2_pid==0U||sender2_pid==0U||
     !ipc::grant(endpoint2,receiver2_pid,ipc::Receive)||
-    !ipc::grant(endpoint2,sender2_pid,ipc::Send)){serial_write("SOSOS: DEBUG: IPC grants failed\n");return false;}
+    !ipc::grant(endpoint2,sender2_pid,ipc::Send)||
+    !process_write_memory(sender2_handle,kUserDataAddress,payload,sizeof(payload))){
+  serial_write("SOSOS: DEBUG: IPC grants or sender data initialization failed\n");return false;
+ }
  const uint64_t switches_before=scheduler_context_switch_count();
  scheduler_start();
  const uint64_t switches_after=scheduler_context_switch_count();
