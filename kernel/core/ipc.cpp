@@ -40,9 +40,16 @@ bool register_receiver_wait(uint64_t h,uint32_t pid,uint64_t timeout) noexcept{
  InterruptGuard guard;
  Endpoint* e=find_endpoint(h);if(e==nullptr||pid==0U||!permits(rights_for(h,pid),Receive)||!e->mailbox.empty())return false;
  for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->waiters[i]==pid)return true;
- for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->waiters[i]==0U){
-  e->waiters[i]=pid;e->receive_deadlines[i]=timeout==UINT64_MAX?0U:timer_ticks()+timeout;return true;
- }return false;
+ for(uint32_t i=0U;i<kWaiterCapacity;++i) {
+  if(e->waiters[i]==0U){
+   const uint64_t now=timer_ticks();
+   e->waiters[i]=pid;
+   e->receive_deadlines[i]=timeout==UINT64_MAX?0U:
+       (timeout>UINT64_MAX-now?UINT64_MAX:now+timeout);
+   return true;
+  }
+ }
+ return false;
 }
 
 bool register_sender_wait(uint64_t h,uint32_t pid,uint64_t timeout) noexcept{
@@ -50,8 +57,14 @@ bool register_sender_wait(uint64_t h,uint32_t pid,uint64_t timeout) noexcept{
  Endpoint* e=find_endpoint(h);
  if(e==nullptr||pid==0U||!permits(rights_for(h,pid),Send)||!e->mailbox.full())return false;
  for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->send_waiters[i]==pid)return true;
- for(uint32_t i=0U;i<kWaiterCapacity;++i)if(e->send_waiters[i]==0U){
-  e->send_waiters[i]=pid;e->send_deadlines[i]=timeout==UINT64_MAX?0U:timer_ticks()+timeout;return true;
+ for(uint32_t i=0U;i<kWaiterCapacity;++i) {
+  if(e->send_waiters[i]==0U){
+   const uint64_t now=timer_ticks();
+   e->send_waiters[i]=pid;
+   e->send_deadlines[i]=timeout==UINT64_MAX?0U:
+       (timeout>UINT64_MAX-now?UINT64_MAX:now+timeout);
+   return true;
+  }
  }
  return false;
 }
