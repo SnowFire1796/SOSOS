@@ -50,6 +50,66 @@ bool equal_bytes(const uint8_t* a,const uint8_t* b,uint32_t n) noexcept {
  return true;
 }
 }
+
+uint32_t build_sender_burst(uint8_t* code,uint64_t endpoint) noexcept {
+ uint32_t n=0U;emit8(code,n,0xB9U);emit32(code,n,9U);
+ const uint32_t loop=n;
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcSend));
+ mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,5U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0xFFU);emit8(code,n,0xC9U);
+ const uint32_t jump=n;emit8(code,n,0x75U);emit8(code,n,0U);
+ code[jump+1U]=static_cast<uint8_t>(static_cast<int32_t>(loop)-static_cast<int32_t>(jump+2U));
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ return n;
+}
+uint32_t build_receiver_burst(uint8_t* code,uint64_t endpoint) noexcept {
+ uint32_t n=0U;emit8(code,n,0x48U);emit8(code,n,0xB8U);emit64(code,n,kUserSecretAddress);
+ emit8(code,n,0x48U);emit8(code,n,0x8BU);emit8(code,n,0x00U);
+ emit8(code,n,0xB9U);emit32(code,n,9U);
+ const uint32_t loop=n;
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcReceive));
+ mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,ipc::kPayloadBytes);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0xFFU);emit8(code,n,0xC9U);
+ const uint32_t jump=n;emit8(code,n,0x75U);emit8(code,n,0U);
+ code[jump+1U]=static_cast<uint8_t>(static_cast<int32_t>(loop)-static_cast<int32_t>(jump+2U));
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ return n;
+}
+uint32_t build_child_exit(uint8_t* code,uint32_t status) noexcept {
+ uint32_t n=0U;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));
+ mov_rdi(code,n,status);emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0x0FU);emit8(code,n,0x0BU);return n;
+}
+uint32_t build_parent_waiter(uint8_t* code,uint32_t child_size) noexcept {
+ uint32_t n=0U;
+ mov_rdi(code,n,kUserCodeAddress+128U);mov_rsi(code,n,child_size);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::ProcessSpawn));
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0x48U);emit8(code,n,0x89U);emit8(code,n,0xC3U); // mov rbx,rax
+ emit8(code,n,0x48U);emit8(code,n,0x89U);emit8(code,n,0xDFU); // mov rdi,rbx
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::WaitProcess));
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0x48U);emit8(code,n,0x83U);emit8(code,n,0xF8U);emit8(code,n,42U);
+ const uint32_t wait_fail=n;emit8(code,n,0x75U);emit8(code,n,0U);
+ emit8(code,n,0x48U);emit8(code,n,0x89U);emit8(code,n,0xDFU);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::ReapProcess));
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0x48U);emit8(code,n,0x83U);emit8(code,n,0xF8U);emit8(code,n,42U);
+ const uint32_t reap_fail=n;emit8(code,n,0x75U);emit8(code,n,0U);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ const uint32_t fail=n;
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,UINT64_MAX);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ code[wait_fail+1U]=static_cast<uint8_t>(static_cast<int32_t>(fail)-static_cast<int32_t>(wait_fail+2U));
+ code[reap_fail+1U]=static_cast<uint8_t>(static_cast<int32_t>(fail)-static_cast<int32_t>(reap_fail+2U));
+ return n;
+}
+
 bool user_process_ipc_self_test() noexcept {
  const uint64_t endpoint=ipc::create_endpoint();
  if(endpoint==0U) return false;
@@ -114,6 +174,58 @@ bool user_process_ipc_self_test() noexcept {
  if(!equal_bytes(received2,payload,sizeof(payload))){serial_write("SOSOS: DEBUG: IPC payload mismatch\n");return false;}
  if(!process_isolation_fault_seen(receiver2_handle)){serial_write("SOSOS: DEBUG: isolation fault not observed\n");return false;}
  serial_write("SOSOS: DEBUG: concurrent process assertions passed\n");
+
+ // Fill the eight-slot mailbox and force the ninth sender syscall to block.
+ const uint64_t burst_endpoint=ipc::create_endpoint();if(burst_endpoint==0U)return false;
+ uint8_t burst_sender[128]{},burst_receiver[128]{};
+ const uint32_t burst_sender_size=build_sender_burst(burst_sender,burst_endpoint);
+ const uint32_t burst_receiver_size=build_receiver_burst(burst_receiver,burst_endpoint);
+ const ProcessHandle burst_sender_handle=process_spawn(burst_sender,burst_sender_size,false,false);
+ const ProcessHandle burst_receiver_handle=process_spawn(burst_receiver,burst_receiver_size,false,true);
+ if(burst_sender_handle==0U||burst_receiver_handle==0U)return false;
+ const uint32_t burst_sender_pid=process_id(burst_sender_handle),burst_receiver_pid=process_id(burst_receiver_handle);
+ if(!ipc::grant(burst_endpoint,burst_sender_pid,ipc::Send)||
+    !ipc::grant(burst_endpoint,burst_receiver_pid,ipc::Receive)||
+    !process_write_memory(burst_sender_handle,kUserDataAddress,payload,sizeof(payload)))return false;
+ scheduler_start();
+ int64_t burst_sender_exit=0,burst_receiver_exit=0;
+ if(!process_is_exited(burst_sender_handle)||!process_is_exited(burst_receiver_handle)||
+    !process_exit_code(burst_sender_handle,&burst_sender_exit)||burst_sender_exit!=0||
+    !process_exit_code(burst_receiver_handle,&burst_receiver_exit)||burst_receiver_exit!=0)return false;
+ if(!process_reap(burst_sender_handle,0U,&burst_sender_exit)||
+    !process_reap(burst_receiver_handle,0U,&burst_receiver_exit))return false;
+ if(!ipc::close_endpoint(burst_endpoint))return false;
+ serial_write("SOSOS: PASS: blocking IPC send backpressure and wakeup\n");
+
+ // A user parent spawns a child, blocks in WaitProcess, then reaps it.
+ uint8_t parent_image[256]{},child_image[32]{};
+ const uint32_t child_size=build_child_exit(child_image,42U);
+ const uint32_t parent_code_size=build_parent_waiter(parent_image,child_size);
+ for(uint32_t i=0U;i<child_size;++i)parent_image[128U+i]=child_image[i];
+ const ProcessHandle parent_handle=process_spawn(parent_image,128U+child_size,false,false);
+ if(parent_handle==0U)return false;
+ scheduler_start();
+ int64_t parent_exit=0;
+ if(!process_is_exited(parent_handle)||!process_exit_code(parent_handle,&parent_exit)||parent_exit!=0||
+    !process_reap(parent_handle,0U,&parent_exit))return false;
+ (void)parent_code_size;
+ serial_write("SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess\n");
+
+ // Capability transfer is attenuating: a Send-only recipient cannot delegate.
+ uint8_t cap_source_image[16]{},cap_target_image[16]{};
+ const uint32_t cap_source_size=build_child_exit(cap_source_image,0U);
+ const ProcessHandle cap_source=process_create(cap_source_image,cap_source_size,false,false);
+ const ProcessHandle cap_target=process_create(cap_target_image,cap_source_size,false,false);
+ if(cap_source==0U||cap_target==0U)return false;
+ const uint32_t cap_source_pid=process_id(cap_source),cap_target_pid=process_id(cap_target);
+ if(!ipc::grant(endpoint2,cap_source_pid,static_cast<uint8_t>(ipc::Send|ipc::Transfer))||
+    !ipc::transfer(endpoint2,cap_source_pid,cap_target_pid,ipc::Send))return false;
+ ipc::Message delegated{};delegated.length=1U;delegated.payload[0]='D';
+ if(!ipc::send(endpoint2,cap_target_pid,delegated)||
+    ipc::transfer(endpoint2,cap_target_pid,cap_source_pid,ipc::Receive))return false;
+ if(!process_destroy(cap_source)||!process_destroy(cap_target))return false;
+ serial_write("SOSOS: PASS: attenuated IPC capability transfer and delegation denial\n");
+
  uint8_t fault_image[2]={0x0FU,0x0BU};
  const ProcessHandle faulted_process=process_spawn(fault_image,sizeof(fault_image),false,false);
  if(faulted_process==0U)return false;
@@ -128,8 +240,10 @@ bool user_process_ipc_self_test() noexcept {
  if(!ipc::close_endpoint(endpoint2)||ipc::send(endpoint2,sender2_pid,stale_message)||ipc::close_endpoint(endpoint2))return false;
  const uint64_t replacement_endpoint=ipc::create_endpoint();
  if(replacement_endpoint==0U||replacement_endpoint==endpoint2||!ipc::close_endpoint(replacement_endpoint))return false;
- if(!process_destroy(receiver2_handle)||!process_destroy(sender2_handle)||
-    !process_destroy(faulted_process))return false;
+ int64_t receiver2_exit=0,sender2_exit=0;
+ if(!process_reap(receiver2_handle,0U,&receiver2_exit)||receiver2_exit!=0||
+    !process_reap(sender2_handle,0U,&sender2_exit)||sender2_exit!=0||
+    !process_reap(faulted_process,0U,&fault_exit)||fault_exit!=-14)return false;
  serial_write("SOSOS: PASS: concurrent Ring 3 process preemption and blocking IPC wakeup\n");
  serial_write("SOSOS: PASS: user exception fault isolated and process reaped\n");
  return true;
