@@ -198,7 +198,7 @@ bool user_process_ipc_self_test() noexcept {
  serial_write("SOSOS: PASS: blocking IPC send backpressure and wakeup\n");
 
  // A user parent spawns a child, blocks in WaitProcess, then reaps it.
- uint8_t parent_image[256]{},child_image[32]{};
+ uint8_t parent_image[256],child_image[32];
  const uint32_t child_size=build_child_exit(child_image,42U);
  const uint32_t parent_code_size=build_parent_waiter(parent_image,child_size);
  for(uint32_t i=0U;i<child_size;++i)parent_image[128U+i]=child_image[i];
@@ -212,10 +212,11 @@ bool user_process_ipc_self_test() noexcept {
  serial_write("SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess\n");
 
  // Capability transfer is attenuating: a Send-only recipient cannot delegate.
- uint8_t cap_source_image[16]{},cap_target_image[16]{};
+ uint8_t cap_source_image[32],cap_target_image[32];
  const uint32_t cap_source_size=build_child_exit(cap_source_image,0U);
+ const uint32_t cap_target_size=build_child_exit(cap_target_image,0U);
  const ProcessHandle cap_source=process_create(cap_source_image,cap_source_size,false,false);
- const ProcessHandle cap_target=process_create(cap_target_image,cap_source_size,false,false);
+ const ProcessHandle cap_target=process_create(cap_target_image,cap_target_size,false,false);
  if(cap_source==0U||cap_target==0U)return false;
  const uint32_t cap_source_pid=process_id(cap_source),cap_target_pid=process_id(cap_target);
  if(!ipc::grant(endpoint2,cap_source_pid,static_cast<uint8_t>(ipc::Send|ipc::Transfer))||
