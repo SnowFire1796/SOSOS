@@ -15,7 +15,7 @@ struct InterruptGuard {
 constexpr uint32_t kProcessCapacity=4U;
 constexpr uint64_t kUserStackTop=kUserStackAddress+vmm::kPageSize;
 struct ProcessSlot {
- bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen;
+ bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
  uint64_t thread_handle;
  uint32_t parent_pid;
@@ -38,7 +38,16 @@ ProcessHandle encode(uint32_t index,uint32_t generation) noexcept {
 }
 void process_task_entry(uint64_t raw) noexcept {
  const ProcessHandle handle=raw;
- if(!scheduler_bind_current_process(handle))return;
+ if(!scheduler_bind_current_process(handle)){
+  uint32_t failed_index=0U;ProcessSlot* failed=nullptr;
+  if(decode(handle,&failed_index,&failed)){
+   failed->exit_code=-1;failed->exited=true;ipc::process_cleanup(failed->process_id);
+   if(failed->thread_handle!=0U)(void)thread_terminate(failed->thread_handle);
+   failed->thread_finished=true;
+   for(uint32_t i=0U;i<4U;++i){const uint32_t waiter=failed->waiters[i];failed->waiters[i]=0U;if(waiter!=0U)(void)process_wake_by_id(waiter);}
+  }
+  return;
+ }
  (void)process_run(handle);
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process))return;
@@ -47,6 +56,7 @@ void process_task_entry(uint64_t raw) noexcept {
   ipc::process_cleanup(process->process_id);
  }
  if(process->thread_handle!=0U)(void)thread_terminate(process->thread_handle);
+ process->thread_finished=true;
  for(uint32_t i=0U;i<4U;++i){
   const uint32_t waiter=process->waiters[i];process->waiters[i]=0U;
   if(waiter!=0U)(void)process_wake_by_id(waiter);
@@ -75,7 +85,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=next_process_id++;
  if(next_process_id==0U) next_process_id=1U;
- process.address_space=space; process.exit_code=-1; process.thread_handle=0U;
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.thread_finished=false;
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -101,8 +111,7 @@ bool process_destroy(ProcessHandle handle) noexcept {
  InterruptGuard guard;
  uint32_t index=0U; ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process)||current_slot==static_cast<int32_t>(index)) return false;
- if(process->thread_handle!=0U){ThreadState state=ThreadState::Free;
-  if(thread_query(process->thread_handle,&state)&&state!=ThreadState::Terminated)return false;}
+ if(process->thread_handle!=0U&&!process->thread_finished)return false;
  ipc::process_cleanup(process->process_id);
  for(uint32_t p=0U;p<kProcessCapacity;++p)
   for(uint32_t w=0U;w<4U;++w)
@@ -122,7 +131,7 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
  if(thread==0U){(void)process_destroy(handle);return 0U;}
  process->parent_pid=process_current_id();
  if(!address_space_sync_kernel_mappings(process->address_space)){
-  (void)thread_terminate(thread);process->thread_handle=thread;(void)process_destroy(handle);return 0U;
+  (void)thread_terminate(thread);process->thread_handle=thread;process->thread_finished=true;(void)process_destroy(handle);return 0U;
  }
  process->thread_handle=thread;return handle;
 }
@@ -132,8 +141,7 @@ bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexce
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(code==nullptr||!decode(handle,&index,&process)||!process->exited||
     process->parent_pid!=caller_pid)return false;
- if(process->thread_handle!=0U){ThreadState state=ThreadState::Free;
-  if(!thread_query(process->thread_handle,&state)||state!=ThreadState::Terminated)return false;}
+ if(process->thread_handle!=0U&&!process->thread_finished)return false;
  *code=process->exit_code;
  return process_destroy(handle);
 }
