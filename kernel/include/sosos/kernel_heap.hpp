@@ -49,6 +49,7 @@ public:
     bool release(void* pointer) noexcept {
         if (allocator_ == nullptr || pointer == nullptr) return false;
         auto* user = static_cast<uint8_t*>(pointer);
+        if (!allocator_->contains_address(user)) return false;
         if (user < allocator_->page_address(allocator_->first_page()) + sizeof(Header))
             return false;
         auto* base = user - sizeof(Header);

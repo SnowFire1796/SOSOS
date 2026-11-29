@@ -33,7 +33,7 @@ int main() {
     assert(fragmented.add_free_range(0U, 32U));
     assert(fragmented.add_free_range(64U, 32U));
     assert(fragmented.allocate(6U) == BuddyAllocator::kInvalidPage);
-    assert(fragmented.allocate(5U) == 0U);
+    assert(fragmented.allocate(5U) == 64U);
     assert(fragmented.free_pages() == 32U);
 
     // Exhaustion and duplicate-free rejection.

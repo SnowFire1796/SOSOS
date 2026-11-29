@@ -101,6 +101,13 @@ public:
         if (!contains(page)) return nullptr;
         return backing_ + (static_cast<uint64_t>(page - first_page_) * kPageSize);
     }
+    bool contains_address(const void* pointer) const noexcept {
+        if (!initialized_ || pointer == nullptr) return false;
+        const uintptr_t address = reinterpret_cast<uintptr_t>(pointer);
+        const uintptr_t begin = reinterpret_cast<uintptr_t>(backing_);
+        const uintptr_t end = begin + (static_cast<uintptr_t>(end_page_ - first_page_) * kPageSize);
+        return address >= begin && address < end;
+    }
 
 private:
     struct Links { uint32_t next; uint32_t previous; };
