@@ -60,7 +60,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         if (frame->rdx>ipc::kPayloadBytes) {
             frame->rax=static_cast<uint64_t>(kErrorInvalid); return frame;
         }
-        ipc::Message message{};
+        ipc::Message message;
         if (!ipc::receive(frame->rdi,pid,&message)) {
             frame->rax=static_cast<uint64_t>(kErrorDenied); return frame;
         }

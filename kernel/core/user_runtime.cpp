@@ -51,7 +51,7 @@ bool equal_bytes(const uint8_t* a,const uint8_t* b,uint32_t n) noexcept {
 bool user_process_ipc_self_test() noexcept {
  const uint64_t endpoint=ipc::create_endpoint();
  if(endpoint==0U) return false;
- uint8_t sender_code[128]{},receiver_code[128]{};
+ uint8_t sender_code[128],receiver_code[128]{};
  const uint32_t sender_size=build_sender(sender_code,endpoint);
  const uint32_t receiver_size=build_receiver(receiver_code,endpoint);
  const ProcessHandle sender=process_create(sender_code,sender_size,true,false);
@@ -71,14 +71,14 @@ bool user_process_ipc_self_test() noexcept {
     address_space_translate(receiver_space,kUserSecretAddress,&missing_pa)) return false;
  static constexpr uint8_t payload[5]={'S','O','S','O','S'};
  if(!process_write_memory(sender,kUserDataAddress,payload,sizeof(payload))) return false;
- ipc::Message denied{};
+ ipc::Message denied;
  if(ipc::send(endpoint,receiver_pid,denied)||ipc::receive(endpoint,sender_pid,&denied)) return false;
  serial_write("SOSOS: PASS: independent user address spaces created\n");
  if(!process_run(sender)) return false;
  serial_write("SOSOS: PASS: Ring 3 sender executed syscall IPC_SEND and exited\n");
  if(!process_run(receiver)) return false;
  serial_write("SOSOS: PASS: Ring 3 receiver handled isolation page fault and IPC_RECEIVE\n");
- uint8_t received[5]{};
+ uint8_t received[5];
  if(!process_read_memory(receiver,received,kUserDataAddress,sizeof(received))||
     !equal_bytes(received,payload,sizeof(payload))||
     !process_isolation_fault_seen(receiver)) return false;
