@@ -12,7 +12,7 @@ SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. 
 - E820 discovery that rejects failed, malformed, undersized, or truncated memory maps; a versioned handoff is validated before PMM initialization.
 - x86-64 long-mode entry with a temporary 1 GiB identity map and NX enabled.
 - Freestanding C++20 kernel and Assembly interrupt/context-switch routines.
-- Bitmap physical page allocator with reserved-range precedence and next-fit byte scanning, plus aligned contiguous-page allocation and all-or-nothing contiguous-free validation.
+- Hybrid PMM: a 4 GiB bitmap allocator for general/contiguous runs plus a 4 MiB buddy-managed arena below the 1 GiB identity-map ceiling. Page-table and kernel-stack single-page allocations use the buddy arena; a page-granular kernel heap uses buddy blocks.
 - Dynamic 4 KiB page mapping, unmapping, protection, and translation; 2 MiB pages can be split into 4 KiB tables.
 - NX and supervisor write-protect enforcement; kernel text is read-only/executable, read-only data is NX, and writable data is NX.
 - Page-fault diagnostics and QEMU runtime checks for write protection, NX instruction-fetch faults, executable mappings, and page-table reclamation.

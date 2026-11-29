@@ -55,7 +55,7 @@ The static suite also checks mailbox bounds and malformed message lengths. test_
 
 - Single CPU only. Critical sections use local interrupt masking, not SMP-safe locks; there is no remote TLB shootdown.
 - Legacy PIC/PIT timer only; no APIC or per-CPU scheduler state.
-- Fixed capacities listed above; no dynamic general-purpose kernel heap or buddy allocator.
+- Fixed capacities listed above; no dynamically growing or small-object kernel heap.
 - Process creation accepts a supplied in-memory code image of at most one 4 KiB page. There is no ELF or native .sos loader, arguments, environment, relocation, or dynamic linking.
 - The user virtual mapping window is restricted to 1–2 GiB. The current direct-map assumption restricts process and page-table frames to below 1 GiB; the PMM tracks physical addresses below 4 GiB.
 - No user-visible capability create/grant/delegate/transfer API, no endpoint ownership model, and no full object-capability subsystem.

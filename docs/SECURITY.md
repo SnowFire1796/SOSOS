@@ -79,6 +79,6 @@ No release may claim a security property based solely on design documents. Claim
 
 ## Current implementation boundary
 
-The prototype now has concurrent scheduled Ring 3 processes, separate page-table roots, blocking IPC receive/wakeup, endpoint close, grant revocation, and synchronous user-fault containment. This remains a single-CPU design. Local interrupt masking is not an SMP lock; TLB invalidation is local. The process, address-space, endpoint, grant, waiter, and mapping tables have fixed capacities. There is no Buddy allocator, general kernel heap, demand paging, COW, shared-memory API, memory quota, wait/reap syscall, blocking send, timeout, cancellation, or capability transfer/delegation.
+The prototype now has concurrent scheduled Ring 3 processes, separate page-table roots, blocking IPC receive/wakeup, endpoint close, grant revocation, and synchronous user-fault containment. This remains a single-CPU design. Local interrupt masking is not an SMP lock; TLB invalidation is local. The process, address-space, endpoint, grant, waiter, and mapping tables have fixed capacities. There is a fixed 4 MiB buddy-managed arena and a page-granular kernel heap. There is no dynamically growing heap, slab allocator, demand paging, COW, shared-memory API, memory quota, wait/reap syscall, blocking send, timeout, cancellation, or capability transfer/delegation.
 
 The Transfer right is reserved and grant creation rejects it until transfer semantics are implemented. Do not use this prototype for untrusted workloads.

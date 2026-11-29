@@ -7,7 +7,7 @@ The repository contains an experimental, BIOS-bootable x86-64 image and a small 
 The kernel currently provides:
 
 - COM1 serial diagnostics and fatal CPU-exception reporting, including page-fault address, error code, and saved instruction pointer.
-- Physical page allocation using a fixed 4 GiB bitmap, initialized from usable E820 ranges and with bootstrap/kernel regions reserved. Usable ranges admit only fully covered pages; reserved, disabled, and unknown E820 ranges take precedence over overlapping usable records.
+- Physical memory tracking up to 4 GiB using a bitmap initialized from usable E820 ranges, with bootstrap/kernel regions reserved. Usable ranges admit only fully covered pages; reserved, disabled, and unknown E820 ranges take precedence over overlapping usable records. A 4 MiB aligned buddy arena is carved below the 1 GiB identity-map ceiling; its state metadata lives in a separately reserved physical page. The buddy allocator provides power-of-two page blocks and coalescing. An initial page-granular kernel heap allocates and frees blocks from this arena; it is not a slab/small-object allocator and the arena does not grow.
 - Next-fit physical page allocation with byte-oriented bitmap scanning, plus an allocation bitmap that rejects invalid and duplicate frees.
 - Strict validation of the BIOS handoff address, version, structure size, firmware type, reserved fields, kernel span, E820 map address/count, and every E820 record before PMM initialization.
 - A dynamic 4 KiB VMM for the active bootstrap address space: map, unmap, protect, and translate operations; 2 MiB-to-4 KiB splitting; empty dynamically-created page-table reclamation; and local INVLPG invalidation.
