@@ -5,6 +5,14 @@
 #include "sosos/interrupt_frame.hpp"
 #include "sosos/tss.hpp"
 namespace sosos {
+enum class ThreadState : uint8_t {
+    Free,
+    Ready,
+    Running,
+    Suspended,
+    Terminated
+};
+using ThreadEntry = void (*)() noexcept;
 void serial_init() noexcept;
 void serial_write(const char* text) noexcept;
 void serial_write_hex(uint64_t value) noexcept;
@@ -28,6 +36,12 @@ bool vmm_handle_page_fault(uint64_t fault_address, uint64_t error_code,
 bool scheduler_self_test() noexcept;
 bool scheduler_init() noexcept;
 bool scheduler_stack_self_test() noexcept;
+bool scheduler_thread_lifecycle_self_test() noexcept;
+uint64_t thread_create(ThreadEntry entry) noexcept;
+bool thread_terminate(uint64_t handle) noexcept;
+bool thread_suspend(uint64_t handle) noexcept;
+bool thread_resume(uint64_t handle) noexcept;
+bool thread_query(uint64_t handle, ThreadState* state) noexcept;
 uint64_t tss_rsp0() noexcept;
 bool vmm_probe_unmapped_write(uint64_t address) noexcept;
 bool tss_init() noexcept;
@@ -37,7 +51,6 @@ void idt_init() noexcept;
 bool idt_self_test() noexcept;
 void pit_init(uint32_t frequency_hz) noexcept;
 uint64_t timer_ticks() noexcept;
-
 void scheduler_start() noexcept;
 InterruptFrame* scheduler_timer_interrupt(InterruptFrame* frame) noexcept;
 void scheduler_tick() noexcept;

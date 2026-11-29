@@ -112,6 +112,11 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PASS: per-thread kernel stacks, guard pages, and TSS.RSP0\n");
+    if (!sosos::scheduler_thread_lifecycle_self_test()) {
+        sosos::serial_write("SOSOS: FATAL: dynamic thread lifecycle self-test failed\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: PASS: dynamic thread create/suspend/resume/terminate\n");
     sosos::serial_write("SOSOS: preemptive scheduler self-test starting\n");
     sosos::scheduler_start();
     if (sosos::timer_ticks() < 3U || !sosos::scheduler_self_test()) {
