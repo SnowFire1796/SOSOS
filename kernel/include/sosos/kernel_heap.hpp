@@ -40,7 +40,9 @@ public:
         header->magic = kMagic;
         header->page = page;
         header->order = order;
-        header->reserved = 0U;
+        header->reserved[0] = 0U;
+        header->reserved[1] = 0U;
+        header->reserved[2] = 0U;
         header->check = kMagic ^ page ^ order ^
                         reinterpret_cast<uint64_t>(base + sizeof(Header));
         return base + sizeof(Header);
