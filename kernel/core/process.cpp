@@ -12,6 +12,10 @@ struct InterruptGuard {
  InterruptGuard() noexcept { uint64_t f; __asm__ volatile("pushfq; popq %0; cli":"=r"(f)::"memory"); restore=(f&(1ULL<<9U))!=0U; }
  ~InterruptGuard() noexcept { if(restore)__asm__ volatile("sti":::"memory"); }
 };
+[[noreturn]] void process_fatal_context_restore() noexcept {
+ serial_write("SOSOS: FATAL: failed to restore parent address space after ProcessSpawn\n");
+ for(;;)__asm__ volatile("cli; hlt":::"memory");
+}
 constexpr uint32_t kProcessCapacity=4U;
 constexpr uint64_t kUserStackTop=kUserStackAddress+vmm::kPageSize;
 struct ProcessSlot {
