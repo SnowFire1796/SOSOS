@@ -114,7 +114,7 @@ void process_request_exit(InterruptFrame* frame,int64_t code) noexcept {
  if(frame==nullptr||current_slot<0) return;
  ProcessSlot& process=processes[static_cast<uint32_t>(current_slot)];
  process.exit_code=code; frame->rip=reinterpret_cast<uint64_t>(&sosos_user_exit_stub);
- frame->cs=kKernelCodeSelector; frame->rflags=0x202U; frame->rax=static_cast<uint64_t>(code);
+ frame->cs=kKernelCodeSelector; frame->ss=kKernelDataSelector; frame->rsp=tss_rsp0();\n frame->rflags=0x202U; frame->rax=static_cast<uint64_t>(code);
 }
 bool process_handle_user_fault(uint64_t address,uint64_t error_code,
                                uint64_t* saved_instruction_pointer) noexcept {
