@@ -17,6 +17,11 @@ for marker in \
   'SOSOS: PASS: timer IRQs observed' \
   'SOSOS: PASS: preemptive scheduler switched tasks' \
   'SOSOS: PASS: scheduler tasks completed' \
+  'SOSOS: PASS: isolated address-space manager initialized' \
+  'SOSOS: PASS: independent user address spaces created' \
+  'SOSOS: PASS: Ring 3 sender executed syscall IPC_SEND and exited' \
+  'SOSOS: PASS: Ring 3 receiver handled isolation page fault and IPC_RECEIVE' \
+  'SOSOS: PASS: capability-checked cross-process message delivery verified' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
     echo "FAIL: missing serial marker: $marker" >&2
@@ -28,4 +33,4 @@ for marker in \
     exit 1
   }
 done
-echo 'PASS: QEMU BIOS boot, validated E820 handoff, PMM, TSS/IST, dynamic VMM permissions/page faults, timer, and scheduler markers observed'
+echo 'PASS: QEMU BIOS boot, memory, TSS/IST, scheduler, Ring 3 isolation, syscall and IPC markers observed'

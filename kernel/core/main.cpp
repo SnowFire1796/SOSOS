@@ -1,5 +1,8 @@
 #include "sosos/kernel.hpp"
 #include "sosos/boot_validation.hpp"
+#include "sosos/syscall.hpp"
+#include "sosos/process.hpp"
+#include "sosos/user_runtime.hpp"
 
 namespace sosos {
 namespace {
@@ -126,12 +129,24 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::serial_write_hex(sosos::timer_ticks());
         sosos::serial_write("\nSOSOS: PASS: preemptive scheduler switched tasks\nSOSOS: PASS: scheduler tasks completed\n");
     }
+    if (!sosos::address_space_init()) {
+        sosos::serial_write("SOSOS: FATAL: address-space manager initialization failed\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: PASS: isolated address-space manager initialized\n");
+    if (!sosos::user_process_ipc_self_test()) {
+        sosos::serial_write("SOSOS: FAIL: Ring 3, syscall, isolation, or IPC self-test\n");
+        sosos::halt_forever();
+    }
     sosos::serial_write("SOSOS: BOOT TEST COMPLETE\n");
     sosos::halt_forever();
 }
 
 extern "C" sosos::InterruptFrame* interrupt_dispatch(
     sosos::InterruptFrame* frame, uint64_t vector) noexcept {
+    if (vector == 128U) {
+        return sosos::syscall_dispatch(frame);
+    }
     if (vector == 32U) {
         sosos::InterruptFrame* next_frame = sosos::scheduler_timer_interrupt(frame);
         __asm__ volatile("outb %0, %1"
@@ -148,6 +163,8 @@ extern "C" void exception_dispatch(uint64_t vector, uint64_t error_code,
     if (vector == 14U) {
         uint64_t fault_address;
         __asm__ volatile("mov %%cr2, %0" : "=r"(fault_address));
+        if (sosos::process_handle_user_fault(fault_address, error_code,
+                                             saved_instruction_pointer)) return;
         sosos::serial_write("SOSOS: page-fault dispatch address=");
         sosos::serial_write_hex(fault_address);
         sosos::serial_write(" error=");

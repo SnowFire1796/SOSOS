@@ -1,25 +1,43 @@
-# User Process and IPC: implementation boundary
+# User Process and IPC implementation status
 
-This increment adds host-testable policy primitives after User ABI v1. It does not claim a working user-process runtime.
+**Current status:** Experimental x86-64 end-to-end bring-up path. The code now exercises independent address spaces, CPL3 entry, INT 0x80 syscalls, user-copy validation, and a bounded capability-checked IPC message path in QEMU.
 
-## Added
-- Overflow-safe user virtual-range and page-mapping descriptor validation.
-- Mapping-overlap detection for an address-space metadata layer.
-- Generation-tagged process handles with invalid/stale encoding rejection.
-- A bounded fixed-capacity message mailbox with payload-length validation and explicit Send/Receive right bits.
-- Host unit tests for these contracts.
+## Implemented and exercised
 
-## Not implemented
-These helpers are not a hardware-backed Address Space Manager: they do not allocate/install page tables or switch CR3. They do not create Ring 3 processes. The mailbox is a deterministic queue primitive, not a kernel endpoint registry, blocking IPC implementation, or cross-process copyin/copyout path. Rights bits are policy helpers only; no capability table currently enforces them.
+- Separate PML4 roots and PDPTs for process address spaces.
+- Shared kernel mapping branch with supervisor-only kernel leaves.
+- Private user 4 KiB mappings in the supported low-canonical region.
+- W^X user page policy: executable code is read-only; writable user pages are NX.
+- Process-owned user code, data, stack, and optional private page frames.
+- CR3 activation and restoration to the bootstrap kernel root.
+- CPL3 entry through IRETQ with TSS.RSP0 configured for the transition.
+- DPL3 INT 0x80 syscall gate and dispatcher for Exit, Yield, ConsoleWrite, IpcSend, and IpcReceive.
+- Copy-in/copy-out checks against the process page tables; copy-out requires writable user pages.
+- Fixed-capacity process and endpoint records with generation-tagged handles.
+- Per-process Send/Receive grants and kernel-assigned message sender IDs.
+- Bounded 64-byte messages and eight-entry endpoint queue.
+- QEMU scenario with two sequential isolated processes, sender-to-receiver delivery, unauthorized-rights rejection, and recovery from a deliberate read of a sender-only page.
 
-Required before claiming operational user processes and IPC:
-1. Per-process PML4 roots with supervisor-only kernel mappings and user-only lower-half mappings.
-2. Safe page-table ownership, destruction, partial-allocation rollback, and TLB invalidation.
-3. User page allocation, stack/image setup, and validated user-copy routines.
-4. GDT/TSS privilege transition, user interrupt return frames, and scheduler support for Ring 3 contexts.
-5. Syscall entry/dispatch, per-CPU kernel entry stack, and MSR configuration.
-6. Process lifecycle integrated with threads, address spaces, and resource cleanup.
-7. Kernel-owned endpoints, generation-safe endpoint handles, enforced capabilities, queue synchronization, blocking/wakeup, cancellation, and timeout semantics.
-8. QEMU tests proving two isolated Ring 3 processes exchange messages and cannot access each other's memory or unauthorized endpoints.
+## Current architectural limits
 
-These host-side primitives are an architectural foundation only. No Ring 3, syscall execution, process isolation, or operational IPC claim is made.
+- x86-64 BIOS path only; no UEFI or other CPU architecture.
+- User mappings currently restricted to PML4 slot 0 and PDPT indices 1..511 (1 GiB..512 GiB).
+- Physical and page-table frames remain below 1 GiB and rely on the bootstrap identity map.
+- Process creation accepts an in-memory code page; no ELF or native .sos loader, relocations, arguments, environment, or dynamic linker.
+- The QEMU test runs processes sequentially. General concurrent user-process scheduling and process/thread integration are not implemented.
+- The test runtime uses the caller's kernel stack as the temporary RSP0 stack; dedicated per-process guarded kernel stacks are still required.
+- IPC is non-blocking and bounded. Empty/full queues fail immediately.
+- No endpoint close, wait queues, blocking receive, timeout, cancellation, capability transfer/delegation/revocation, or quotas.
+- No SMP, per-CPU syscall entry stack, remote TLB shootdown, or SMP-safe synchronization.
+- Unexpected user faults still panic the kernel; only the explicitly armed isolation regression fault is recovered.
+
+## Required next work
+
+1. Integrate user tasks with the preemptive scheduler and allocate guarded kernel stacks per process/thread.
+2. Introduce a real process lifecycle and resource cleanup model, including kill/reap and fault isolation.
+3. Implement a general executable loader and versioned native image ABI.
+4. Complete capability object lifecycle, endpoint ownership, close/revoke/transfer, and blocking IPC semantics.
+5. Add adversarial tests, fuzzing, fault injection, resource quotas, and a security review.
+6. Add SMP-safe locks, per-CPU entry stacks, and TLB shootdown before claiming multiprocessor support.
+
+Passing the QEMU test proves this narrow execution path only. It does not mean the planned process and IPC subsystems are 100% complete.

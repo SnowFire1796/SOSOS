@@ -1,27 +1,23 @@
 # SOSOS User ABI v1
 
-**Status:** Contract and host-tested validation primitives only. No user-mode entry,
-SYSCALL MSR setup, syscall dispatcher, or untrusted process execution is enabled.
+**Status:** Initial x86-64 Ring 3 execution and interrupt-gate syscall path are implemented in the experimental BIOS prototype. This is not a stable public ABI and is not production-hardened.
 
-## Purpose
+## Address-space contract
 
-This document freezes the initial x86-64 user/kernel calling convention before
-Ring 3 is enabled. It is not a claim that user mode is implemented. Kernel code
-must not treat a pointer as safe merely because it is canonical: the complete
-range must be checked against the user window and the active process mapping.
+- User virtual addresses follow the v1 numeric window: 0x0000000000010000..0x00007FFFFFFFFFFF.
+- The current x86-64 bootstrap implementation additionally limits mapped user pages to PML4 slot 0 and PDPT indices 1..511 (the 1 GiB..512 GiB region).
+- The null/low 64 KiB region is excluded.
+- Non-empty buffers must fit wholly inside the user range. Validation uses subtraction to avoid addition overflow.
+- Numeric range validation is not sufficient by itself. The kernel copy routines also walk the selected process page tables and require Present + User at every level; copy-to-user additionally requires a writable leaf.
+- User mappings are 4 KiB pages and enforce W^X: writable mappings must be NX.
 
-## Address-space policy
+## Entry and return
 
-- User virtual addresses are in the lower canonical range
-  `0x0000000000010000..0x00007FFFFFFFFFFF`.
-- The null/low 64 KiB region is intentionally excluded.
-- A non-empty buffer must fit completely in that interval.
-- Range validation uses subtraction after validating the start, avoiding
-  `address + size` overflow.
-- A zero-length range performs no access; null is accepted only for size zero.
-- These helpers validate numerical bounds only. A future copy-in/copy-out
-  implementation must also validate page presence, user permissions, mapping
-  lifetime, and partial-page boundaries while preventing TOCTOU races.
+- The initial x86-64 implementation enters CPL3 with IRETQ, using GDT selectors CS=0x2B and SS=0x33.
+- The kernel TSS RSP0 is set to an aligned kernel stack pointer before the transition.
+- A DPL3 interrupt gate at vector 0x80 provides the first syscall transport. This path intentionally uses INT 0x80; it does not configure the SYSCALL/SYSRET MSRs.
+- The interrupt frame preserves the general-purpose registers and the CPU privilege-transition frame. Syscall return uses the validated kernel interrupt-return path.
+- User RFLAGS are initialized conservatively to 0x202; the standalone sanitizer retains arithmetic condition flags, forces bit 1 and IF, and strips privileged/hazardous flags.
 
 ## Syscall register ABI
 
@@ -31,39 +27,37 @@ range must be checked against the user window and the active process mapping.
 | RDI | argument 0 |
 | RSI | argument 1 |
 | RDX | argument 2 |
-| R10 | argument 3 |
-| R8 | argument 4 |
-| R9 | argument 5 |
-| RCX | clobbered by SYSCALL/SYSRET |
-| R11 | user RFLAGS snapshot; clobbered |
+| R10 | argument 3 (reserved for future calls) |
+| R8 | argument 4 (reserved) |
+| R9 | argument 5 (reserved) |
+| RCX / R11 | preserved by the current INT 0x80 transport; reserved as clobbered for a future SYSCALL transport |
 
-Version 1 reserves these numbers:
-
-| Number | Name | Intended meaning |
+| Number | Name | Current behavior |
 |---:|---|---|
-| 0 | Exit | terminate current process |
-| 1 | Yield | voluntarily yield the CPU |
-| 2 | ConsoleWrite | write a bounded byte range to the console service |
+| 0 | Exit | Returns from the current test process to the kernel |
+| 1 | Yield | Returns success; no process scheduler yield yet |
+| 2 | ConsoleWrite | Copies a bounded user buffer and writes it to the serial console |
+| 3 | IpcSend | Sends a bounded message through a granted endpoint |
+| 4 | IpcReceive | Receives a queued message into a validated writable user buffer |
 
-The numbers are identifiers, not enabled kernel services. Until process
-isolation, validated privilege transitions, and dispatcher policy are complete,
-all user-mode syscall execution remains disabled.
+Return values use zero or a positive byte count for success and negative values for errors. The current dispatcher has a deliberately small fixed set of calls.
 
-## Return-state policy
+## IPC message ABI
 
-A return context must have both RIP and RSP inside the user address window.
-RSP must be 16-byte aligned. The RFLAGS sanitizer preserves only arithmetic
-condition flags, forces bit 1 and IF, and clears privileged or hazardous state
-including IOPL, NT, TF, DF, RF, VM, AC, VIF, and VIP.
+The initial message contains a kernel-assigned sender process ID, a 32-bit message ID, 16-bit payload length, 16-bit flags, and up to 64 payload bytes. User code supplies only endpoint handle, buffer pointer, and length; it cannot forge the sender field.
 
-The final SYSRET path must additionally validate canonicality for the active
-CPU mode, selectors, stack mapping and permissions, and the process address
-space. A SYSRET-specific audit is required before enabling the instruction;
-IRETQ may be preferable for exceptional or non-standard return contexts.
+## Scope and limitations
 
-## Implementation boundary
+The implementation is an early bring-up path, not a stable or secure ABI release:
 
-The current kernel still has one bootstrap page-table root and no Ring 3 process
-isolation. These helpers are pure policy/ABI primitives and host-tested; they
-must not be wired to an entry path until separate address spaces, user-copy
-routines, syscall MSR configuration, and QEMU privilege-boundary tests exist.
+- x86-64 only; no ARM64 or RISC-V ABI implementation.
+- The Address Space Manager uses a fixed-capacity table, one shared supervisor-only kernel mapping region, and user mappings in the low canonical PML4 slot.
+- Process creation currently loads a supplied in-memory code page; there is no ELF or native .sos loader.
+- The current runtime self-test runs two isolated processes sequentially. General concurrent user-process scheduling is not implemented.
+- Syscalls use INT 0x80; there is no SYSCALL MSR setup, per-CPU entry stack, SMP support, or syscall tracing.
+- IPC is bounded and non-blocking. There is no wait queue, timeout, cancellation, endpoint close, capability transfer, delegation, or revocation API yet.
+- The current capability grants are kernel-managed fixed records, not a complete user-visible capability object model.
+- Copy-in/copy-out validates page presence and user/write permissions, but process lifetime races and SMP concurrency are outside the current single-core model.
+- User page faults are fatal except for the one explicitly armed isolation regression test.
+
+Do not treat this prototype ABI as a compatibility guarantee until versioning, loader semantics, process scheduling, resource cleanup, security review, and broader QEMU tests are complete.

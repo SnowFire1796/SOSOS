@@ -75,3 +75,8 @@ C++ does not automatically provide memory safety. The project must use:
 ## 8. Security release gates
 
 No release may claim a security property based solely on design documents. Claims require implementation evidence, tests, and a published scope. Critical kernel and package parsing changes require review and regression tests.
+
+
+## Current user-mode prototype boundary
+
+The experimental x86-64 branch now enters CPL3 using IRETQ and routes initial calls through a DPL3 INT 0x80 gate. Per-process page-table roots share supervisor-only kernel mappings; user-copy checks validate user page-table permissions. A small kernel-managed grant table gates a bounded IPC queue. These mechanisms are not yet a complete security boundary: process scheduling is sequential in the QEMU self-test, IPC is non-blocking, capabilities cannot yet be revoked or transferred, and unexpected user faults still panic the kernel. No SMP or remote TLB shootdown is supported. Do not use this prototype for untrusted workloads.

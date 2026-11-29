@@ -53,16 +53,19 @@ Exit criteria:
 
 ## Phase 3 — Processes, IPC, and capability security
 
-Deliverables:
-- User address spaces and process lifecycle.
-- IPC endpoints and message validation.
-- Capability table, transfer, delegation, and revocation semantics.
+Initial x86-64 bring-up has begun: separate address-space roots, CPL3 entry, an INT 0x80 syscall dispatcher, user-copy validation, and a bounded capability-checked message queue are exercised by a QEMU test with two sequential processes. This does not complete Phase 3.
+
+Remaining deliverables:
+- General process image loading and lifecycle, including concurrent process scheduling and cleanup.
+- IPC endpoints with blocking/wakeup, timeout, cancellation, backpressure, endpoint close, and capability transfer/revocation.
+- Full capability object model and resource ownership.
 - Minimal service manager and init process.
-- Resource limits and basic audit events.
+- Resource limits, audit events, fault isolation, and restart policies.
 
 Exit criteria:
-- Unprivileged test processes cannot read or write protected kernel memory.
-- Unauthorized IPC and capability use are rejected.
+- Unprivileged processes cannot read or write protected kernel or peer memory.
+- Unauthorized IPC and capability use are rejected under adversarial tests.
+- Concurrent user processes are preemptively scheduled and reaped safely.
 - A service can fail and restart without requiring a kernel reboot, where its dependencies permit.
 
 ## Phase 4 — User-space drivers and core services
@@ -173,4 +176,4 @@ A feature is done only when:
 
 - **Phase 0:** Makefile build, flat BIOS image assembly, static image checks, Python image-layout tests, and QEMU serial-test harness are implemented. CI installs QEMU and runs the boot test; tool versions are not yet pinned.
 - **Phase 1:** An experimental x86-64 BIOS stage 1/2 path performs EDD loading, fail-closed E820 discovery, NX capability detection, A20 enablement, long-mode transition, and a versioned handoff. Runtime QEMU evidence is required before Phase 1 exit criteria are met; UEFI is not implemented.
-- **Phase 2:** Initial bitmap PMM, validated bootstrap page tables, dynamic 4 KiB mapping/protection, 2 MiB splitting, NX/W^X policy, page-fault recovery for controlled tests, IDT/PIC/PIT, preemptive round-robin kernel-thread scheduling, a loaded x86-64 TSS, dedicated IST stack routing, PMM-backed guarded stacks, and scheduler-integrated TSS.RSP0 are implemented. A fixed-capacity thread manager now supports generation-tagged handles, dynamic creation, termination, suspension, resumption, stale-handle rejection, and deferred stack reclamation on a different stack. Ring 3 transitions, per-process address spaces, guarded IST stacks, SMP TLB shootdown, IPC, and capability enforcement remain open.
+- **Phase 2:** Initial bitmap PMM, validated bootstrap page tables, dynamic 4 KiB mapping/protection, 2 MiB splitting, NX/W^X policy, page-fault recovery for controlled tests, IDT/PIC/PIT, preemptive round-robin kernel-thread scheduling, a loaded x86-64 TSS, dedicated IST stack routing, PMM-backed guarded stacks, and scheduler-integrated TSS.RSP0 are implemented. A fixed-capacity thread manager now supports generation-tagged handles, dynamic creation, termination, suspension, resumption, stale-handle rejection, and deferred stack reclamation on a different stack. The first per-process address-space roots, CPL3 IRETQ transition, INT 0x80 syscall dispatcher, user-copy checks, and bounded capability-checked IPC queue now have a QEMU end-to-end regression test. General concurrent user-process scheduling, full capability lifecycle, blocking IPC, executable loading, guarded IST stacks, and SMP TLB shootdown remain open.
