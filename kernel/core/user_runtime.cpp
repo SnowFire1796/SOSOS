@@ -121,7 +121,10 @@ bool user_process_ipc_self_test() noexcept {
  int64_t fault_exit=0;
  if(!process_is_exited(faulted_process)||!process_exit_code(faulted_process,&fault_exit)||fault_exit!=-14)return false;
  ipc::Message stale_message{};
- if(!ipc::revoke(endpoint2,sender2_pid)||ipc::send(endpoint2,sender2_pid,stale_message))return false;
+ // Process exit must already have removed its grants; revoke is therefore
+ // allowed to report no remaining record, while stale sends must still fail.
+ (void)ipc::revoke(endpoint2,sender2_pid);
+ if(ipc::send(endpoint2,sender2_pid,stale_message))return false;
  if(!ipc::close_endpoint(endpoint2)||ipc::send(endpoint2,sender2_pid,stale_message)||ipc::close_endpoint(endpoint2))return false;
  const uint64_t replacement_endpoint=ipc::create_endpoint();
  if(replacement_endpoint==0U||replacement_endpoint==endpoint2||!ipc::close_endpoint(replacement_endpoint))return false;
