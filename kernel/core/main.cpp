@@ -2,6 +2,7 @@
 #include "sosos/boot_validation.hpp"
 #include "sosos/syscall.hpp"
 #include "sosos/process.hpp"
+#include "sosos/vmm_paging.hpp"
 #include "sosos/user_runtime.hpp"
 
 namespace sosos {
