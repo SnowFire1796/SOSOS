@@ -24,8 +24,8 @@
 
 - x86-64 BIOS only; no UEFI or other CPU architecture.
 - User mappings are limited to 1–2 GiB; physical/page-table frames are below 1 GiB.
-- Process table: 4 records; address-space table: 8 roots; scheduler: 16 threads; 64 mapping records per address space.
-- Endpoint table: 4; grant table: 8; 4 sender and 4 receiver waiters per endpoint; 8 messages per queue.
+- Process table: 4 records; address-space table: 8 roots; scheduler: 16 threads; 64 user mapping records per address space.
+- Endpoint table: 4; grant table: 8 globally and 3 per process; 4 sender and 4 receiver waiters per endpoint; 8 messages per queue.
 - ProcessSpawn accepts a raw in-memory image only. No ELF/.sos loader, relocations, arguments, environment, or dynamic linker.
 - Initial endpoint creation and grant administration remain kernel-managed; there is no general object-capability table or user grant-creation API.
 - The 4 MiB buddy arena is fixed-size. The kernel heap is page-granular and has no slab allocator or dynamic arena growth.

@@ -28,7 +28,7 @@ for marker in \
   'SOSOS: PASS: concurrent Ring 3 process preemption and blocking IPC wakeup' \
   'SOSOS: PASS: blocking IPC send backpressure and wakeup' \
   'SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess' \
-  'SOSOS: PASS: attenuated IPC capability transfer and delegation denial' \
+  'SOSOS: PASS: attenuated capability transfer and per-process grant quota' \
   'SOSOS: PASS: capability-authorized IPC wait cancellation' \
   'SOSOS: PASS: timed IPC receive timeout and wakeup' \
   'SOSOS: PASS: user exception fault isolated and process reaped' \

@@ -268,8 +268,15 @@ bool user_process_ipc_self_test() noexcept {
  ipc::Message delegated{};delegated.length=1U;delegated.payload[0]='D';
  if(!ipc::send(endpoint2,cap_target_pid,delegated)||
     ipc::transfer(endpoint2,cap_target_pid,cap_source_pid,ipc::Receive))return false;
- if(!process_destroy(cap_source)||!process_destroy(cap_target))return false;
- serial_write("SOSOS: PASS: attenuated IPC capability transfer and delegation denial\n");
+ const uint64_t quota_a=ipc::create_endpoint(),quota_b=ipc::create_endpoint(),quota_c=ipc::create_endpoint();
+ if(quota_a==0U||quota_b==0U||quota_c==0U||
+    !ipc::grant(quota_a,cap_target_pid,ipc::Send)||
+    !ipc::grant(quota_b,cap_target_pid,ipc::Send)||
+    ipc::grant(quota_c,cap_target_pid,ipc::Send))return false;
+ if(!process_destroy(cap_source)||!process_destroy(cap_target)||
+    !ipc::close_endpoint(quota_a)||!ipc::close_endpoint(quota_b)||
+    !ipc::close_endpoint(quota_c))return false;
+ serial_write("SOSOS: PASS: attenuated capability transfer and per-process grant quota\n");
 
 
  // A Cancel-capable manager wakes a receiver blocked on an empty endpoint.

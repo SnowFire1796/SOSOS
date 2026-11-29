@@ -39,7 +39,7 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 
 - Endpoints use generation-tagged handles and bounded queues of eight messages. Each message has a 64-byte payload limit.
 - The kernel derives the sender process ID from scheduler/process state; a user-supplied process ID is never accepted as authority.
-- Rights are Send, Receive, Transfer, and Cancel. The grant table is kernel-managed and currently has eight records.
+- Rights are Send, Receive, Transfer, and Cancel. The grant table is kernel-managed and currently has eight records, with a per-process grant quota of three.
 - Transfer is attenuating: the recipient can receive only a subset of rights already held by the delegating process. A recipient without Transfer cannot delegate onward.
 - Cancel allows a process holding that endpoint right to cancel a target process's blocked send or receive waiter. The target is woken and its syscall returns -5.
 - Send and Receive have blocking and timed variants. Timed calls use PIT ticks in R10 and return -4 on expiry.
@@ -48,9 +48,9 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 
 ## Fixed capacities and limitations
 
-- Process table: 4 records; address-space table: 8 roots; scheduler thread table: 16.
+- Process table: 4 records; address-space table: 8 roots; scheduler thread table: 16; 64 user mapping records per address space.
 - Mapping records: 64 per address space.
-- IPC endpoints: 4; grants: 8; sender waiters: 4 and receiver waiters: 4 per endpoint.
+- IPC endpoints: 4; grants: 8 globally and at most 3 per process; sender waiters: 4 and receiver waiters: 4 per endpoint.
 - Message queue: 8 messages per endpoint, maximum payload 64 bytes.
 - The Memory Manager uses a fixed 4 MiB buddy arena and a page-granular kernel heap. There is no slab allocator or dynamic arena growth.
 - No per-process memory/CPU quotas, demand paging, COW, or shared-memory IPC.

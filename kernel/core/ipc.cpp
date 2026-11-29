@@ -8,7 +8,7 @@ struct InterruptGuard {
  InterruptGuard() noexcept { uint64_t f; __asm__ volatile("pushfq; popq %0; cli":"=r"(f)::"memory"); restore=(f&(1ULL<<9U))!=0U; }
  ~InterruptGuard() noexcept { if(restore)__asm__ volatile("sti":::"memory"); }
 };
-constexpr uint32_t kEndpointCapacity=4U,kGrantCapacity=8U,kWaiterCapacity=4U;
+constexpr uint32_t kEndpointCapacity=4U,kGrantCapacity=8U,kWaiterCapacity=4U,kPerProcessGrantLimit=3U;
 struct Endpoint{bool used;uint32_t generation;uint64_t handle;Mailbox<8U> mailbox;uint32_t waiters[kWaiterCapacity];uint32_t send_waiters[kWaiterCapacity];uint64_t receive_deadlines[kWaiterCapacity];uint64_t send_deadlines[kWaiterCapacity];};
 struct Grant{bool used;uint64_t endpoint;uint32_t process_id;uint8_t rights;};
 Endpoint endpoints[kEndpointCapacity]{};Grant grants[kGrantCapacity]{};uint64_t test_endpoint=0U;
@@ -25,7 +25,12 @@ uint64_t create_endpoint() noexcept{
 bool grant(uint64_t h,uint32_t pid,uint8_t rights) noexcept{
  InterruptGuard guard;
  if(find_endpoint(h)==nullptr||pid==0U||(rights&static_cast<uint8_t>(~(Send|Receive|Transfer|Cancel)))!=0U||rights==0U)return false;
- for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h&&grants[i].process_id==pid){grants[i].rights=rights;return true;}
+ uint32_t owned=0U;
+ for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].process_id==pid){
+  if(grants[i].endpoint==h){grants[i].rights=rights;return true;}
+  ++owned;
+ }
+ if(owned>=kPerProcessGrantLimit)return false;
  for(uint32_t i=0U;i<kGrantCapacity;++i)if(!grants[i].used){grants[i]={true,h,pid,rights};return true;}return false;
 }
 bool send(uint64_t h,uint32_t pid,const Message& m) noexcept{
