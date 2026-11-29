@@ -5,6 +5,7 @@ for marker in \
   'SOSOS: BIOS bootloader entered x86_64 kernel' \
   'SOSOS: boot handoff and E820 map validated' \
   'SOSOS: PMM self-test PASS' \
+  'SOSOS: PASS: contiguous PMM allocation and all-or-nothing free validation' \
   'SOSOS: kernel GDT and TSS installed' \
   'SOSOS: PASS: TSS descriptor and TR validated' \
   'SOSOS: IDT initialized' \
@@ -21,7 +22,9 @@ for marker in \
   'SOSOS: PASS: independent user address spaces created' \
   'SOSOS: PASS: Ring 3 sender executed syscall IPC_SEND and exited' \
   'SOSOS: PASS: Ring 3 receiver handled isolation page fault and IPC_RECEIVE' \
-  'SOSOS: PASS: capability-checked cross-process message delivery verified' \
+  'SOSOS: PASS: sequential capability-checked IPC baseline verified' \
+  'SOSOS: PASS: concurrent Ring 3 process preemption and blocking IPC wakeup' \
+  'SOSOS: PASS: user exception fault isolated and process reaped' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
     echo "FAIL: missing serial marker: $marker" >&2

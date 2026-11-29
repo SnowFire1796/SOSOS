@@ -76,6 +76,19 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     sosos::serial_write("SOSOS: PMM self-test PASS, free pages=");
     sosos::serial_write_hex(sosos::pmm_free_pages());
     sosos::serial_write("\n");
+    const uint64_t run_free_before=sosos::pmm_free_pages();
+    const uint64_t run_base=sosos::pmm_alloc_contiguous_pages(4U,4U,0x40000000ULL);
+    if(run_base==0U||(run_base%(4U*4096U))!=0U||
+       sosos::pmm_free_pages()+4U!=run_free_before||
+       !sosos::pmm_free_page(run_base+4096U)||
+       sosos::pmm_free_contiguous_pages(run_base,4U)||
+       !sosos::pmm_free_contiguous_pages(run_base,1U)||
+       !sosos::pmm_free_contiguous_pages(run_base+8192U,2U)||
+       sosos::pmm_free_pages()!=run_free_before){
+        sosos::serial_write("SOSOS: FATAL: contiguous PMM allocation/free validation failed\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: PASS: contiguous PMM allocation and all-or-nothing free validation\n");
 
     sosos::serial_write("SOSOS: installing kernel GDT and TSS\n");
     if (!sosos::tss_init() || !sosos::tss_self_test()) {
@@ -160,6 +173,12 @@ extern "C" sosos::InterruptFrame* interrupt_dispatch(
 
 extern "C" void exception_dispatch(uint64_t vector, uint64_t error_code,
                                   uint64_t* saved_instruction_pointer) noexcept {
+    if (vector != 14U && vector != 2U && vector != 8U && vector != 18U &&
+        saved_instruction_pointer != nullptr &&
+        (saved_instruction_pointer[1] & 3ULL) == 3ULL &&
+        sosos::process_handle_user_fault(0U, error_code, saved_instruction_pointer)) {
+        return;
+    }
     if (vector == 14U) {
         uint64_t fault_address;
         __asm__ volatile("mov %%cr2, %0" : "=r"(fault_address));

@@ -56,3 +56,17 @@ The boot serial test requires markers for:
 - Kernel verification that the received bytes match the sender payload and unauthorized endpoint rights are denied.
 
 A successful QEMU run demonstrates this narrow end-to-end path only; it does not imply completion of the remaining items above.
+
+## Scheduler and memory-management v2 implementation boundary
+
+User processes are represented by context-bearing scheduler tasks. Timer preemption restores the selected process address space and TSS.RSP0; each user-entry trampoline stores its kernel return context on that task's guarded stack instead of global singleton storage. Process roots share supervisor-only kernel page-table branches while reserving PDPT slot 1 for private user mappings. IPC supports bounded receiver wait registration, wakeup on send, endpoint close, per-process grant revocation, and grant/waiter cleanup on process destruction. The PMM adds aligned contiguous-page allocation and all-or-nothing contiguous free validation.
+
+This remains a single-CPU prototype: synchronization is interrupt-masked, not SMP-safe. The PMM remains bitmap-based (not a buddy allocator or general heap). Blocking receive is implemented; blocking send, timeout, cancellation, capability delegation, shared-memory transfer, demand paging, and COW remain future work.
+
+## Fault containment and adversarial acceptance
+
+A synchronous exception raised while executing CPL3 code is converted into a process exit (exit status -14) instead of immediately panicking the kernel. The narrowly scoped private-page isolation probe remains recoverable and resumes after the expected instruction. The QEMU scenario includes a deliberately injected UD2 invalid-opcode fault and requires the faulting process to exit while the kernel and remaining scheduler continue.
+
+Host tests exercise malformed message lengths, full/empty queue behavior, null receive destinations, contiguous-run alignment, impossible ranges, and deterministic hostile bounds sweeps. The QEMU test additionally checks receiver blocking/wakeup, unauthorized access, grant revocation, endpoint closure, stale-handle rejection, and endpoint-generation reuse.
+
+This fault policy currently covers synchronous CPU exceptions routed through the common exception entry on a single CPU. It is not a complete fault-recovery framework: NMI, double fault, and machine check remain fatal; kernel-mode faults remain fatal; asynchronous device errors and nested-fault recovery are not implemented.

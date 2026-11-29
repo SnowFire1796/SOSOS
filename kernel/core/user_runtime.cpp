@@ -25,17 +25,19 @@ void mov_rsi(uint8_t* c,uint32_t& n,uint64_t v) noexcept {
 void mov_rdx(uint8_t* c,uint32_t& n,uint32_t v) noexcept {
  emit8(c,n,0x48U);emit8(c,n,0xC7U);emit8(c,n,0xC2U);emit32(c,n,v);
 }
-uint32_t build_sender(uint8_t* code,uint64_t endpoint) noexcept {
- uint32_t n=0U;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcSend));
+uint32_t build_sender(uint8_t* code,uint64_t endpoint,bool stress=false) noexcept {
+ uint32_t n=0U;
+ if(stress){emit8(code,n,0xB9U);emit32(code,n,0x00800000U);emit8(code,n,0xFFU);emit8(code,n,0xC9U);emit8(code,n,0x75U);emit8(code,n,0xFCU);}mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcSend));
  mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,5U);
  emit8(code,n,0xCDU);emit8(code,n,0x80U);
  mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
  emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
  return n;
 }
-uint32_t build_receiver(uint8_t* code,uint64_t endpoint) noexcept {
+uint32_t build_receiver(uint8_t* code,uint64_t endpoint,bool stress=false) noexcept {
  uint32_t n=0U;emit8(code,n,0x48U);emit8(code,n,0xB8U);emit64(code,n,kUserSecretAddress);
  emit8(code,n,0x48U);emit8(code,n,0x8BU);emit8(code,n,0x00U);
+ if(stress){emit8(code,n,0xB9U);emit32(code,n,0x00800000U);emit8(code,n,0xFFU);emit8(code,n,0xC9U);emit8(code,n,0x75U);emit8(code,n,0xFCU);}
  mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcReceive));
  mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,ipc::kPayloadBytes);
  emit8(code,n,0xCDU);emit8(code,n,0x80U);
@@ -83,7 +85,50 @@ bool user_process_ipc_self_test() noexcept {
     !equal_bytes(received,payload,sizeof(payload))||
     !process_isolation_fault_seen(receiver)) return false;
  if(!process_destroy(sender)||!process_destroy(receiver)) return false;
- serial_write("SOSOS: PASS: capability-checked cross-process message delivery verified\n");
+ if(!ipc::close_endpoint(endpoint))return false;
+ serial_write("SOSOS: PASS: sequential capability-checked IPC baseline verified\n");
+ const uint64_t endpoint2=ipc::create_endpoint();if(endpoint2==0U)return false;
+ uint8_t sender2[128]{},receiver2[128]{};
+ const uint32_t sender2_size=build_sender(sender2,endpoint2,true);
+ const uint32_t receiver2_size=build_receiver(receiver2,endpoint2,true);
+ const ProcessHandle receiver2_handle=process_spawn(receiver2,receiver2_size,false,true);
+ const ProcessHandle sender2_handle=process_spawn(sender2,sender2_size,false,false);
+ if(receiver2_handle==0U||sender2_handle==0U){serial_write("SOSOS: DEBUG: process spawn failed\n");return false;}
+ serial_write("SOSOS: DEBUG: concurrent processes spawned\n");
+ const uint32_t receiver2_pid=process_id(receiver2_handle),sender2_pid=process_id(sender2_handle);
+ if(receiver2_pid==0U||sender2_pid==0U||
+    !ipc::grant(endpoint2,receiver2_pid,ipc::Receive)||
+    !ipc::grant(endpoint2,sender2_pid,ipc::Send)||
+    !process_write_memory(sender2_handle,kUserDataAddress,payload,sizeof(payload))){
+  serial_write("SOSOS: DEBUG: IPC grants or sender data initialization failed\n");return false;
+ }
+ const uint64_t switches_before=scheduler_context_switch_count();
+ scheduler_start();
+ const uint64_t switches_after=scheduler_context_switch_count();
+ serial_write("SOSOS: DEBUG: scheduler returned, switches delta=");
+ serial_write_hex(switches_after-switches_before);serial_write("\n");
+ if(switches_after<switches_before+4U){serial_write("SOSOS: DEBUG: insufficient context switches\n");return false;}
+ if(!process_is_exited(receiver2_handle)||!process_is_exited(sender2_handle)){serial_write("SOSOS: DEBUG: process not exited\n");return false;}
+ uint8_t received2[5]{};
+ if(!process_read_memory(receiver2_handle,received2,kUserDataAddress,sizeof(received2))){serial_write("SOSOS: DEBUG: user readback failed\n");return false;}
+ if(!equal_bytes(received2,payload,sizeof(payload))){serial_write("SOSOS: DEBUG: IPC payload mismatch\n");return false;}
+ if(!process_isolation_fault_seen(receiver2_handle)){serial_write("SOSOS: DEBUG: isolation fault not observed\n");return false;}
+ serial_write("SOSOS: DEBUG: concurrent process assertions passed\n");
+ uint8_t fault_image[2]={0x0FU,0x0BU};
+ const ProcessHandle faulted_process=process_spawn(fault_image,sizeof(fault_image),false,false);
+ if(faulted_process==0U)return false;
+ scheduler_start();
+ int64_t fault_exit=0;
+ if(!process_is_exited(faulted_process)||!process_exit_code(faulted_process,&fault_exit)||fault_exit!=-14)return false;
+ ipc::Message stale_message{};
+ if(!ipc::revoke(endpoint2,sender2_pid)||ipc::send(endpoint2,sender2_pid,stale_message))return false;
+ if(!ipc::close_endpoint(endpoint2)||ipc::send(endpoint2,sender2_pid,stale_message)||ipc::close_endpoint(endpoint2))return false;
+ const uint64_t replacement_endpoint=ipc::create_endpoint();
+ if(replacement_endpoint==0U||replacement_endpoint==endpoint2||!ipc::close_endpoint(replacement_endpoint))return false;
+ if(!process_destroy(receiver2_handle)||!process_destroy(sender2_handle)||
+    !process_destroy(faulted_process))return false;
+ serial_write("SOSOS: PASS: concurrent Ring 3 process preemption and blocking IPC wakeup\n");
+ serial_write("SOSOS: PASS: user exception fault isolated and process reaped\n");
  return true;
 }
 }

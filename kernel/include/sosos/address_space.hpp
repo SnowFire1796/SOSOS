@@ -9,6 +9,7 @@ AddressSpaceHandle address_space_create() noexcept;
 bool address_space_destroy(AddressSpaceHandle handle) noexcept;
 bool address_space_activate(AddressSpaceHandle handle) noexcept;
 bool address_space_activate_kernel() noexcept;
+bool address_space_sync_kernel_mappings(AddressSpaceHandle handle) noexcept;
 uint64_t address_space_kernel_root() noexcept;
 bool address_space_allocate_page(AddressSpaceHandle handle,uint64_t virtual_address,
                                  uint64_t permissions,uint64_t* physical_out=nullptr) noexcept;

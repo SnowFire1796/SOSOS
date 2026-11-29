@@ -31,6 +31,11 @@ int main() {
     if (find_free_page(bitmap, 31U, 31U) != UINT64_MAX) return 15;
     if (find_free_page(nullptr, 0U, 8U) != UINT64_MAX) return 16;
 
+    const uint8_t runs[] = {0x0FU,0xF0U,0xFFU,0xFFU};
+    if(find_free_run(runs,0U,32U,8U,4U)!=4U)return 18;
+    if(find_free_run(runs,0U,32U,10U,1U)!=UINT64_MAX)return 19;
+    if(find_free_run(runs,7U,9U,3U,1U)!=UINT64_MAX)return 20;
+
     // Reserved and disabled records must override overlapping usable records.
     const sosos::E820Entry map[] = {
         {0x1000U, 0x9000U, 1U, 1U},

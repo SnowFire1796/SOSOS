@@ -1,4 +1,5 @@
 #include "sosos/kernel.hpp"
+#include "sosos/process.hpp"
 #include "sosos/kernel_stack.hpp"
 #include "sosos/thread_handle.hpp"
 #include "sosos/vmm_paging.hpp"
@@ -20,6 +21,10 @@ struct Task {
     volatile ThreadState state;
     uint32_t generation;
     TaskEntry entry;
+    ThreadContextEntry context_entry;
+    uint64_t context;
+    ProcessHandle process_handle;
+    uint64_t user_rsp0;
 };
 
 Task tasks[kThreadCapacity + 1U];
@@ -57,7 +62,7 @@ bool has_live_threads() noexcept {
     for (uint32_t slot = 0U; slot < kThreadCapacity; ++slot) {
         const ThreadState state = tasks[slot].state;
         if (state == ThreadState::Ready || state == ThreadState::Running ||
-            state == ThreadState::Suspended) {
+            state == ThreadState::Suspended || state == ThreadState::Blocked) {
             return true;
         }
     }
@@ -115,6 +120,10 @@ void reap_terminated_threads(uint32_t running_slot) noexcept {
         release_task_stack(task, slot);
         task.saved_frame = nullptr;
         task.entry = nullptr;
+        task.context_entry = nullptr;
+        task.context = 0U;
+        task.process_handle = 0U;
+        task.user_rsp0 = 0U;
         task.state = ThreadState::Free;
         ++task.generation;
         if (task.generation == 0U) {
@@ -158,6 +167,10 @@ void prepare_task(Task& task, TaskEntry entry) noexcept {
     task.saved_frame = frame;
     task.state = ThreadState::Ready;
     task.entry = entry;
+    task.context_entry = nullptr;
+    task.context = 0U;
+    task.process_handle = 0U;
+    task.user_rsp0 = 0U;
 }
 
 uint32_t choose_next_thread(uint32_t previous) noexcept {
@@ -181,8 +194,8 @@ uint32_t choose_next_thread(uint32_t previous) noexcept {
 }
 
 uint64_t stack_top_for(uint32_t index) noexcept {
-    return index == kBootstrapIndex ? bootstrap_stack_top()
-                                    : tasks[index].stack_top;
+    if(index==kBootstrapIndex)return bootstrap_stack_top();
+    return tasks[index].user_rsp0==0U?tasks[index].stack_top:tasks[index].user_rsp0;
 }
 
 [[noreturn]] void task_exit() noexcept {
@@ -221,47 +234,38 @@ void lifecycle_probe() noexcept {
         }
     }
     const TaskEntry entry = tasks[index].entry;
-    if (entry != nullptr) {
-        entry();
-    }
+    const ThreadContextEntry context_entry = tasks[index].context_entry;
+    const uint64_t context = tasks[index].context;
+    if (entry != nullptr) entry();
+    if (context_entry != nullptr) context_entry(context);
     task_exit();
 }
 }
 
-uint64_t thread_create(TaskEntry entry) noexcept {
-    if (entry == nullptr) {
-        return 0U;
+namespace {
+uint64_t create_task(TaskEntry entry, ThreadContextEntry context_entry, uint64_t context) noexcept {
+    if(entry==nullptr&&context_entry==nullptr)return 0U;
+    const bool enabled=interrupts_disable();
+    uint32_t selected=kThreadCapacity;
+    for(uint32_t offset=0U;offset<kThreadCapacity;++offset){
+        const uint32_t slot=(next_slot_hint+offset)%kThreadCapacity;
+        if(tasks[slot].state==ThreadState::Free){selected=slot;break;}
     }
-    const bool were_enabled = interrupts_disable();
-    uint32_t selected = kThreadCapacity;
-    for (uint32_t offset = 0U; offset < kThreadCapacity; ++offset) {
-        const uint32_t slot = (next_slot_hint + offset) % kThreadCapacity;
-        if (tasks[slot].state == ThreadState::Free) {
-            selected = slot;
-            break;
-        }
-    }
-    if (selected == kThreadCapacity) {
-        interrupts_restore(were_enabled);
-        return 0U;
-    }
-
-    Task& task = tasks[selected];
-    if (task.generation == 0U) {
-        task.generation = 1U;
-    }
-    if (!allocate_task_stack(task, selected)) {
-        task.state = ThreadState::Free;
-        interrupts_restore(were_enabled);
-        return 0U;
-    }
-    prepare_task(task, entry);
-    next_slot_hint = (selected + 1U) % kThreadCapacity;
-    const uint64_t handle = make_thread_handle(selected, task.generation);
-    interrupts_restore(were_enabled);
-    return handle;
+    if(selected==kThreadCapacity){interrupts_restore(enabled);return 0U;}
+    Task& task=tasks[selected];
+    if(task.generation==0U)task.generation=1U;
+    if(!allocate_task_stack(task,selected)){task.state=ThreadState::Free;interrupts_restore(enabled);return 0U;}
+    prepare_task(task,entry);
+    task.context_entry=context_entry;task.context=context;task.process_handle=0U;
+    next_slot_hint=(selected+1U)%kThreadCapacity;
+    const uint64_t handle=make_thread_handle(selected,task.generation);
+    interrupts_restore(enabled);return handle;
 }
-
+}
+uint64_t thread_create(TaskEntry entry) noexcept {return create_task(entry,nullptr,0U);}
+uint64_t thread_create_context(ThreadContextEntry entry,uint64_t context) noexcept {
+ return create_task(nullptr,entry,context);
+}
 bool thread_terminate(uint64_t handle) noexcept {
     const bool were_enabled = interrupts_disable();
     uint32_t slot = 0U;
@@ -331,6 +335,10 @@ bool scheduler_init() noexcept {
         tasks[slot].saved_frame = nullptr;
         tasks[slot].stack_top = 0U;
         tasks[slot].entry = nullptr;
+        tasks[slot].context_entry = nullptr;
+        tasks[slot].context = 0U;
+        tasks[slot].process_handle = 0U;
+        tasks[slot].user_rsp0 = 0U;
         if (tasks[slot].generation == 0U) {
             tasks[slot].generation = 1U;
         }
@@ -441,53 +449,69 @@ void scheduler_start() noexcept {
     interrupts_restore(were_enabled);
 }
 
-InterruptFrame* scheduler_timer_interrupt(InterruptFrame* frame) noexcept {
-    scheduler_tick();
-    if (!scheduler_active || frame == nullptr) {
-        return frame;
-    }
-    const uint32_t previous = current_index;
-    if (previous > kBootstrapIndex) {
-        return frame;
-    }
-    reap_terminated_threads(previous);
-    Task& outgoing = tasks[previous];
-    if (outgoing.state == ThreadState::Running) {
-        outgoing.saved_frame = frame;
-        outgoing.state = ThreadState::Ready;
-    } else if (previous < kThreadCapacity &&
-               outgoing.state == ThreadState::Suspended) {
-        outgoing.saved_frame = frame;
-    }
-
-    const uint32_t next = choose_next_thread(previous);
-    if (next > kBootstrapIndex) {
-        if (outgoing.state == ThreadState::Ready) {
-            outgoing.state = ThreadState::Running;
-        }
-        return frame;
-    }
-    Task& incoming = tasks[next];
-    if (incoming.saved_frame == nullptr) {
-        if (outgoing.state == ThreadState::Ready) {
-            outgoing.state = ThreadState::Running;
-        }
-        return frame;
-    }
-    if (next != previous && !tss_set_rsp0(stack_top_for(next))) {
-        if (outgoing.state == ThreadState::Ready) {
-            outgoing.state = ThreadState::Running;
-        }
-        return frame;
-    }
-    incoming.state = ThreadState::Running;
-    current_index = next;
-    if (next != previous) {
-        __atomic_add_fetch(&context_switches, 1ULL, __ATOMIC_RELAXED);
-    }
-    return incoming.saved_frame;
+bool thread_wake(uint64_t handle) noexcept {
+ const bool enabled=interrupts_disable();uint32_t slot=0U;
+ const bool ok=valid_thread(handle,&slot)&&tasks[slot].state==ThreadState::Blocked;
+ if(ok) tasks[slot].state=ThreadState::Ready;
+ interrupts_restore(enabled);
+ return ok;
 }
-
+bool scheduler_set_current_user_rsp0(uint64_t pointer) noexcept {
+ const uint32_t slot=current_index;
+ if(slot>=kThreadCapacity)return true;
+ const uint64_t low=kernel_stack_usable_base(slot),high=kernel_stack_top(slot);
+ if(pointer<low||pointer>high||(pointer&0xFULL)!=0U)return false;
+ tasks[slot].user_rsp0=pointer;return true;
+}
+bool scheduler_bind_current_process(uint64_t handle) noexcept {
+ const uint32_t slot=current_index;
+ if(slot>=kThreadCapacity||tasks[slot].state!=ThreadState::Running)return false;
+ if(!process_context_switch(handle))return false;
+ tasks[slot].process_handle=handle;return true;
+}
+namespace {
+bool activate_task_context(uint32_t slot) noexcept {
+ return slot>=kBootstrapIndex?process_context_switch(0U):
+        process_context_switch(tasks[slot].process_handle);
+}
+}
+InterruptFrame* scheduler_block_current(InterruptFrame* frame) noexcept {
+ if(!scheduler_active||frame==nullptr||current_index>=kThreadCapacity||frame->rip<2U)return frame;
+ const uint32_t previous=current_index;Task& outgoing=tasks[previous];
+ if(outgoing.state!=ThreadState::Running)return frame;
+ frame->rip-=2U;outgoing.saved_frame=frame;outgoing.state=ThreadState::Blocked;
+ const uint32_t next=choose_next_thread(previous);
+ if(next>kBootstrapIndex||tasks[next].saved_frame==nullptr){outgoing.state=ThreadState::Running;return frame;}
+ if(!tss_set_rsp0(stack_top_for(next))||!activate_task_context(next)){
+  outgoing.state=ThreadState::Running;return frame;
+ }
+ tasks[next].state=ThreadState::Running;current_index=next;
+ __atomic_add_fetch(&context_switches,1ULL,__ATOMIC_RELAXED);
+ return tasks[next].saved_frame;
+}
+InterruptFrame* scheduler_timer_interrupt(InterruptFrame* frame) noexcept {
+ scheduler_tick();if(!scheduler_active||frame==nullptr)return frame;
+ const uint32_t previous=current_index;if(previous>kBootstrapIndex)return frame;
+ Task& outgoing=tasks[previous];
+ if(outgoing.state==ThreadState::Running||outgoing.state==ThreadState::Suspended||
+    outgoing.state==ThreadState::Blocked){
+  outgoing.saved_frame=frame;
+  if(outgoing.state==ThreadState::Running)outgoing.state=ThreadState::Ready;
+ }
+ const uint32_t next=choose_next_thread(previous);
+ if(next>kBootstrapIndex){if(outgoing.state==ThreadState::Ready)outgoing.state=ThreadState::Running;return frame;}
+ Task& incoming=tasks[next];
+ if(incoming.saved_frame==nullptr){if(outgoing.state==ThreadState::Ready)outgoing.state=ThreadState::Running;return frame;}
+ if(next!=previous&&(!tss_set_rsp0(stack_top_for(next))||!activate_task_context(next))){
+  if(outgoing.state==ThreadState::Ready)outgoing.state=ThreadState::Running;return frame;
+ }
+ incoming.state=ThreadState::Running;current_index=next;
+ if(next!=previous)__atomic_add_fetch(&context_switches,1ULL,__ATOMIC_RELAXED);
+ return incoming.saved_frame;
+}
+uint64_t scheduler_context_switch_count() noexcept {
+ return __atomic_load_n(&context_switches,__ATOMIC_RELAXED);
+}
 bool scheduler_self_test() noexcept {
     ThreadState state = ThreadState::Free;
     const bool probe_reaped = lifecycle_probe_handle != 0U &&
