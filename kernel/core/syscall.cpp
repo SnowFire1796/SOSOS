@@ -9,7 +9,6 @@ namespace {
 constexpr int64_t kErrorInvalid = -1;
 constexpr int64_t kErrorDenied = -2;
 constexpr int64_t kErrorFault = -3;
-constexpr int64_t kErrorFull = -4;
 }
 InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     if (frame==nullptr) return frame;
