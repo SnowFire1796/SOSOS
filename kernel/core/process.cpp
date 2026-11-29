@@ -227,6 +227,13 @@ bool process_isolation_fault_seen(ProcessHandle handle) noexcept {
  uint32_t index=0U; ProcessSlot* process=nullptr;
  return decode(handle,&index,&process)&&process->isolation_fault_seen;
 }
+bool process_exists(uint32_t pid) noexcept {
+ if(pid==0U)return false;
+ InterruptGuard guard;
+ for(uint32_t i=0U;i<kProcessCapacity;++i)
+  if(processes[i].used&&processes[i].process_id==pid)return true;
+ return false;
+}
 uint32_t process_current_id() noexcept {
  return current_slot<0?0U:processes[static_cast<uint32_t>(current_slot)].process_id;
 }

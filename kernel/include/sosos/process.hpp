@@ -32,6 +32,7 @@ bool process_read_memory(ProcessHandle handle, void* destination,
                          uint64_t source, uint64_t length) noexcept;
 bool process_isolation_fault_seen(ProcessHandle handle) noexcept;
 uint32_t process_current_id() noexcept;
+bool process_exists(uint32_t process_id) noexcept;
 AddressSpaceHandle process_current_address_space() noexcept;
 bool process_copy_from_user(void* destination, uint64_t source, uint64_t length) noexcept;
 bool process_copy_to_user(uint64_t destination, const void* source, uint64_t length) noexcept;

@@ -24,7 +24,7 @@ uint64_t create_endpoint() noexcept{
 }
 bool grant(uint64_t h,uint32_t pid,uint8_t rights) noexcept{
  InterruptGuard guard;
- if(find_endpoint(h)==nullptr||pid==0U||(rights&static_cast<uint8_t>(~(Send|Receive|Transfer|Cancel)))!=0U||rights==0U)return false;
+ if(find_endpoint(h)==nullptr||pid==0U||!process_exists(pid)||(rights&static_cast<uint8_t>(~(Send|Receive|Transfer|Cancel)))!=0U||rights==0U)return false;
  uint32_t owned=0U;
  for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].process_id==pid){
   if(grants[i].endpoint==h){grants[i].rights=rights;return true;}
