@@ -39,11 +39,32 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=frame->rdx;
         return frame;
     }
-    case user_abi::Syscall::WaitProcess: {
-        InterruptFrame* next=process_wait_dispatch(frame->rdi,frame);
-        if(next==frame){serial_write("SOSOS: DEBUG: wait pid=");serial_write_hex(pid);serial_write(" handle=");serial_write_hex(frame->rdi);serial_write(" result=");serial_write_hex(frame->rax);serial_write("\\n");}
-        return next;
+    case user_abi::Syscall::ProcessSpawn: {
+        if(frame->rsi==0U||frame->rsi>4096U){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        void* image=pmm_heap_allocate(frame->rsi);
+        if(image==nullptr){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        if(!process_copy_from_user(image,frame->rdi,frame->rsi)){
+            (void)pmm_heap_release(image);
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        const ProcessHandle child=process_spawn(static_cast<const uint8_t*>(image),
+                                                frame->rsi,false,false);
+        (void)pmm_heap_release(image);
+        frame->rax=child==0U?static_cast<uint64_t>(kErrorFault):child;
+        return frame;
     }
+    case user_abi::Syscall::ReapProcess: {
+        int64_t exit_code=0;
+        if(!process_reap(frame->rdi,pid,&exit_code)){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        frame->rax=static_cast<uint64_t>(exit_code);
+        return frame;
+    }
+    case user_abi::Syscall::WaitProcess:
+        return process_wait_dispatch(frame->rdi,frame);
     case user_abi::Syscall::IpcCancel:
         if(frame->rsi>UINT32_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         frame->rax=ipc::cancel_wait(frame->rdi,pid,static_cast<uint32_t>(frame->rsi))?0U:
