@@ -10,6 +10,7 @@ for marker in \
   'SOSOS: IDT initialized' \
   'SOSOS: PASS: IDT IST assignments validated' \
   'SOSOS: PASS: per-thread kernel stacks, guard pages, and TSS.RSP0' \
+  'SOSOS: PASS: dynamic thread create/suspend/resume/terminate' \
   'SOSOS: PASS: dynamic VMM map/unmap, W^X, NX and page-fault recovery' \
   'SOSOS: IDT + PIC + PIT initialized' \
   'SOSOS: preemptive scheduler self-test starting' \
