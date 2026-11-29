@@ -39,6 +39,14 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     }
     case user_abi::Syscall::WaitProcess:
         return process_wait_dispatch(frame->rdi,frame);
+    case user_abi::Syscall::ReapProcess: {
+        int64_t exit_code = 0;
+        if (!process_reap(frame->rdi,pid,&exit_code)) {
+            frame->rax=static_cast<uint64_t>(kErrorDenied); return frame;
+        }
+        frame->rax=static_cast<uint64_t>(exit_code);
+        return frame;
+    }
     case user_abi::Syscall::IpcTransfer:
         if(frame->rsi>UINT32_MAX||frame->rdx>UINT8_MAX){
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;

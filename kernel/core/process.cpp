@@ -94,6 +94,9 @@ bool process_destroy(ProcessHandle handle) noexcept {
  if(process->thread_handle!=0U){ThreadState state=ThreadState::Free;
   if(thread_query(process->thread_handle,&state)&&state!=ThreadState::Terminated)return false;}
  ipc::process_cleanup(process->process_id);
+ for(uint32_t p=0U;p<kProcessCapacity;++p)
+  for(uint32_t w=0U;w<4U;++w)
+   if(processes[p].waiters[w]==process->process_id)processes[p].waiters[w]=0U;
  if(!address_space_destroy(process->address_space)) return false;
  process->used=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
  if(process->generation==0U) process->generation=1U;
