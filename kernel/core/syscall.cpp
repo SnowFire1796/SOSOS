@@ -39,8 +39,11 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=frame->rdx;
         return frame;
     }
-    case user_abi::Syscall::WaitProcess:
-        return process_wait_dispatch(frame->rdi,frame);
+    case user_abi::Syscall::WaitProcess: {
+        InterruptFrame* next=process_wait_dispatch(frame->rdi,frame);
+        if(next==frame){serial_write("SOSOS: DEBUG: wait pid=");serial_write_hex(pid);serial_write(" handle=");serial_write_hex(frame->rdi);serial_write(" result=");serial_write_hex(frame->rax);serial_write("\\n");}
+        return next;
+    }
     case user_abi::Syscall::IpcCancel:
         if(frame->rsi>UINT32_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         frame->rax=ipc::cancel_wait(frame->rdi,pid,static_cast<uint32_t>(frame->rsi))?0U:
