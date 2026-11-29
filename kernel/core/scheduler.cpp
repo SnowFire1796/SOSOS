@@ -106,6 +106,7 @@ bool allocate_task_stack(Task& task, uint32_t slot) noexcept {
 }
 
 void reap_terminated_threads(uint32_t running_slot) noexcept {
+    const bool were_enabled = interrupts_disable();
     for (uint32_t slot = 0U; slot < kThreadCapacity; ++slot) {
         Task& task = tasks[slot];
         if (slot == running_slot || task.state != ThreadState::Terminated) {
@@ -120,6 +121,7 @@ void reap_terminated_threads(uint32_t running_slot) noexcept {
             task.generation = 1U;
         }
     }
+    interrupts_restore(were_enabled);
 }
 
 bool valid_thread(uint64_t handle, uint32_t* slot_out) noexcept {
