@@ -182,7 +182,7 @@ public:
  }
  bool stat_path(const char* path,DirectoryEntry* output) const noexcept {
   if(output==nullptr||path==nullptr)return false;
-  if(path[0]=='/'&&path[1]=='\\0'){
+  if(path[0]=='/'&&path[1]=='\0'){
    for(uint32_t i=0U;i<11U;++i)output->short_name[i]=' ';
    output->attributes=0x10U;output->first_cluster=geometry_.root_cluster;output->size=0U;return mounted_;
   }
@@ -208,6 +208,7 @@ public:
   for(uint32_t visited=0U;visited<geometry_.cluster_count&&skip!=0U;++visited){
    if(!next(cluster,&cluster))return false;--skip;
   }
+  if(skip!=0U)return false;
   auto* destination=static_cast<uint8_t*>(output);
   while(remaining!=0U){
    uint32_t lba=0U;if(!cluster_lba(geometry_,cluster,&lba))return false;
