@@ -38,7 +38,7 @@ int main(){
  assert(entry.attributes==0x20U&&entry.size==0U);
  assert(!volume.list_directory("/SUBDIR/INNER",1U,&entry));
  assert(volume.remove_file("/SUBDIR/INNER/NEW.TXT"));
- assert(!volume.remove_directory("/SUBDIR/INNER/NOTEMPTY"));
+ assert(!volume.remove_directory("/SUBDIR/INNER"));
  assert(volume.remove_directory("/SUBDIR/INNER"));
  assert(!volume.list_directory("/SUBDIR/INNER",0U,&entry));
  return 0;
