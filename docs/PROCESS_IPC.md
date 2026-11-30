@@ -53,7 +53,7 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 - Mapping records: 64 per address space.
 - IPC endpoints: 4; grants: 8 globally and at most 3 per process; sender waiters: 4 and receiver waiters: 4 per endpoint.
 - Message queue: 8 messages per endpoint, maximum payload 64 bytes.
-- The Memory Manager uses a fixed 4 MiB buddy arena and a page-granular kernel heap. There is no slab allocator or dynamic arena growth.
+- The Memory Manager uses a fixed 4 MiB buddy arena and a bounded slab-backed kernel heap (32–2048-byte classes) with page-granular large allocations. The slab metadata is capped at 64 pages; the arena does not grow dynamically.
 - No per-process memory/CPU quotas, demand paging, COW, or shared-memory IPC.
 - Single CPU only. Local interrupt masking is not an SMP lock; TLB invalidation is local and there is no remote shootdown.
 - Kernel faults, NMI, double fault, and machine check remain fatal. Only the tested synchronous CPL3 fault path is contained.
