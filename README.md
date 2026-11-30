@@ -19,7 +19,7 @@ SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. 
 - IDT exception handlers, legacy PIC remapping, PIT timer IRQ, and a preemptive round-robin kernel-thread scheduler.
 - Kernel-owned GDT with reserved Ring 3 selectors, a loaded 64-bit TSS, per-thread RSP0 selection, dedicated IST stacks for double fault, NMI, and machine check, and PMM-backed two-page kernel stacks with unmapped guard pages; descriptor/TR, stack mappings, guard faults, and IDT routing are checked at boot.
 - Fixed-capacity thread manager with generation-tagged handles, dynamic creation, termination, suspension, resumption, stale-handle rejection, and deferred stack reclamation.
-- Versioned x86-64 user ABI v1 with CPL3 entry, INT 0x80 syscalls (Exit, Yield, ConsoleWrite, IpcSend, IpcReceive), and page-table-checked copy-in/copy-out.
+- Versioned x86-64 user ABI v1 with CPL3 entry, INT 0x80 syscalls (Exit, Yield, ConsoleWrite, ProcessSpawn, WaitProcess, ReapProcess, IpcSend/IpcReceive and timed variants, IpcTransfer, IpcCancel), and page-table-checked copy-in/copy-out.
 - Fixed-capacity per-process address spaces and scheduler tasks. The PIT-driven scheduler switches CR3 and TSS.RSP0 while preempting separate Ring 3 workloads.
 - Bounded IPC endpoints with generation-tagged handles, Send/Receive/Transfer/Cancel rights, blocking and timed send/receive, authorized cancellation, attenuated transfer, grant revocation, endpoint closure, and process cleanup.
 - User ProcessSpawn, WaitProcess, and ReapProcess syscalls with parent-child checks and generation-tagged process handles.
