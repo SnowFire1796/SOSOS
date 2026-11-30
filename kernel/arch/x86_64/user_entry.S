@@ -6,8 +6,12 @@
 sosos_enter_user:
  pushq %rbp
  movq %rsp,%rbp
+ pushq %rbx
+ pushq %r12
+ pushq %r13
+ pushq %r14
+ pushq %r15
  subq $32,%rsp
- movq %rbp,0(%rsp)
  movq %rdi,8(%rsp)
  movq %rsi,16(%rsp)
  movq %rsp,%rdi
@@ -23,13 +27,25 @@ sosos_enter_user:
  pushq %r11
  iretq
 .Luser_enter_failed:
- movq 0(%rsp),%rsp
+ addq $32,%rsp
+ popq %r15
+ popq %r14
+ popq %r13
+ popq %r12
+ popq %rbx
  popq %rbp
- xorq %rax,%rax
+ xorl %eax,%eax
  ret
 sosos_user_exit_stub:
+ # IRETQ to the same CPL pops RIP/CS/RFLAGS only; skip the residual
+ # user RSP/SS words before restoring the saved kernel call frame.
  addq $16,%rsp
- movq (%rsp),%rsp
+ addq $32,%rsp
+ popq %r15
+ popq %r14
+ popq %r13
+ popq %r12
+ popq %rbx
  popq %rbp
  ret
 .section .note.GNU-stack,"",@progbits
