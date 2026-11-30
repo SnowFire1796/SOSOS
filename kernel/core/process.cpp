@@ -394,6 +394,15 @@ bool process_is_child(ProcessHandle handle,uint32_t parent_pid) noexcept {
  uint32_t index=0U;ProcessSlot* process=nullptr;
  return parent_pid!=0U&&decode(handle,&index,&process)&&process->parent_pid==parent_pid;
 }
+bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,uint32_t* count) noexcept {
+ if(parent_pid==0U||count==nullptr||capacity>kProcessCapacity||(capacity!=0U&&output==nullptr))return false;
+ InterruptGuard guard;uint32_t found=0U;
+ for(const auto& process:processes)if(process.used&&process.parent_pid==parent_pid){
+  if(found<capacity)output[found]=process.process_id;
+  ++found;
+ }
+ *count=found;return found<=capacity;
+}
 AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept {
  uint32_t index=0U; ProcessSlot* process=nullptr;
  return decode(handle,&index,&process)?process->address_space:0U;
