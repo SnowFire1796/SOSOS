@@ -14,7 +14,7 @@ struct RegistryRecord {
 class Registry {
  struct Slot { bool used;uint16_t generation;RegistryRecord record; };
 public:
- Registry() noexcept { for(auto& slot:slots_){slot.used=false;slot.generation=1U;slot.record={};} }
+ Registry() noexcept { for(auto& slot:slots_){slot.used=false;slot.generation=1U;slot.record.service_id=0U;slot.record.generation=0U;slot.record.process_id=0U;slot.record.endpoint=0U;slot.record.state=RegistryState::Registered;} }
  bool register_service(uint16_t service_id,uint32_t process_id,uint64_t endpoint) noexcept {
   if(service_id==0U||process_id==0U||endpoint==0U||find(service_id)!=nullptr)return false;
   for(auto& slot:slots_)if(!slot.used){
@@ -42,7 +42,7 @@ public:
  uint32_t unregister_process(uint32_t process_id) noexcept {
   if(process_id==0U)return 0U;uint32_t removed=0U;
   for(auto& slot:slots_)if(slot.used&&slot.record.process_id==process_id){
-   slot.used=false;slot.record={};++slot.generation;if(slot.generation==0U)slot.generation=1U;++removed;
+   slot.used=false;slot.record.service_id=0U;slot.record.generation=0U;slot.record.process_id=0U;slot.record.endpoint=0U;slot.record.state=RegistryState::Registered;++slot.generation;if(slot.generation==0U)slot.generation=1U;++removed;
   }
   return removed;
  }
