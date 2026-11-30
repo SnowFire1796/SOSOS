@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 log=${1:?usage: check_serial.sh serial.log}
+if grep -F 'SOSOS: FAIL' "$log" >/dev/null; then
+  echo 'FAIL: kernel reported a failure marker' >&2
+  grep -F 'SOSOS: FAIL' "$log" >&2
+  exit 1
+fi
 for marker in \
   'SOSOS: BIOS bootloader entered x86_64 kernel' \
   'SOSOS: boot handoff and E820 map validated' \
