@@ -188,7 +188,7 @@ uint32_t build_cancel_manager(uint8_t* code,uint64_t endpoint,uint32_t target) n
 bool user_process_ipc_self_test() noexcept {
  const uint64_t endpoint=ipc::create_endpoint();
  if(endpoint==0U) return false;
- uint8_t sender_code[128],receiver_code[128]{};
+ uint8_t sender_code[128],receiver_code[128];
  const uint32_t sender_size=build_sender(sender_code,endpoint);
  const uint32_t receiver_size=build_receiver(receiver_code,endpoint);
  const ProcessHandle sender=process_create(sender_code,sender_size,true,false);
@@ -223,7 +223,7 @@ bool user_process_ipc_self_test() noexcept {
  if(!ipc::close_endpoint(endpoint))return false;
  serial_write("SOSOS: PASS: sequential capability-checked IPC baseline verified\n");
  const uint64_t endpoint2=ipc::create_endpoint();if(endpoint2==0U)return false;
- uint8_t sender2[128]{},receiver2[128]{};
+ uint8_t sender2[128],receiver2[128];
  const uint32_t sender2_size=build_sender(sender2,endpoint2,true);
  const uint32_t receiver2_size=build_receiver(receiver2,endpoint2,true);
  const ProcessHandle receiver2_handle=process_spawn(receiver2,receiver2_size,false,true);
@@ -242,7 +242,7 @@ bool user_process_ipc_self_test() noexcept {
  serial_write_hex(switches_after-switches_before);serial_write("\n");
  if(switches_after<switches_before+4U){serial_write("SOSOS: FAIL insufficient context switches\n");return false;}
  if(!process_is_exited(receiver2_handle)||!process_is_exited(sender2_handle)){serial_write("SOSOS: FAIL process not exited\n");return false;}
- uint8_t received2[5]{};
+ uint8_t received2[5];
  if(!process_read_memory(receiver2_handle,received2,kUserDataAddress,sizeof(received2))){serial_write("SOSOS: FAIL user readback failed\n");return false;}
  if(!equal_bytes(received2,payload,sizeof(payload))){serial_write("SOSOS: FAIL IPC payload mismatch\n");return false;}
  if(!process_isolation_fault_seen(receiver2_handle)){serial_write("SOSOS: FAIL isolation fault not observed\n");return false;}
@@ -250,7 +250,7 @@ bool user_process_ipc_self_test() noexcept {
 
  // Fill the eight-slot mailbox and force the ninth sender syscall to block.
  const uint64_t burst_endpoint=ipc::create_endpoint();if(burst_endpoint==0U)return false;
- uint8_t burst_sender[128]{},burst_receiver[128]{};
+ uint8_t burst_sender[128],burst_receiver[128];
  const uint32_t burst_sender_size=build_sender_burst(burst_sender,burst_endpoint);
  const uint32_t burst_receiver_size=build_receiver_burst(burst_receiver,burst_endpoint);
  const ProcessHandle burst_sender_handle=process_spawn(burst_sender,burst_sender_size,false,false);
@@ -373,7 +373,7 @@ bool user_process_ipc_self_test() noexcept {
 
  // Fill the mailbox, then verify that a timed sender wakes with timeout.
  const uint64_t timed_send_endpoint=ipc::create_endpoint();if(timed_send_endpoint==0U)return false;
- uint8_t timed_sender_code[192]{};
+ uint8_t timed_sender_code[192];
  const uint32_t timed_sender_size=build_timed_sender(timed_sender_code,timed_send_endpoint,5U);
  const ProcessHandle timed_sender=process_spawn(timed_sender_code,timed_sender_size,false,false);
  if(timed_sender==0U)return false;
