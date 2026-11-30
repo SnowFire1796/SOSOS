@@ -78,7 +78,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
      header->payload_bytes!=static_cast<uint32_t>(received.value)-sizeof(*header))continue;
   const auto operation=static_cast<sosos::service::Operation>(header->operation);
   if(operation==sosos::service::Operation::Shutdown&&header->payload_bytes==0U)return 99;
-  if(operation==sosos::service::Operation::CrashTest&&header->payload_bytes==0U){
+  if(operation==sosos::service::Operation::CrashTest&&header->request_id==0xF532U&&header->payload_bytes==0U){
    volatile uint64_t* invalid=reinterpret_cast<volatile uint64_t*>(static_cast<uintptr_t>(0x1000U));
    const uint64_t fault=*invalid;(void)fault;
   }
