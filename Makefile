@@ -4,12 +4,13 @@ CLANGXX ?= clang++
 LD_LLD ?= ld.lld
 OBJCOPY ?= llvm-objcopy
 READELF ?= readelf
+OBJDUMP ?= llvm-objdump
 QEMU ?= qemu-system-x86_64
 CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -mgeneral-regs-only -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -fno-unwind-tables -fno-asynchronous-unwind-tables -mno-red-zone -mcmodel=kernel -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Ikernel/include
 ASFLAGS := --target=x86_64-elf -ffreestanding -fno-pic -fno-pie
 USER_CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -mgeneral-regs-only -mno-red-zone -mcmodel=small -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include
 KERNEL_OBJS := $(BUILD_DIR)/entry.o $(BUILD_DIR)/gdt.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/tss.o $(BUILD_DIR)/main.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/idt.o $(BUILD_DIR)/pit.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/process.o $(BUILD_DIR)/ipc.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/user_runtime.o $(BUILD_DIR)/sos_runtime.o $(BUILD_DIR)/ata_pio.o $(BUILD_DIR)/user_entry.o $(BUILD_DIR)/init_image.o
-.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 toolchain-info
+.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 verify-user toolchain-info
 all: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
 $(BUILD_DIR):
 	mkdir -p $@
@@ -76,7 +77,7 @@ $(BUILD_DIR)/test-vmm-paging: tests/test_vmm_paging.cpp kernel/include/sosos/vmm
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-vmm-paging: $(BUILD_DIR)/test-vmm-paging
 	$(BUILD_DIR)/test-vmm-paging
-test-static: test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image
+test-static: verify-user test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image
 	python3 -m unittest discover -s tests -p 'test_*.py' -v
 test-qemu: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
 	command -v $(QEMU) >/dev/null || { echo 'QEMU is required for test-qemu' >&2; exit 127; }
@@ -161,3 +162,7 @@ $(BUILD_DIR)/test-shell-runtime: tests/test_shell_runtime.cpp user/include/sosos
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include $< -o $@
 test-shell-runtime: $(BUILD_DIR)/test-shell-runtime
 	$(BUILD_DIR)/test-shell-runtime
+
+.PHONY: verify-user
+verify-user: $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf
+	sh tests/check_user_elf.sh $(OBJDUMP) $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf
