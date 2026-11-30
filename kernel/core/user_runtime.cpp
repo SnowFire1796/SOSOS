@@ -87,6 +87,16 @@ uint32_t build_child_exit(uint8_t* code,uint32_t status) noexcept {
  mov_rdi(code,n,status);emit8(code,n,0xCDU);emit8(code,n,0x80U);
  emit8(code,n,0x0FU);emit8(code,n,0x0BU);return n;
 }
+uint32_t build_parent_orphan(uint8_t* code,uint32_t child_size) noexcept {
+ uint32_t n=0U;
+ mov_rdi(code,n,kUserCodeAddress+128U);mov_rsi(code,n,child_size);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::ProcessSpawn));
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0x48U);emit8(code,n,0xA3U);emit64(code,n,kUserDataAddress);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ return n;
+}
 uint32_t build_parent_waiter(uint8_t* code,uint32_t child_size) noexcept {
  uint32_t n=0U;
  mov_rdi(code,n,kUserCodeAddress+128U);mov_rsi(code,n,child_size);
@@ -278,6 +288,25 @@ bool user_process_ipc_self_test() noexcept {
  if(!process_reap(parent_handle,0U,&parent_exit)){serial_write("SOSOS: FAIL parent reap failed\n");return false;}
  (void)parent_code_size;
  serial_write("SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess\n");
+
+ // If a parent exits without reaping its child, destroying the parent must
+ // transfer the child's wait/reap authority to kernel PID 0.
+ uint8_t orphan_parent_image[256]{},orphan_child_image[32]{};
+ const uint32_t orphan_child_size=build_child_exit(orphan_child_image,42U);
+ const uint32_t orphan_parent_size=build_parent_orphan(orphan_parent_image,orphan_child_size);
+ for(uint32_t i=0U;i<orphan_child_size;++i)orphan_parent_image[128U+i]=orphan_child_image[i];
+ const ProcessHandle orphan_parent=process_spawn(orphan_parent_image,128U+orphan_child_size,false,false);
+ if(orphan_parent==0U)return false;
+ scheduler_start();
+ uint64_t orphan_child_raw=0U;
+ int64_t orphan_parent_exit=0,orphan_child_exit=0;
+ if(!process_exit_code(orphan_parent,&orphan_parent_exit)||orphan_parent_exit!=0||
+    !process_read_memory(orphan_parent,kUserDataAddress,&orphan_child_raw,sizeof(orphan_child_raw))||
+    orphan_child_raw==0U||!process_reap(orphan_parent,0U,&orphan_parent_exit))return false;
+ const ProcessHandle orphan_child=orphan_child_raw;
+ if(!process_exit_code(orphan_child,&orphan_child_exit)||orphan_child_exit!=42||
+    !process_reap(orphan_child,0U,&orphan_child_exit))return false;
+ serial_write("SOSOS: PASS: orphaned child reparented and kernel reaped\n");
 
  // Capability transfer is attenuating: a Send-only recipient cannot delegate.
  uint8_t cap_source_image[32],cap_target_image[32];
