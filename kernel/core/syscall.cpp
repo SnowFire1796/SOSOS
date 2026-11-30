@@ -63,6 +63,18 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=frame->rdx;
         return frame;
     }
+    case user_abi::Syscall::ConsoleRead: {
+        if(frame->rdx==0U||frame->rdx>128U){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        char buffer[128];
+        const uint32_t count=serial_read(buffer,static_cast<uint32_t>(frame->rdx));
+        if(count!=0U&&!process_copy_to_user(frame->rdi,buffer,count)){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        frame->rax=count;
+        return frame;
+    }
     case user_abi::Syscall::ProcessSpawn: {
         if(frame->rsi==0U||frame->rsi>4096U){
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
