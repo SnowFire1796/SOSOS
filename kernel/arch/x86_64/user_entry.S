@@ -40,7 +40,7 @@ sosos_user_exit_stub:
  # IRETQ to the same CPL pops RIP/CS/RFLAGS only; skip the residual
  # user RSP/SS words before restoring the saved kernel call frame.
  addq $16,%rsp
- addq $32,%rsp
+ addq $40,%rsp
  popq %r15
  popq %r14
  popq %r13
