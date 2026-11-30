@@ -12,7 +12,7 @@ uint64_t parse_handle(const char* text) noexcept {
 }
 bool reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t status,const void* payload,uint32_t bytes) noexcept {
  if(bytes>sosos::service::kMaxPayload||(bytes!=0U&&payload==nullptr))return false;
- alignas(8) uint8_t buffer[64U]{};
+ alignas(8) uint8_t buffer[64U];
  auto* header=reinterpret_cast<sosos::service::MessageHeader*>(buffer);
  *header={sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::FileSystem),operation,request_id,bytes,status};
  const auto* source=static_cast<const uint8_t*>(payload);
@@ -43,19 +43,19 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  static constexpr char started[]="SOSOS: PASS: Ring 3 filesystem service started\n";
  (void)sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U));
  for(;;){
-  alignas(8) uint8_t buffer[64U]{};
+  alignas(8) uint8_t buffer[64U];
   const auto received=sosos::user::ipc_receive(requests,buffer,sizeof(buffer));
   if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))continue;
   const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(buffer);
   if(!sosos::service::valid(*header)||header->service!=static_cast<uint16_t>(sosos::service::Service::FileSystem)||
      header->payload_bytes!=static_cast<uint32_t>(received.value)-sizeof(*header))continue;
   const auto operation=static_cast<sosos::service::Operation>(header->operation);
-  int32_t status=-1;uint32_t reply_bytes=0U;alignas(8) uint8_t output[24U]{};
+  int32_t status=-1;uint32_t reply_bytes=0U;alignas(8) uint8_t output[24U];
   switch(operation){
   case sosos::service::Operation::Create:{
    if(header->payload_bytes!=sizeof(uint32_t)+20U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::CreateRequest*>(buffer);
-   char path[24U]{};if(!sosos::service::filesystem::terminated(request->path,sizeof(request->path)))break;
+   char path[24U];if(!sosos::service::filesystem::terminated(request->path,sizeof(request->path)))break;
    if(!copy_path(path,request->path,sizeof(request->path)))break;
    status=vfs.create(path,request->type)?0:-1;break;
   }
@@ -69,7 +69,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    if(header->payload_bytes!=24U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::PathRequest*>(buffer);
    char path[24U]{};if(!copy_path(path,request->path,sizeof(request->path)))break;
-   sosos::storage::FileInfo info{};
+   sosos::storage::FileInfo info;
    if(vfs.stat(path,&info)){
     auto* result=reinterpret_cast<sosos::service::filesystem::InfoPayload*>(output);
     result->type=info.type;result->size=info.size;
@@ -105,8 +105,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   case sosos::service::Operation::List:{
    if(header->payload_bytes!=16U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::ListRequest*>(buffer);
-   char path[16U]{};if(!copy_path(path,request->path,sizeof(request->path)))break;
-   sosos::storage::FileInfo info{};char name[16U]{};
+   char path[16U];if(!copy_path(path,request->path,sizeof(request->path)))break;
+   sosos::storage::FileInfo info{};char name[16U];for(uint32_t i=0U;i<sizeof(name);++i)name[i]='\\0';
    if(vfs.list(path,request->index,name,sizeof(name),&info)){
     auto* result=reinterpret_cast<sosos::service::filesystem::InfoPayload*>(output);
     result->type=info.type;result->size=info.size;
