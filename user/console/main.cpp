@@ -16,7 +16,7 @@ bool print_text(void*,const char* text) noexcept {
  return sosos::user::console_write(text,n).ok();
 }
 bool is_directory(void* context,const char* path) noexcept {
- auto& c=*static_cast<Context*>(context);sosos::service::filesystem::InfoPayload info{};
+ auto& c=*static_cast<Context*>(context);sosos::service::filesystem::InfoPayload info;
  return c.files->stat(path,&info)&&info.type==static_cast<uint32_t>(sosos::storage::FileType::Directory);
 }
 bool list_directory(void* context,const char* path) noexcept {
@@ -24,7 +24,7 @@ bool list_directory(void* context,const char* path) noexcept {
  for(uint32_t index=0U;index<32U;++index){
   sosos::service::filesystem::InfoPayload info{};
   if(!c.files->list(path,index,&info))break;
-  char name[20U]{};uint32_t n=0U;
+  char name[20U];uint32_t n=0U;
   while(n<sizeof(info.name)&&info.name[n]!='\0'){name[n]=info.name[n];++n;}
   if(info.type==static_cast<uint32_t>(sosos::storage::FileType::Directory)&&n<sizeof(name)-1U)name[n++]='/';
   name[n]='\n';++n;name[n]='\0';
