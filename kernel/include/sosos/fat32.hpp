@@ -72,14 +72,87 @@ public:
   return false;
  }
 private:
- BlockDevice device_{};Geometry geometry_{};bool mounted_=false;
+ BlockDevice device_{};Geometry geometry_{};bool mounted_=false;uint32_t next_free_=2U;
+ bool write_sector(uint32_t relative,const uint8_t* data) noexcept {
+  return data!=nullptr&&relative<geometry_.total_sectors&&sosos::storage::write(device_,geometry_.partition_lba+relative,1U,data);
+ }
+ bool read_fat_entry(uint32_t cluster,uint32_t* value) const noexcept {
+  uint32_t sector=0U,offset=0U;if(value==nullptr||!fat_entry_location(geometry_,cluster,&sector,&offset))return false;
+  uint8_t data[kSectorBytes];if(!read_sector(device_,geometry_,sector,data))return false;*value=next_cluster(data,offset);return true;
+ }
+ bool set_fat_entry(uint32_t cluster,uint32_t value) noexcept {
+  uint32_t sector=0U,offset=0U;if(!fat_entry_location(geometry_,cluster,&sector,&offset))return false;
+  for(uint32_t copy=0U;copy<geometry_.fat_count;++copy){
+   uint8_t data[kSectorBytes];const uint32_t target=sector+copy*geometry_.sectors_per_fat;
+   if(!read_sector(device_,geometry_,target,data))return false;
+   const uint32_t old=le32(data+offset);const uint32_t updated=(old&0xF0000000U)|(value&0x0FFFFFFFU);
+   data[offset]=static_cast<uint8_t>(updated);data[offset+1U]=static_cast<uint8_t>(updated>>8U);data[offset+2U]=static_cast<uint8_t>(updated>>16U);data[offset+3U]=static_cast<uint8_t>(updated>>24U);
+   if(!write_sector(target,data))return false;
+  }
+  return true;
+ }
+ uint32_t allocate_cluster() noexcept {
+  for(uint32_t attempt=0U;attempt<geometry_.cluster_count;++attempt){
+   if(next_free_<2U||next_free_>=geometry_.cluster_count+2U)next_free_=2U;
+   const uint32_t candidate=next_free_++;uint32_t value=0U;
+   if(!read_fat_entry(candidate,&value))return 0U;
+   if(value==0U)return set_fat_entry(candidate,0x0FFFFFFFU)?candidate:0U;
+  }
+  return 0U;
+ }
+ bool free_chain(uint32_t first) noexcept {
+  uint32_t cluster=first;
+  for(uint32_t visited=0U;visited<geometry_.cluster_count;++visited){
+   uint32_t following=0U;if(!read_fat_entry(cluster,&following)||!set_fat_entry(cluster,0U))return false;
+   if(following>=0x0FFFFFF8U)return true;
+   if(!valid_next_cluster(geometry_,following))return false;cluster=following;
+  }
+  return false;
+ }
  bool next(uint32_t cluster,uint32_t* result) const noexcept {
   uint32_t sector=0U,offset=0U;if(result==nullptr||!fat_entry_location(geometry_,cluster,&sector,&offset))return false;
   uint8_t data[kSectorBytes];if(!read_sector(device_,geometry_,sector,data))return false;
   const uint32_t value=next_cluster(data,offset);if(!valid_next_cluster(geometry_,value)||value>=0x0FFFFFF8U)return false;
   *result=value;return true;
  }
- bool find_root_file(const char name[11],uint32_t* first,uint32_t* size) const noexcept {
+ bool write_root_file(const char short_name[11],const void* input,uint32_t size) noexcept {
+  if(!mounted_||short_name==nullptr||(size!=0U&&input==nullptr)||device_.write==nullptr)return false;
+  uint32_t old_first=0U,old_size=0U,dir_sector=0U,dir_offset=0U;
+  if(!find_root_file(short_name,&old_first,&old_size,&dir_sector,&dir_offset))return false;
+  const uint64_t cluster_bytes=static_cast<uint64_t>(geometry_.sectors_per_cluster)*kSectorBytes;
+  const uint64_t needed=(static_cast<uint64_t>(size)+cluster_bytes-1U)/cluster_bytes;
+  if(needed>geometry_.cluster_count)return false;
+  uint32_t new_first=0U,previous=0U;
+  for(uint64_t i=0U;i<needed;++i){
+   const uint32_t cluster=allocate_cluster();
+   if(cluster==0U){if(new_first!=0U)(void)free_chain(new_first);return false;}
+   if(new_first==0U)new_first=cluster;
+   else if(!set_fat_entry(previous,cluster)){(void)free_chain(new_first);return false;}
+   previous=cluster;
+  }
+  uint32_t remaining=size;uint32_t current=new_first;const auto* source=static_cast<const uint8_t*>(input);
+  for(uint64_t i=0U;i<needed;++i){
+   uint32_t lba=0U;if(!cluster_lba(geometry_,current,&lba)){if(new_first!=0U)(void)free_chain(new_first);return false;}
+   for(uint32_t s=0U;s<geometry_.sectors_per_cluster&&remaining!=0U;++s){
+    uint8_t sector[kSectorBytes]{};const uint32_t amount=remaining<kSectorBytes?remaining:kSectorBytes;
+    const uint32_t written=size-remaining;
+    for(uint32_t j=0U;j<amount;++j)sector[j]=source[written+j];
+    if(!write_sector(lba+s,sector)){(void)free_chain(new_first);return false;}
+    remaining-=amount;
+   }
+   if(i+1U<needed){uint32_t following=0U;if(!read_fat_entry(current,&following)||!valid_next_cluster(geometry_,following)||following>=0x0FFFFFF8U){(void)free_chain(new_first);return false;}current=following;}
+  }
+  uint8_t directory[kSectorBytes];if(!read_sector(device_,geometry_,dir_sector,directory)){if(new_first!=0U)(void)free_chain(new_first);return false;}
+  uint8_t* entry=directory+dir_offset;
+  for(uint32_t i=0U;i<11U;++i)if(entry[i]!=static_cast<uint8_t>(short_name[i])){if(new_first!=0U)(void)free_chain(new_first);return false;}
+  entry[20]=static_cast<uint8_t>(new_first>>16U);entry[21]=static_cast<uint8_t>(new_first>>24U);
+  entry[26]=static_cast<uint8_t>(new_first);entry[27]=static_cast<uint8_t>(new_first>>8U);
+  entry[28]=static_cast<uint8_t>(size);entry[29]=static_cast<uint8_t>(size>>8U);entry[30]=static_cast<uint8_t>(size>>16U);entry[31]=static_cast<uint8_t>(size>>24U);
+  if(!write_sector(dir_sector,directory)){if(new_first!=0U)(void)free_chain(new_first);return false;}
+  if(old_first>=2U)(void)free_chain(old_first);
+  return true;
+ }
+ bool find_root_file(const char name[11],uint32_t* first,uint32_t* size,uint32_t* directory_sector=nullptr,uint32_t* directory_offset=nullptr) const noexcept {
   if(first==nullptr||size==nullptr)return false;
   uint32_t cluster=geometry_.root_cluster;
   for(uint32_t visited=0U;visited<geometry_.cluster_count;++visited){
@@ -92,7 +165,7 @@ private:
      bool match=true;for(uint32_t i=0U;i<11U;++i)if(entry[i]!=static_cast<uint8_t>(name[i]))match=false;
      if(!match)continue;if((entry[11]&0x10U)!=0U)return false;
      *first=(static_cast<uint32_t>(le16(entry+20U))<<16U)|le16(entry+26U);
-     *size=le32(entry+28U);return *size==0U||(*first>=2U&&*first<geometry_.cluster_count+2U);
+     *size=le32(entry+28U);if(directory_sector!=nullptr)*directory_sector=lba+s;if(directory_offset!=nullptr)*directory_offset=off;return *size==0U||(*first>=2U&&*first<geometry_.cluster_count+2U);
     }
    }
    if(!next(cluster,&cluster))return false;
