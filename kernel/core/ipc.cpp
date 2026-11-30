@@ -25,6 +25,7 @@ uint64_t create_endpoint() noexcept{
 uint64_t create_endpoint_for(uint32_t pid,uint8_t rights) noexcept {
  if(pid==0U||rights==0U||(rights&static_cast<uint8_t>(~(Send|Receive|Transfer|Cancel)))!=0U)return 0U;
  const uint64_t endpoint=create_endpoint();if(endpoint==0U)return 0U;
+ Endpoint* created=find_endpoint(endpoint);if(created==nullptr)return 0U;created->owner_pid=pid;
  if(!grant(endpoint,pid,rights)){(void)close_endpoint(endpoint);return 0U;}return endpoint;
 }
 bool grant(uint64_t h,uint32_t pid,uint8_t rights) noexcept{
@@ -130,7 +131,8 @@ bool close_endpoint(uint64_t h) noexcept{
 }
 void process_cleanup(uint32_t pid) noexcept{
  InterruptGuard guard;
- if(pid==0U)return;\n for(uint32_t i=0U;i<kEndpointCapacity;++i)if(endpoints[i].used&&endpoints[i].owner_pid==pid){const uint64_t handle=endpoints[i].handle;(void)close_endpoint(handle);}\n for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].process_id==pid)grants[i].used=false;
+ if(pid==0U)return;\n for(uint32_t i=0U;i<kEndpointCapacity;++i)if(endpoints[i].used&&endpoints[i].owner_pid==pid){const uint64_t handle=endpoints[i].handle;(void)close_endpoint(handle);}
+ for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].process_id==pid)grants[i].used=false;
  for(uint32_t i=0U;i<kEndpointCapacity;++i)for(uint32_t j=0U;j<kWaiterCapacity;++j){if(endpoints[i].waiters[j]==pid){endpoints[i].waiters[j]=0U;endpoints[i].receive_deadlines[j]=0U;}if(endpoints[i].send_waiters[j]==pid){endpoints[i].send_waiters[j]=0U;endpoints[i].send_deadlines[j]=0U;}}
 }
 bool initialize_test_channel(uint32_t sender,uint32_t receiver,uint64_t* out) noexcept{
