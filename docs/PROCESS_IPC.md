@@ -70,9 +70,11 @@ The BIOS/QEMU test suite exercises:
 6. Attenuated Send-right transfer and rejection of onward delegation without Transfer.
 7. Cancellation of a blocked receiver by a separate process holding the endpoint Cancel right.
 8. PIT-tick timeout of a blocked receive and the -4 return path.
-9. Grant revocation, endpoint closure, stale-generation rejection, endpoint generation reuse, and process cleanup.
-10. User UD2 fault containment with expected exit status -14.
+9. Filling the mailbox and verifying timed-send backpressure timeout with the -4 return path.
+10. A parent exiting before its child, followed by kernel reparenting and orphan reaping.
+11. Grant revocation, endpoint closure, stale-generation rejection, endpoint generation reuse, and process cleanup.
+12. User UD2 fault containment with expected exit status -14.
 
-Host tests additionally cover malformed messages, mailbox bounds, buddy split/coalesce, fragmentation/exhaustion, heap ownership, and double-free rejection.
+Host tests additionally cover malformed messages, mailbox bounds, buddy split/coalesce, fragmentation/exhaustion, all slab classes, metadata-cap fallback, heap alignment/ownership, and double-free rejection. Address-space teardown validates page-table and mapped-frame ownership before release.
 
 Passing these tests proves only the exercised paths. It does not establish a complete capability system, production security, a general executable runtime, or SMP correctness.
