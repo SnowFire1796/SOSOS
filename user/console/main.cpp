@@ -73,10 +73,6 @@ bool process_list(void*) noexcept {
  static constexpr char processes[]="Init (System Manager)\\nFileSystem (RAMFS/VFS)\\nConsole (Shell)\\n";
  return sosos::user::console_write(processes,static_cast<uint32_t>(sizeof(processes)-1U)).ok();
 }
-void prompt() noexcept {
- static constexpr char value="SOSOS ";
- (void)sosos::user::console_write(value,static_cast<uint32_t>(sizeof(value)-1U));
-}
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
  if(argc<4U)return 20;
@@ -104,7 +100,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     if(used!=0U&&sosos::shell::execute(line,&session,operations)!=sosos::shell::Error::None)
      (void)sosos::user::console_write("command failed\\n",15U);
     used=0U;line[0]='\\0';(void)sosos::user::console_write("SOSOS:",6U);
-    (void)sosos::user::console_write(session.cwd,1U);
+    uint32_t cwd_length=0U;while(session.cwd[cwd_length]!='\0')++cwd_length;
+    (void)sosos::user::console_write(session.cwd,cwd_length);
     (void)sosos::user::console_write(" $ ",3U);
    }else if(c==8||c==127){
     if(used!=0U){--used;line[used]='\\0';(void)sosos::user::console_write("\\b \\b",3U);}
