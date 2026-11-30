@@ -10,10 +10,26 @@ static void put32(uint8_t* p,uint32_t v){put16(p,static_cast<uint16_t>(v));put16
 int main(){
  disk[510]=0x55U;disk[511]=0xAAU;put16(disk+11U,512U);disk[13]=1U;put16(disk+14U,32U);disk[16]=2U;put32(disk+32U,kSectors);put32(disk+36U,600U);put32(disk+44U,2U);
  put32(disk+32U*512U+8U,0x0FFFFFFFU);put32(disk+32U*512U+12U,0x0FFFFFFFU);
+ put32(disk+32U*512U+16U,0x0FFFFFFFU);put32(disk+32U*512U+20U,0x0FFFFFFFU);
+ put32(disk+632U*512U+16U,0x0FFFFFFFU);put32(disk+632U*512U+20U,0x0FFFFFFFU);
  const uint32_t root_lba=1232U;const char filename[11]={'H','E','L','L','O',' ',' ',' ','T','X','T'};
  for(uint32_t i=0;i<11U;++i)disk[root_lba*512U+i]=static_cast<uint8_t>(filename[i]);disk[root_lba*512U+11U]=0x20U;put16(disk+root_lba*512U+26U,3U);put32(disk+root_lba*512U+28U,5U);
  const uint8_t content[5]={'h','e','l','l','o'};for(uint32_t i=0;i<5U;++i)disk[1233U*512U+i]=content[i];
+ const char dirname[11]={'S','U','B','D','I','R',' ',' ',' ',' ',' '};
+ for(uint32_t i=0U;i<11U;++i)disk[root_lba*512U+32U+i]=static_cast<uint8_t>(dirname[i]);
+ disk[root_lba*512U+43U]=0x10U;put16(disk+root_lba*512U+32U+26U,4U);
+ const char nestedname[11]={'N','E','S','T',' ',' ',' ',' ','T','X','T'};
+ for(uint32_t i=0U;i<11U;++i)disk[1234U*512U+i]=static_cast<uint8_t>(nestedname[i]);
+ disk[1234U*512U+11U]=0x20U;put16(disk+1234U*512U+26U,5U);put32(disk+1234U*512U+28U,5U);
+ for(uint32_t i=0U;i<5U;++i)disk[1235U*512U+i]=static_cast<uint8_t>("world"[i]);
  sosos::storage::BlockDevice device{nullptr,kSectors,512U,read_disk,write_disk};device.context=disk;
  sosos::storage::fat32::Volume volume;assert(volume.mount(device,0U));assert(volume.mounted());char output[8]{};uint32_t count=0U;assert(volume.read_root_file(filename,output,sizeof(output),&count));assert(count==5U);for(uint32_t i=0;i<5U;++i)assert(static_cast<uint8_t>(output[i])==content[i]);
- assert(!volume.read_root_file(filename,output,4U,&count));uint8_t updated[600U];for(uint32_t i=0U;i<600U;++i)updated[i]=static_cast<uint8_t>('A'+(i%26U));assert(volume.write_root_file(filename,updated,600U));uint8_t verify[600U]{};assert(volume.read_root_file(filename,verify,sizeof(verify),&count));assert(count==sizeof(verify));for(uint32_t i=0U;i<600U;++i)assert(verify[i]==updated[i]);assert(sosos::storage::fat32::le32(disk+32U*512U+12U)==0U);assert(sosos::storage::fat32::le32(disk+632U*512U+16U)==5U);assert(sosos::storage::fat32::le32(disk+632U*512U+20U)==0x0FFFFFFFU);return 0;
+ assert(!volume.read_root_file(filename,output,4U,&count));uint8_t updated[600U];for(uint32_t i=0U;i<600U;++i)updated[i]=static_cast<uint8_t>('A'+(i%26U));assert(volume.write_root_file(filename,updated,600U));uint8_t verify[600U]{};assert(volume.read_root_file(filename,verify,sizeof(verify),&count));assert(count==sizeof(verify));for(uint32_t i=0U;i<600U;++i)assert(verify[i]==updated[i]);assert(sosos::storage::fat32::le32(disk+32U*512U+12U)==0U);assert(sosos::storage::fat32::le32(disk+632U*512U+16U)==5U);assert(sosos::storage::fat32::le32(disk+632U*512U+20U)==0x0FFFFFFFU);
+ uint8_t nested[8U]{};assert(volume.read_file("/SUBDIR/NEST.TXT",nested,sizeof(nested),&count));assert(count==5U);
+ for(uint32_t i=0U;i<5U;++i)assert(nested[i]==static_cast<uint8_t>("world"[i]));
+ assert(volume.write_file("/SUBDIR/NEST.TXT",updated,sizeof(updated)));
+ uint8_t nested_updated[600U]{};assert(volume.read_file("/SUBDIR/NEST.TXT",nested_updated,sizeof(nested_updated),&count));assert(count==sizeof(nested_updated));
+ for(uint32_t i=0U;i<600U;++i)assert(nested_updated[i]==updated[i]);
+ assert(!volume.read_file("/SUBDIR/MISSING.TXT",nested,sizeof(nested),&count));
+ return 0;
 }
