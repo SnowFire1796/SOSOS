@@ -38,6 +38,12 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service PID lookup\n");return false;
  }
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
+ if(service_id==static_cast<uint16_t>(sosos::service::Service::FileSystem)&&
+    !sosos::user::storage_grant(static_cast<uint64_t>(child.value)).ok()){
+  (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
+  write_status("SOSOS: FAIL: filesystem storage capability grant\\n");return false;
+ }
  if(!sosos::user::ipc_transfer(manager_endpoint,pid,kSendRight).ok()||
     (request_endpoint!=0U&&!sosos::user::ipc_transfer(request_endpoint,pid,request_rights).ok())||
     (response_endpoint!=0U&&!sosos::user::ipc_transfer(response_endpoint,pid,response_rights).ok())){
