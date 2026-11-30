@@ -17,6 +17,7 @@ The native executable format remains fixed-layout x86-64 `.sos` v1. This milesto
 - A bounded 512-byte block-device contract with overflow-safe LBA validation. Ring 3 block-info/read/write/flush syscalls require a parent-delegated storage capability and transfer one sector per call.
 - BIOS boot from a FAT32 superfloppy. The kernel validates volume geometry and loads `INIT.SOS` from the root directory; an embedded Init image remains the fallback if the disk is unavailable.
 - The Ring 3 FileSystem service independently mounts the FAT32 volume through the block syscalls. FAT32 path operations execute in user space, not in kernel file-level syscalls.
+- FileSystem startup is read-only with respect to the persistent FAT32 volume; mutations occur only through validated FileSystem IPC requests.
 - The FileSystem service owns a VFS with longest-prefix routing:
   - `/` → persistent FAT32 volume.
   - `/tmp` → fixed-capacity volatile RAMFS.
