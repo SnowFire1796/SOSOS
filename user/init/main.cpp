@@ -144,7 +144,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto console_status=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
  const auto denied_status=sosos::user::process_status(0U,&exit_code);
  if(!fs_status.ok()||fs_status.value!=0||!console_status.ok()||console_status.value!=0||denied_status.value!=-2){
-  write_status("SOSOS: FAIL: ProcessStatus values fs/console/denied\\n");
+  write_status("SOSOS: FAIL: ProcessStatus values fs/console/denied\n");
   write_number(fs_status.value);write_number(console_status.value);write_number(denied_status.value);return 52;
  }
  write_status("SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles\n");
