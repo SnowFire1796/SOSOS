@@ -249,7 +249,7 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
                        reinterpret_cast<uint64_t>(sosos_init_image_start);
     if(sosos::storage::service::initialize()){
         uint32_t loaded_size=0U;
-        if(sosos::storage::service::read_whole("/INIT.SOS",sosos_disk_init_buffer,
+        if(sosos::storage::service::read_boot_file("/INIT.SOS",sosos_disk_init_buffer,
                                                sizeof(sosos_disk_init_buffer),&loaded_size)&&
            loaded_size>=sizeof(sosos::sos_image::Header)){
             init_image=sosos_disk_init_buffer;
