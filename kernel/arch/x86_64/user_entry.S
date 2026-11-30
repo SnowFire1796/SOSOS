@@ -28,6 +28,7 @@ sosos_enter_user:
  xorq %rax,%rax
  ret
 sosos_user_exit_stub:
+ addq $16,%rsp
  movq (%rsp),%rsp
  popq %rbp
  ret
