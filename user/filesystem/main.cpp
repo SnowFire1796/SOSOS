@@ -97,19 +97,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  const sosos::storage::FileSystemOps fat_ops{fat_stat,fat_read,fat_write,fat_list,fat_create,fat_remove};
  const auto ram_ops=sosos::storage::ramfs_operations<8U,256U,15U>();
  if(!vfs.mount("/",&filesystem,fat_ops)||!vfs.mount("/tmp",&ramfs,ram_ops))return 48;
- sosos::storage::FileInfo welcome_info{};
- static constexpr uint8_t welcome[]="SOSOS FAT32 FileSystem service";
- const bool welcome_exists=vfs.stat("/README.TXT",&welcome_info);
- if(!welcome_exists||welcome_info.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||welcome_info.size!=sizeof(welcome)-1U){
-  if(welcome_exists&&!vfs.remove("/README.TXT"))return 42;
-  if(!vfs.create("/README.TXT",1U))return 42;
-  uint32_t offset=0U;
-  while(offset<sizeof(welcome)-1U){
-   uint32_t amount=static_cast<uint32_t>(sizeof(welcome)-1U)-offset;if(amount>12U)amount=12U;
-   if(!vfs.write("/README.TXT",offset,welcome+offset,amount))return 43;
-   offset+=amount;
-  }
- }
+ // Startup is read-only with respect to the persistent volume.
+ // Persistent create/write behavior is exercised through the FileSystem IPC tests.
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::FileSystem),
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
