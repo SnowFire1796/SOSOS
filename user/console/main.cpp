@@ -76,13 +76,13 @@ bool process_list(void*) noexcept {
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
- if(argc<4U)return 20;
+ if(argc<4U){(void)sosos::user::console_write(\"SOSOS: CONSOLE FAIL: argc\\n\",28U);return 20;}
  const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),responses=parse_handle(argv[3]);
- if(manager==0U||requests==0U||responses==0U)return 21;
+ if(manager==0U||requests==0U||responses==0U){(void)sosos::user::console_write(\"SOSOS: CONSOLE FAIL: endpoint parse\\n\",38U);return 21;}
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::Console),
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
- if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())return 22;
+ if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok()){(void)sosos::user::console_write(\"SOSOS: CONSOLE FAIL: hello send\\n\",35U);return 22;}
  static constexpr char started[]="SOSOS: PASS: Ring 3 console service started\n";
  if(!sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U)).ok())return 23;
  sosos::user::FileClient files(requests,responses);
