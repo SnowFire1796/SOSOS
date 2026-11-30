@@ -1,6 +1,7 @@
 #include "sosos/runtime.hpp"
 #include "sosos/service_protocol.hpp"
 #include "sosos/service_registry.hpp"
+#include "sosos/file_client.hpp"
 #include <stdint.h>
 extern "C" const uint8_t sosos_console_service_start[];
 extern "C" const uint8_t sosos_console_service_end[];
@@ -61,6 +62,36 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  instance->handle=child.value;instance->pid=pid;instance->manager_endpoint=manager_endpoint;instance->service_id=service_id;
  return true;
 }
+bool equal_text(const char* left,const char* right) noexcept {
+ if(left==nullptr||right==nullptr)return false;uint32_t i=0U;
+ while(left[i]!='\\0'&&right[i]!='\\0'){if(left[i]!=right[i])return false;++i;}
+ return left[i]==right[i];
+}
+bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
+ sosos::user::FileClient files(requests,responses);
+ sosos::service::filesystem::InfoPayload info;
+ if(!files.stat("/README.TXT",&info)||info.size!=19U||info.type!=2U)return false;
+ if(!files.create("/BOOT.TXT",1U))return false;
+ uint32_t handle=0U;
+ if(!files.open("/BOOT.TXT",2U,&handle))return false;
+ static constexpr uint8_t expected[3U]={'O','K','\\n'};
+ if(!files.write(handle,0U,expected,sizeof(expected))||!files.close(handle))return false;
+ if(!files.open("/BOOT.TXT",1U,&handle))return false;
+ uint8_t actual[3U];uint32_t count=0U;
+ const bool read_ok=files.read(handle,0U,actual,sizeof(actual),&count);
+ const bool close_ok=files.close(handle);
+ if(!read_ok||!close_ok||count!=sizeof(expected))return false;
+ for(uint32_t i=0U;i<sizeof(expected);++i)if(actual[i]!=expected[i])return false;
+ if(!files.create("/BOOTDIR",0U))return false;
+ bool listed=false;
+ for(uint32_t i=0U;i<8U;++i){
+  sosos::service::filesystem::InfoPayload entry;
+  if(!files.list("/",i,&entry))break;
+  if(equal_text(entry.name,"BOOTDIR")&&entry.type==1U){listed=true;break;}
+ }
+ if(!listed||!files.remove("/BOOT.TXT")||!files.remove("/BOOTDIR"))return false;
+ return true;
+}
 void write_status(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;
  (void)sosos::user::console_write(text,length);
@@ -92,6 +123,10 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   if(++fs_restarts>=3U){write_status("SOSOS: FATAL: filesystem service startup retry limit reached\n");for(;;)delay(10000U);}
   delay(100000U);
  }
+ if(!filesystem_smoke_test(static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value))){
+  write_status("SOSOS: FAIL: Ring 3 filesystem IPC smoke test\\n");return 53;
+ }
+ write_status("SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove\\n");
  while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
        "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),static_cast<uint64_t>(manager.value),
        static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry)){
