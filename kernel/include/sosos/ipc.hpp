@@ -46,6 +46,7 @@ private:
     uint32_t count_;
 };
 uint64_t create_endpoint() noexcept;
+uint64_t create_endpoint_for(uint32_t process_id,uint8_t rights) noexcept;
 bool grant(uint64_t endpoint, uint32_t process_id, uint8_t rights) noexcept;
 bool send(uint64_t endpoint, uint32_t process_id, const Message& message) noexcept;
 bool receive(uint64_t endpoint, uint32_t process_id, Message* message) noexcept;
