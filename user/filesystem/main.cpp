@@ -49,7 +49,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  for(auto& slot:open_files){slot.used=false;slot.generation=generation;slot.access=0U;slot.path[0]='\0';}
  sosos::user_abi::StorageInfo welcome_info{};
  if(!sosos::user::storage_stat("/README.TXT",&welcome_info).ok()){
-  if(!sosos::user::storage_create("/README.TXT",1U).ok())return 42;
+  if(!sosos::user::storage_create("/README.TXT",2U).ok())return 42;
   static constexpr uint8_t welcome[]="SOSOS FAT32 FileSystem service";
   uint32_t offset=0U;
   while(offset<sizeof(welcome)-1U){
