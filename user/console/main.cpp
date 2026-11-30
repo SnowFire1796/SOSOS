@@ -3,6 +3,7 @@
 #include "sosos/file_client.hpp"
 #include "sosos/shell_runtime.hpp"
 #include "sosos/vfs.hpp"
+#include "sosos/sos_image.hpp"
 #include <stdint.h>
 namespace {
 void diagnostic(const char* text) noexcept {
@@ -21,6 +22,7 @@ uint64_t parse_handle(const char* text) noexcept {
  return value;
 }
 struct Context { sosos::user::FileClient* files; };
+uint8_t executable_image[4096U];
 bool print_text(void*,const char* text) noexcept {
  if(text==nullptr)return false;
  uint32_t n=0U;while(text[n]!='\0')++n;
@@ -83,9 +85,29 @@ bool write_file(void* context,const char* path,const char* text) noexcept {
  }
  (void)files.close(handle);return ok;
 }
-bool run_program(void*,const char*) noexcept {
- static constexpr char unavailable[]="run: path-based executable loading is not available yet\n";
- return sosos::user::console_write(unavailable,static_cast<uint32_t>(sizeof(unavailable)-1U)).ok();
+bool run_program(void* context,const char* path) noexcept {
+ auto& files=*static_cast<Context*>(context)->files;
+ sosos::service::filesystem::InfoPayload info;
+ if(!files.stat(path,&info)||info.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||
+    info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(executable_image)){
+  diagnostic("run: invalid executable or image exceeds 4096 bytes\\n");return false;
+ }
+ uint32_t handle=0U;if(!files.open(path,sosos::storage::ReadAccess,&handle))return false;
+ uint32_t offset=0U;bool loaded=true;
+ while(offset<info.size){
+  uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
+  if(!files.read(handle,offset,executable_image+offset,amount,&count)||count!=amount){loaded=false;break;}
+  offset+=count;
+ }
+ const bool closed=files.close(handle);
+ if(!loaded||!closed){diagnostic("run: executable read failed\\n");return false;}
+ const char* arguments[1U]={path};
+ const auto child=sosos::user::spawn_sos(executable_image,info.size,arguments,1U,nullptr,0U);
+ if(!child.ok()){diagnostic("run: process creation failed\\n");return false;}
+ const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
+ const auto status=sosos::user::reap_process(static_cast<uint64_t>(child.value));
+ if(!waited.ok()||!status.ok()||status.value!=0){diagnostic("run: program exited with an error\\n");return false;}
+ return true;
 }
 bool process_list(void*) noexcept {
  static constexpr char unavailable[]="ps: process enumeration is not exposed to the Console service yet\n";
