@@ -24,7 +24,7 @@ template<uint32_t N>
 bool copy_path(char (&destination)[N],const char* source,uint32_t capacity) noexcept {
  if(!sosos::service::filesystem::terminated(source,capacity))return false;
  uint32_t i=0U;while(i<N&&i<capacity&&source[i]!='\0'){destination[i]=source[i];++i;}
- if(i>=N||i>=capacity)return false;destination[i]='\0';return true;
+ if(i>=N||i>=capacity)return false;destination[i]='\0';for(++i;i<N;++i)destination[i]='\0';return true;
 }
 uint32_t make_handle(uint32_t index,uint16_t generation) noexcept {
  return (static_cast<uint32_t>(generation)<<16U)|(index+1U);
