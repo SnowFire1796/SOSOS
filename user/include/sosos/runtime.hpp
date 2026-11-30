@@ -19,6 +19,7 @@ inline Result yield() noexcept{return syscall(1U);}
 inline Result endpoint_create(uint8_t rights=15U) noexcept{return syscall(13U,rights);}
 inline Result process_id(uint64_t child_handle) noexcept{return syscall(14U,child_handle);}
 inline Result process_status(uint64_t child_handle,int64_t* exit_code) noexcept{return syscall(15U,child_handle,reinterpret_cast<uint64_t>(exit_code));}
+inline Result console_read(char* output,uint32_t capacity) noexcept{return syscall(16U,reinterpret_cast<uint64_t>(output),0U,capacity);}
 inline Result ipc_transfer(uint64_t endpoint,uint32_t target_process,uint8_t rights) noexcept{return syscall(6U,endpoint,target_process,rights);}
 inline Result console_write(const char* data,uint32_t length) noexcept{return syscall(2U,reinterpret_cast<uint64_t>(data),0U,length);}
 inline Result ipc_send(uint64_t endpoint,const void* data,uint32_t length) noexcept{return syscall(3U,endpoint,reinterpret_cast<uint64_t>(data),length);}
