@@ -28,7 +28,7 @@
 - Endpoint table: 4; grant table: 8 globally and 3 per process; 4 sender and 4 receiver waiters per endpoint; 8 messages per queue.
 - ProcessSpawn accepts a raw in-memory image only. No ELF/.sos loader, relocations, arguments, environment, or dynamic linker.
 - Initial endpoint creation and grant administration remain kernel-managed; there is no general object-capability table or user grant-creation API.
-- The 4 MiB buddy arena is fixed-size. The kernel heap is page-granular and has no slab allocator or dynamic arena growth.
+- The 4 MiB buddy arena is fixed-size. The kernel heap has seven bounded slab classes (32–2048 bytes) plus page-granular large allocations; slab metadata is capped at 64 pages and the arena does not grow dynamically.
 - No per-process memory/CPU quotas, demand paging, COW, shared-memory IPC, or general resource-accounting policy.
 - Single CPU only. Local interrupt masking is not SMP-safe; no remote TLB shootdown or APIC/SMP scheduler.
 - Kernel faults, NMI, double fault, and machine check remain fatal. Only the tested synchronous CPL3 fault path is contained.
@@ -37,7 +37,7 @@
 
 1. ELF64 and native .sos loaders, relocation, shared libraries, and arguments/environment.
 2. General capability object handles, endpoint ownership, and user-space grant management.
-3. Per-process resource quotas, dynamic buddy arenas, slab allocation, demand paging, and COW.
+3. Per-process resource quotas, dynamic buddy arenas, demand paging, and COW.
 4. Shared-memory IPC and stronger backpressure/denial-of-service policy.
 5. SMP-safe locks, per-CPU entry stacks, and remote TLB shootdown.
 6. Broader fuzzing, sanitizer-backed host tests, and formal security review.
