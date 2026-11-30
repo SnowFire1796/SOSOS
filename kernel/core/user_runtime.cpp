@@ -301,7 +301,7 @@ bool user_process_ipc_self_test() noexcept {
  uint64_t orphan_child_raw=0U;
  int64_t orphan_parent_exit=0,orphan_child_exit=0;
  if(!process_exit_code(orphan_parent,&orphan_parent_exit)||orphan_parent_exit!=0||
-    !process_read_memory(orphan_parent,kUserDataAddress,&orphan_child_raw,sizeof(orphan_child_raw))||
+    !process_read_memory(orphan_parent,&orphan_child_raw,kUserDataAddress,sizeof(orphan_child_raw))||
     orphan_child_raw==0U||!process_reap(orphan_parent,0U,&orphan_parent_exit))return false;
  const ProcessHandle orphan_child=orphan_child_raw;
  if(!process_exit_code(orphan_child,&orphan_child_exit)||orphan_child_exit!=42||
