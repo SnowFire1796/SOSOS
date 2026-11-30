@@ -5,20 +5,157 @@
 
 namespace sosos::memory {
 
-// Initial page-granular kernel heap. It deliberately favors simple ownership
-// and corruption detection over small-object efficiency; slab classes can be
-// layered on top once the allocator is integrated with the PMM.
+// Buddy-backed kernel heap with fixed-size slab classes for small objects.
+// Larger requests retain page-granular buddy blocks. The metadata is bounded
+// and embedded in the heap object, so the allocator never allocates to manage
+// its own bookkeeping.
 class KernelHeap {
 public:
     bool initialize(BuddyAllocator* allocator) noexcept {
         if (allocator == nullptr || allocator->free_pages() == 0U) return false;
         allocator_ = allocator;
+        for (uint32_t i = 0U; i < kMaximumSlabPages; ++i) slabs_[i].used = false;
         return true;
     }
 
     void* allocate(uint64_t bytes) noexcept {
-        if (allocator_ == nullptr || bytes == 0U ||
-            bytes > UINT64_MAX - sizeof(Header) - (BuddyAllocator::kPageSize - 1U)) return nullptr;
+        if (allocator_ == nullptr || bytes == 0U) return nullptr;
+        if (bytes <= kSlabSizes[kSlabClassCount - 1U]) {
+            void* small = allocate_slab(bytes);
+            if (small != nullptr) return small;
+        }
+        return allocate_large(bytes);
+    }
+
+    bool release(void* pointer) noexcept {
+        if (allocator_ == nullptr || pointer == nullptr ||
+            !allocator_->contains_address(pointer)) return false;
+        const uintptr_t user_address = reinterpret_cast<uintptr_t>(pointer);
+
+        for (uint32_t i = 0U; i < kMaximumSlabPages; ++i) {
+            SlabPage& slab = slabs_[i];
+            if (!slab.used) continue;
+            uint8_t* page = allocator_->page_address(slab.page);
+            if (page == nullptr || slab.class_index >= kSlabClassCount ||
+                slab.block_size != kSlabSizes[slab.class_index] ||
+                slab.block_count != BuddyAllocator::kPageSize / slab.block_size ||
+                slab.free_count > slab.block_count) return false;
+            const uintptr_t begin = reinterpret_cast<uintptr_t>(page);
+            if (user_address < begin ||
+                user_address - begin >= BuddyAllocator::kPageSize) continue;
+
+            const uintptr_t offset = user_address - begin;
+            if ((offset % slab.block_size) != 0U) return false;
+            const uint32_t slot = static_cast<uint32_t>(offset / slab.block_size);
+            if (slot >= slab.block_count) return false;
+            const uint32_t word = slot / 64U;
+            const uint32_t bit = slot % 64U;
+            const uint64_t mask = 1ULL << bit;
+            if ((slab.allocated[word] & mask) == 0U) return false;
+
+            slab.allocated[word] &= ~mask;
+            ++slab.free_count;
+            if (slab.free_count == slab.block_count) {
+                if (!allocator_->release(slab.page, 0U)) {
+                    slab.allocated[word] |= mask;
+                    --slab.free_count;
+                    return false;
+                }
+                slab.used = false;
+            }
+            return true;
+        }
+
+        return release_large(pointer, user_address);
+    }
+
+private:
+    static constexpr uint8_t kSlabClassCount = 7U;
+    static constexpr uint32_t kMaximumSlabPages = 64U;
+    static constexpr uint16_t kSlabSizes[kSlabClassCount] = {
+        32U, 64U, 128U, 256U, 512U, 1024U, 2048U
+    };
+
+    struct SlabPage {
+        uint32_t page;
+        uint16_t block_size;
+        uint16_t block_count;
+        uint16_t free_count;
+        uint8_t class_index;
+        bool used;
+        uint64_t allocated[2];
+    };
+
+    struct alignas(16) Header {
+        uint64_t magic;
+        uint64_t check;
+        uint32_t page;
+        uint8_t order;
+        uint8_t reserved[3];
+    };
+    static_assert(sizeof(Header) == 32U);
+    static_assert(alignof(Header) == 16U);
+
+    static constexpr uint64_t kMagic = 0x534F534F53484541ULL;
+    BuddyAllocator* allocator_ = nullptr;
+    SlabPage slabs_[kMaximumSlabPages]{};
+
+    uint8_t slab_class_for(uint64_t bytes) const noexcept {
+        for (uint8_t i = 0U; i < kSlabClassCount; ++i)
+            if (bytes <= kSlabSizes[i]) return i;
+        return UINT8_MAX;
+    }
+
+    void* allocate_slab(uint64_t bytes) noexcept {
+        const uint8_t class_index = slab_class_for(bytes);
+        if (class_index >= kSlabClassCount) return nullptr;
+        SlabPage* selected = nullptr;
+        for (uint32_t i = 0U; i < kMaximumSlabPages; ++i) {
+            if (slabs_[i].used && slabs_[i].class_index == class_index &&
+                slabs_[i].free_count != 0U) {
+                selected = &slabs_[i];
+                break;
+            }
+        }
+        if (selected == nullptr) {
+            for (uint32_t i = 0U; i < kMaximumSlabPages; ++i) {
+                if (!slabs_[i].used) { selected = &slabs_[i]; break; }
+            }
+            if (selected == nullptr) return nullptr;
+            const uint32_t page = allocator_->allocate(0U);
+            if (page == BuddyAllocator::kInvalidPage) return nullptr;
+            if (allocator_->page_address(page) == nullptr) {
+                (void)allocator_->release(page, 0U);
+                return nullptr;
+            }
+            *selected = {};
+            selected->page = page;
+            selected->block_size = kSlabSizes[class_index];
+            selected->block_count = static_cast<uint16_t>(
+                BuddyAllocator::kPageSize / selected->block_size);
+            selected->free_count = selected->block_count;
+            selected->class_index = class_index;
+            selected->used = true;
+        }
+
+        uint8_t* base = allocator_->page_address(selected->page);
+        if (base == nullptr) return nullptr;
+        for (uint32_t slot = 0U; slot < selected->block_count; ++slot) {
+            const uint32_t word = slot / 64U;
+            const uint32_t bit = slot % 64U;
+            const uint64_t mask = 1ULL << bit;
+            if ((selected->allocated[word] & mask) == 0U) {
+                selected->allocated[word] |= mask;
+                --selected->free_count;
+                return base + slot * selected->block_size;
+            }
+        }
+        return nullptr;
+    }
+
+    void* allocate_large(uint64_t bytes) noexcept {
+        if (bytes > UINT64_MAX - sizeof(Header) -
+                    (BuddyAllocator::kPageSize - 1U)) return nullptr;
         const uint64_t pages =
             (bytes + sizeof(Header) + BuddyAllocator::kPageSize - 1U) /
             BuddyAllocator::kPageSize;
@@ -48,10 +185,7 @@ public:
         return base + sizeof(Header);
     }
 
-    bool release(void* pointer) noexcept {
-        if (allocator_ == nullptr || pointer == nullptr) return false;
-        if (!allocator_->contains_address(pointer)) return false;
-        const uintptr_t user_address = reinterpret_cast<uintptr_t>(pointer);
+    bool release_large(void* pointer, uintptr_t user_address) noexcept {
         const uintptr_t arena_begin = reinterpret_cast<uintptr_t>(
             allocator_->page_address(allocator_->first_page()));
         if (user_address < arena_begin + sizeof(Header)) return false;
@@ -64,21 +198,8 @@ public:
             header->check != (kMagic ^ header->page ^ header->order ^
                               static_cast<uint64_t>(user_address)) ||
             allocator_->page_address(header->page) != base) return false;
-        const uint32_t page = header->page;
-        const uint8_t order = header->order;
-        return allocator_->release(page, order);
+        return allocator_->release(header->page, header->order);
     }
-
-private:
-    struct alignas(16) Header {
-        uint64_t magic;
-        uint64_t check;
-        uint32_t page;
-        uint8_t order;
-        uint8_t reserved[3];
-    };
-    static constexpr uint64_t kMagic = 0x534F534F53484541ULL;
-    BuddyAllocator* allocator_ = nullptr;
 };
 }
 #endif
