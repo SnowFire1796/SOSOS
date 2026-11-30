@@ -41,3 +41,20 @@ SOSOS is an experimental single-core x86-64 microkernel prototype. It has real R
 7. Formal review of syscall entry, interrupt nesting, user-copy, and address-space lifetime rules.
 
 Changes on this branch are not validated until CI passes. Do not claim SMP safety, production readiness, or complete capability security.
+
+## Follow-up implementation audit — 2026-11-30
+
+The deeper review of the integrated Memory Manager v3 and Process/IPC branch found and corrected additional correctness issues:
+
+| Priority | Area | Finding | Correction |
+|---|---|---|---|
+| High | Buddy allocator | A 4 MiB arena aligned to only 1 MiB could not form an absolute-address order-10 buddy block. | Align the arena to 1024 pages (4 MiB), and reject allocator regions whose base violates the declared maximum-order alignment. |
+| Medium | Kernel heap | The original header size returned only 8-byte-aligned user pointers, and release validation used pointer subtraction across unrelated objects. | Make the header 16-byte aligned (32 bytes) and validate addresses using checked integer arithmetic. |
+| Medium | Timer | PIT ticks were atomically incremented but read through a non-atomic access. | Use an atomic relaxed load for tick reads. |
+| High | Process lifecycle | A timer interrupt could preempt between marking a scheduler task terminated and setting the process's finished flag, allowing the scheduler to reclaim its stack before lifecycle notification completed. | Make thread termination, process-finished publication, and waiter wakeup one interrupt-disabled transition. WaitProcess now waits for that finalization point. |
+| Medium | Process identity | Process IDs could collide after 32-bit wrap, and children could retain a destroyed parent's PID. | Allocate IDs only when unused; reparent surviving children to kernel PID 0 when their parent is destroyed. |
+| Medium | Acceptance diagnostics | A successful concurrent-process test emitted a misleading FAIL marker, while the serial checker did not reject FAIL markers. | Remove the false marker and make any kernel FAIL marker fail QEMU acceptance. |
+
+Host coverage now explicitly checks maximum-order arena alignment and 16-byte heap allocation alignment. CI on the final branch head remains the required validation gate; a previous run caught a compile error in the heap pointer-hardening patch, which was corrected before the next run.
+
+The remaining high-priority review work is broader adversarial testing of IPC timeout/cancellation races, queue exhaustion and receiver disappearance, plus sanitizer-backed host tests. The current single-core/fixed-capacity limitations remain unchanged.
