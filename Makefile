@@ -8,7 +8,7 @@ OBJDUMP ?= llvm-objdump
 QEMU ?= qemu-system-x86_64
 CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -mgeneral-regs-only -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -fno-unwind-tables -fno-asynchronous-unwind-tables -mno-red-zone -mcmodel=kernel -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Ikernel/include
 ASFLAGS := --target=x86_64-elf -ffreestanding -fno-pic -fno-pie
-USER_CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -mgeneral-regs-only -mno-red-zone -mcmodel=small -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include
+USER_CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -mgeneral-regs-only -mno-red-zone -mcmodel=small -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include -Ikernel/include
 KERNEL_OBJS := $(BUILD_DIR)/entry.o $(BUILD_DIR)/gdt.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/tss.o $(BUILD_DIR)/main.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/idt.o $(BUILD_DIR)/pit.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/process.o $(BUILD_DIR)/ipc.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/user_runtime.o $(BUILD_DIR)/sos_runtime.o $(BUILD_DIR)/ata_pio.o $(BUILD_DIR)/user_entry.o $(BUILD_DIR)/init_image.o
 .PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-service-registry test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 test-service-registry verify-user toolchain-info
 all: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
@@ -32,9 +32,15 @@ $(BUILD_DIR)/console.elf: $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o user/l
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o -o $@
 $(BUILD_DIR)/console.sos: $(BUILD_DIR)/console.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@
-$(BUILD_DIR)/init.o: user/init/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/filesystem.o: user/filesystem/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/file_service_protocol.hpp kernel/include/sosos/ramfs_vfs.hpp kernel/include/sosos/vfs.hpp kernel/include/sosos/ramfs.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
-$(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/console.sos | $(BUILD_DIR)
+$(BUILD_DIR)/filesystem.elf: $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/user_crt0.o user/linker/x86_64.ld
+	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/user_crt0.o -o $@
+$(BUILD_DIR)/filesystem.sos: $(BUILD_DIR)/filesystem.elf tools/mk_sos.py
+	python3 tools/mk_sos.py $< $@
+$(BUILD_DIR)/init.o: user/init/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/service_registry.hpp | $(BUILD_DIR)
+	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
+$(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/init.elf: $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o -o $@
@@ -60,7 +66,7 @@ $(BUILD_DIR)/stage2.bin: boot/bios/stage2.S boot/bios/stage2.ld $(BUILD_DIR)/lay
 	$(OBJCOPY) -O binary $(BUILD_DIR)/stage2.elf $@
 $(BUILD_DIR)/sosos.img: $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin tools/mkimage.py
 	python3 tools/mkimage.py $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin $@
-$(BUILD_DIR)/storage.img: $(BUILD_DIR)/init.sos $(BUILD_DIR)/console.sos tools/mkfat32.py
+$(BUILD_DIR)/storage.img: $(BUILD_DIR)/init.sos $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos tools/mkfat32.py
 	python3 tools/mkfat32.py $@ --file INIT.SOS=$(BUILD_DIR)/init.sos --file CONSOLE.SOS=$(BUILD_DIR)/console.sos
 verify: $(BUILD_DIR)/sosos.img
 	sh tests/check_image.sh $(BUILD_DIR)/sosos.img $(READELF)
@@ -169,5 +175,5 @@ test-shell-runtime: $(BUILD_DIR)/test-shell-runtime
 	$(BUILD_DIR)/test-shell-runtime
 
 .PHONY: verify-user
-verify-user: $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf
+verify-user: $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf $(BUILD_DIR)/filesystem.elf
 	sh tests/check_user_elf.sh $(OBJDUMP) $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf
