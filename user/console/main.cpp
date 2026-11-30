@@ -13,14 +13,15 @@ uint64_t parse_handle(const char* text) noexcept {
 struct Context { sosos::user::FileClient* files; };
 bool print_text(void*,const char* text) noexcept {
  if(text==nullptr)return false;uint32_t n=0U;while(text[n]!='\0')++n;
- return sosos::user::console_write(text,n).ok();
+ if(!sosos::user::console_write(text,n).ok())return false;return sosos::user::console_write("\n",1U).ok();
 }
 bool is_directory(void* context,const char* path) noexcept {
  auto& c=*static_cast<Context*>(context);sosos::service::filesystem::InfoPayload info;
  return c.files->stat(path,&info)&&info.type==static_cast<uint32_t>(sosos::storage::FileType::Directory);
 }
 bool list_directory(void* context,const char* path) noexcept {
- auto& c=*static_cast<Context*>(context);
+ auto& c=*static_cast<Context*>(context);sosos::service::filesystem::InfoPayload directory_info;
+ if(!c.files->stat(path,&directory_info)||directory_info.type!=static_cast<uint32_t>(sosos::storage::FileType::Directory))return false;
  for(uint32_t index=0U;index<32U;++index){
   sosos::service::filesystem::InfoPayload info;
   if(!c.files->list(path,index,&info))break;
