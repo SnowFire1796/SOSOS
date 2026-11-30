@@ -57,8 +57,9 @@ class SosPackTests(unittest.TestCase):
     def test_rejects_non_elf_and_bad_stack(self):
         with self.assertRaises(ValueError):
             MODULE.package(b"not elf")
+        self.assertEqual(MODULE.HEADER.unpack_from(MODULE.package(make_elf(), 12))[15], 12)
         with self.assertRaises(ValueError):
-            MODULE.package(make_elf(), 5)
+            MODULE.package(make_elf(), 13)
 
 
 if __name__ == "__main__":
