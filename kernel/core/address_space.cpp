@@ -5,6 +5,17 @@
 
 namespace sosos {
 namespace {
+struct InterruptGuard {
+    bool restore;
+    InterruptGuard() noexcept {
+        uint64_t flags;
+        __asm__ volatile("pushfq; popq %0; cli" : "=r"(flags) : : "memory");
+        restore = (flags & (1ULL << 9U)) != 0U;
+    }
+    ~InterruptGuard() noexcept {
+        if (restore) __asm__ volatile("sti" : : : "memory");
+    }
+};
 constexpr uint32_t kSpaceCapacity = 8U;
 constexpr uint32_t kMappingCapacity = 64U;
 constexpr uint64_t kDirectMapLimit = 0x40000000ULL;
@@ -173,6 +184,7 @@ void free_space_tables(SpaceSlot& space) noexcept {
 }
 
 bool address_space_init() noexcept {
+    InterruptGuard guard;
     if (kernel_root != 0U) return read_cr3() == kernel_root;
     kernel_root = read_cr3();
     uint64_t* root = table(kernel_root);
@@ -188,6 +200,7 @@ bool address_space_init() noexcept {
 }
 
 AddressSpaceHandle address_space_create() noexcept {
+    InterruptGuard guard;
     if (kernel_root == 0U && !address_space_init()) return 0U;
     const bool enabled = interrupts_disable();
     uint32_t index = kSpaceCapacity;
@@ -217,6 +230,7 @@ AddressSpaceHandle address_space_create() noexcept {
 }
 
 bool address_space_destroy(AddressSpaceHandle handle) noexcept {
+    InterruptGuard guard;
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
     if (!decode(handle, &index, &slot)) return false;
     if (active_slot == static_cast<int32_t>(index) && !address_space_activate_kernel()) return false;
@@ -235,6 +249,7 @@ bool address_space_destroy(AddressSpaceHandle handle) noexcept {
 }
 
 bool address_space_activate(AddressSpaceHandle handle) noexcept {
+    InterruptGuard guard;
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
     if (!decode(handle, &index, &slot)) return false;
     write_cr3(slot->root);
@@ -242,11 +257,13 @@ bool address_space_activate(AddressSpaceHandle handle) noexcept {
     return true;
 }
 bool address_space_activate_kernel() noexcept {
+    InterruptGuard guard;
     if (kernel_root == 0U) return false;
     write_cr3(kernel_root); active_slot = -1; return true;
 }
 uint64_t address_space_kernel_root() noexcept { return kernel_root; }
 bool address_space_sync_kernel_mappings(AddressSpaceHandle handle) noexcept {
+    InterruptGuard guard;
  uint32_t index=0U;SpaceSlot* slot=nullptr;
  if(!decode(handle,&index,&slot)||kernel_root==0U)return false;
  uint64_t* root=table(kernel_root);if(root==nullptr)return false;
@@ -259,6 +276,7 @@ bool address_space_sync_kernel_mappings(AddressSpaceHandle handle) noexcept {
 
 bool address_space_allocate_page(AddressSpaceHandle handle, uint64_t virtual_address,
                                  uint64_t permissions, uint64_t* physical_out) noexcept {
+    InterruptGuard guard;
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
     if (!decode(handle, &index, &slot) ||
         !valid_user_page(virtual_address, permissions) ||
@@ -289,6 +307,7 @@ bool address_space_allocate_page(AddressSpaceHandle handle, uint64_t virtual_add
 
 
 bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address) noexcept {
+    InterruptGuard guard;
     uint32_t index=0U;SpaceSlot* slot=nullptr;
     if(!decode(handle,&index,&slot)||!valid_user_page(virtual_address,kUser|kNoExecute))return false;
     const bool enabled=interrupts_disable();
@@ -336,6 +355,7 @@ bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address
 
 bool address_space_protect_page(AddressSpaceHandle handle, uint64_t virtual_address,
                                 uint64_t permissions) noexcept {
+    InterruptGuard guard;
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
     if (!decode(handle, &index, &slot) || !valid_user_page(virtual_address, permissions)) return false;
     const bool enabled=interrupts_disable();
@@ -352,18 +372,21 @@ bool address_space_protect_page(AddressSpaceHandle handle, uint64_t virtual_addr
 
 bool address_space_translate(AddressSpaceHandle handle, uint64_t virtual_address,
                              uint64_t* physical_out, uint64_t* permissions_out) noexcept {
+    InterruptGuard guard;
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
     return decode(handle, &index, &slot) &&
            translate(*slot, virtual_address, physical_out, permissions_out);
 }
 bool address_space_copy_from_user(AddressSpaceHandle handle, void* destination,
                                   uint64_t source, uint64_t length) noexcept {
+    InterruptGuard guard;
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
     return decode(handle, &index, &slot) &&
            copy_user(*slot, source, destination, length, false);
 }
 bool address_space_copy_to_user(AddressSpaceHandle handle, uint64_t destination,
                                 const void* source, uint64_t length) noexcept {
+    InterruptGuard guard;
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
     return decode(handle, &index, &slot) &&
            copy_user(*slot, destination, const_cast<void*>(source), length, true);
