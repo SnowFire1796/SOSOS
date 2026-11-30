@@ -75,8 +75,8 @@ private:
  template<uint32_t N>
  static bool copy_path(char (&destination)[N],const char* source) noexcept {
   if(source==nullptr)return false;uint32_t i=0U;
-  for(;i<N&&source[i]!='\\0';++i)destination[i]=source[i];
-  if(i==N)return false;destination[i]='\\0';for(++i;i<N;++i)destination[i]='\\0';return true;
+  for(;i<N&&source[i]!='\0';++i)destination[i]=source[i];
+  if(i==N)return false;destination[i]='\0';for(++i;i<N;++i)destination[i]='\0';return true;
  }
  bool transact(const void* request,uint32_t request_bytes,uint32_t id,service::Operation operation,
                uint8_t* payload,uint32_t capacity,uint32_t* payload_bytes) noexcept {
