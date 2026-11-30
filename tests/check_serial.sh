@@ -49,6 +49,7 @@ for marker in \
   'SOSOS: PASS: parent-scoped ProcessList exposes only direct child PIDs' \
   'SOSOS: PASS: Ring 3 filesystem service started' \
   'SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution' \
+  'SOSOS: PASS: FileSystem crash, reap, restart, and recovery' \
   'SOSOS: PASS: Ring 3 system manager registered filesystem and console services' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
