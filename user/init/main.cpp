@@ -45,7 +45,9 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service capability transfer\n");return false;
  }
  alignas(sosos::service::MessageHeader) uint8_t message[64U];
+ write_status("SOSOS: DEBUG: waiting service Hello\n");
  const auto received=sosos::user::syscall(10U,manager_endpoint,reinterpret_cast<uint64_t>(message),sizeof(message),1000U);
+ write_status("SOSOS: DEBUG: service Hello receive returned\n");write_number(received.value);
  const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(message);
  if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(*header))||
     !sosos::service::valid(*header)||header->service!=service_id||
@@ -53,12 +55,14 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service Hello handshake\n");return false;
  }
+ write_status("SOSOS: DEBUG: service Hello validated\n");
  if(!registry->register_service(service_id,pid,manager_endpoint)||
     !registry->set_state(service_id,pid,sosos::services::RegistryState::Running)){
   (void)registry->unregister_service(service_id,pid);
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service registry insert\n");return false;
  }
+ write_status("SOSOS: DEBUG: service registry insert complete\n");
  instance->handle=child.value;instance->pid=pid;instance->manager_endpoint=manager_endpoint;instance->service_id=service_id;
  return true;
 }
