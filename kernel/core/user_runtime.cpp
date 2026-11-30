@@ -291,7 +291,8 @@ bool user_process_ipc_self_test() noexcept {
 
  // If a parent exits without reaping its child, destroying the parent must
  // transfer the child's wait/reap authority to kernel PID 0.
- uint8_t orphan_parent_image[256]{},orphan_child_image[32]{};
+ uint8_t orphan_parent_image[256],orphan_child_image[32];
+ for(uint32_t i=0U;i<256U;++i)orphan_parent_image[i]=0U;
  const uint32_t orphan_child_size=build_child_exit(orphan_child_image,42U);
  const uint32_t orphan_parent_size=build_parent_orphan(orphan_parent_image,orphan_child_size);
  if(orphan_parent_size==0U||orphan_parent_size>128U)return false;
