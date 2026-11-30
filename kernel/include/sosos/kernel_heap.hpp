@@ -75,7 +75,7 @@ public:
             return true;
         }
 
-        return release_large(pointer, user_address);
+        return release_large(user_address);
     }
 
 private:
@@ -219,7 +219,7 @@ private:
         return base + sizeof(Header);
     }
 
-    bool release_large(void* pointer, uintptr_t user_address) noexcept {
+    bool release_large(uintptr_t user_address) noexcept {
         const uintptr_t arena_begin = reinterpret_cast<uintptr_t>(
             allocator_->page_address(allocator_->first_page()));
         if (user_address < arena_begin + sizeof(Header)) return false;
