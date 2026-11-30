@@ -10,7 +10,7 @@ ASFLAGS := --target=x86_64-elf -ffreestanding -fno-pic -fno-pie
 USER_CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -mcmodel=small -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include
 KERNEL_OBJS := $(BUILD_DIR)/entry.o $(BUILD_DIR)/gdt.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/tss.o $(BUILD_DIR)/main.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/idt.o $(BUILD_DIR)/pit.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/process.o $(BUILD_DIR)/ipc.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/user_runtime.o $(BUILD_DIR)/sos_runtime.o $(BUILD_DIR)/ata_pio.o $(BUILD_DIR)/user_entry.o $(BUILD_DIR)/init_image.o
 .PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-storage-foundation test-shell test-vfs test-fat32 toolchain-info
-all: $(BUILD_DIR)/sosos.img
+all: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
 $(BUILD_DIR):
 	mkdir -p $@
 $(BUILD_DIR)/entry.o: kernel/arch/x86_64/entry.S | $(BUILD_DIR)
@@ -59,6 +59,8 @@ $(BUILD_DIR)/stage2.bin: boot/bios/stage2.S boot/bios/stage2.ld $(BUILD_DIR)/lay
 	$(OBJCOPY) -O binary $(BUILD_DIR)/stage2.elf $@
 $(BUILD_DIR)/sosos.img: $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin tools/mkimage.py
 	python3 tools/mkimage.py $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin $@
+$(BUILD_DIR)/storage.img: $(BUILD_DIR)/init.sos $(BUILD_DIR)/console.sos tools/mkfat32.py
+	python3 tools/mkfat32.py $@ --file INIT.SOS=$(BUILD_DIR)/init.sos --file CONSOLE.SOS=$(BUILD_DIR)/console.sos
 verify: $(BUILD_DIR)/sosos.img
 	sh tests/check_image.sh $(BUILD_DIR)/sosos.img $(READELF)
 	sh tests/check_kernel_elf.sh $(BUILD_DIR)/sosos-kernel.elf $(READELF)
@@ -76,9 +78,9 @@ test-vmm-paging: $(BUILD_DIR)/test-vmm-paging
 	$(BUILD_DIR)/test-vmm-paging
 test-static: test-storage-foundation test-shell test-vfs test-fat32 verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image
 	python3 -m unittest discover -s tests -p 'test_*.py' -v
-test-qemu: $(BUILD_DIR)/sosos.img
+test-qemu: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
 	command -v $(QEMU) >/dev/null || { echo 'QEMU is required for test-qemu' >&2; exit 127; }
-	timeout 12s $(QEMU) -machine pc,accel=tcg -cpu qemu64 -m 128M -drive format=raw,file=$(BUILD_DIR)/sosos.img -display none -monitor none -serial file:$(BUILD_DIR)/serial.log -no-reboot -no-shutdown -d int,cpu_reset -D $(BUILD_DIR)/qemu-debug.log || test $$? -eq 124
+	timeout 12s $(QEMU) -machine pc,accel=tcg -cpu qemu64 -m 128M -drive format=raw,file=$(BUILD_DIR)/sosos.img -drive if=ide,index=1,format=raw,file=$(BUILD_DIR)/storage.img -display none -monitor none -serial file:$(BUILD_DIR)/serial.log -no-reboot -no-shutdown -d int,cpu_reset -D $(BUILD_DIR)/qemu-debug.log || test $$? -eq 124
 	sh tests/check_serial.sh $(BUILD_DIR)/serial.log
 test: test-static test-qemu
 toolchain-info:
