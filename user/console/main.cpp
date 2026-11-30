@@ -113,12 +113,12 @@ bool process_list(void*) noexcept {
  uint32_t ids[4U]{},count=0U;
  const auto listed=sosos::user::process_list(ids,4U,&count);
  if(!listed.ok())return false;
- if(count==0U)return diagnostic("no child processes\\n"),true;
+ if(count==0U)return diagnostic("no child processes\n"),true;
  for(uint32_t i=0U;i<count;++i){
   char line[24U];uint32_t digits=0U,value=ids[i];char reverse[12U];uint32_t n=0U;
   do{reverse[n++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&n<sizeof(reverse));
   line[digits++]='P';line[digits++]='I';line[digits++]='D';line[digits++]=' ';
-  while(n!=0U)line[digits++]=reverse[--n];line[digits++]='\\n';
+  while(n!=0U)line[digits++]=reverse[--n];line[digits++]='\n';
   if(!sosos::user::console_write(line,digits).ok())return false;
  }
  return true;
