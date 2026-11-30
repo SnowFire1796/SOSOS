@@ -4,6 +4,10 @@
 #include "sosos/process.hpp"
 #include "sosos/vmm_paging.hpp"
 #include "sosos/user_runtime.hpp"
+#include "sosos/ata_pio.hpp"
+
+extern "C" const uint8_t sosos_init_image_start[];
+extern "C" const uint8_t sosos_init_image_end[];
 
 namespace sosos {
 namespace {
@@ -216,6 +220,37 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::serial_write("SOSOS: FAIL: native .sos loader/runtime self-test\n");
         sosos::halt_forever();
     }
+    sosos::storage::ata::Device primary_disk{};
+    if(sosos::storage::ata::identify(0U,&primary_disk)){
+        uint8_t boot_sector[512U];
+        const auto block=sosos::storage::ata::as_block_device(primary_disk);
+        if(sosos::storage::read(block,0U,1U,boot_sector)&&
+           boot_sector[510U]==0x55U&&boot_sector[511U]==0xAAU)
+            sosos::serial_write("SOSOS: PASS: ATA PIO IDENTIFY and boot-sector read\n");
+        else
+            sosos::serial_write("SOSOS: WARN: ATA PIO disk found but boot-sector validation failed\n");
+    }else{
+        sosos::serial_write("SOSOS: WARN: no primary-master ATA device detected\n");
+    }
+    const uint64_t init_size=reinterpret_cast<uint64_t>(sosos_init_image_end)-
+                             reinterpret_cast<uint64_t>(sosos_init_image_start);
+    const char* init_argv[1U]={"init"};
+    const char* init_env[1U]={"MODE=boot"};
+    const sosos::ProcessHandle init_process=sosos::process_spawn_sos(
+        sosos_init_image_start,init_size,init_argv,1U,init_env,1U);
+    if(init_process==0U){
+        sosos::serial_write("SOSOS: FAIL: Ring 3 Init process could not be created\n");
+        sosos::halt_forever();
+    }
+    sosos::scheduler_start();
+    int64_t init_status=-1;
+    if(!sosos::process_is_exited(init_process)||
+       !sosos::process_exit_code(init_process,&init_status)||init_status!=0||
+       !sosos::process_reap(init_process,0U,&init_status)||init_status!=0){
+        sosos::serial_write("SOSOS: FAIL: Init service startup, child supervision, or reap failed\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: PASS: Ring 3 Init spawned console service, waited, and reaped child\n");
     sosos::serial_write("SOSOS: BOOT TEST COMPLETE\n");
     sosos::halt_forever();
 }
