@@ -168,7 +168,7 @@ bool copy_user(SpaceSlot& space, uint64_t user_address, void* kernel_buffer,
     return true;
 }
 bool validate_space_ownership(SpaceSlot& space) noexcept {
-    if (space.mapping_count > kMappingCapacity ||
+    if (space.mapping_count > kMappingCapacity || space.root == space.pdpt ||
         !pmm_page_is_allocated(space.root) ||
         !pmm_page_is_allocated(space.pdpt)) return false;
     uint64_t* root = table(space.root);
@@ -183,7 +183,8 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
     if ((pdpt_entry & (kUser | kWritable)) != (kUser | kWritable) ||
         (pdpt_entry & vmm::kLargePage) != 0U) return false;
     const uint64_t pd_physical = pdpt_entry & vmm::kPhysicalAddressMask;
-    if (!pmm_page_is_allocated(pd_physical)) return false;
+    if (pd_physical == space.root || pd_physical == space.pdpt ||
+        !pmm_page_is_allocated(pd_physical)) return false;
     uint64_t* pd = table(pd_physical);
     if (pd == nullptr) return false;
 
@@ -195,7 +196,15 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
         if ((pd_entry & (kUser | kWritable)) != (kUser | kWritable) ||
             (pd_entry & vmm::kLargePage) != 0U) return false;
         const uint64_t pt_physical = pd_entry & vmm::kPhysicalAddressMask;
-        if (!pmm_page_is_allocated(pt_physical)) return false;
+        if (pt_physical == space.root || pt_physical == space.pdpt ||
+            pt_physical == pd_physical || !pmm_page_is_allocated(pt_physical))
+            return false;
+        for (uint32_t previous = 0U; previous < di; ++previous) {
+            const uint64_t previous_entry = pd[previous];
+            if ((previous_entry & kPresent) != 0U &&
+                (previous_entry & vmm::kPhysicalAddressMask) == pt_physical)
+                return false;
+        }
         uint64_t* pt = table(pt_physical);
         if (pt == nullptr) return false;
 
@@ -208,7 +217,15 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
             const uint64_t permissions = entry & (kUser | kWritable | kNoExecute);
             if (!valid_user_page(virtual_address, permissions)) return false;
             const uint64_t physical = entry & vmm::kPhysicalAddressMask;
-            if (!pmm_page_is_allocated(physical)) return false;
+            if (physical == space.root || physical == space.pdpt ||
+                physical == pd_physical || physical == pt_physical ||
+                !pmm_page_is_allocated(physical)) return false;
+            for (uint32_t table_index = 0U; table_index < 512U; ++table_index) {
+                const uint64_t candidate = pd[table_index];
+                if ((candidate & kPresent) != 0U &&
+                    (candidate & vmm::kPhysicalAddressMask) == physical)
+                    return false;
+            }
 
             uint32_t record = kMappingCapacity;
             for (uint32_t i = 0U; i < space.mapping_count; ++i) {
