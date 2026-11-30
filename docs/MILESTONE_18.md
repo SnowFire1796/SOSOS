@@ -11,7 +11,7 @@ The kernel remains a mechanism layer. User-space services own policy and higher-
 
 - A bounded block-device contract with mandatory 512-byte sectors, overflow-safe LBA range validation, and separate read/write capability checks.
 - A fixed-capacity RAM filesystem implementation with directories, files, bounded names and file sizes, path resolution, create/list/stat/read/write/unlink, non-empty-directory protection, and a VFS operations adapter.
-- FAT32 BPB and geometry validation, cluster-to-LBA conversion, FAT entry addressing, bounded cluster-chain traversal, and a mounted-volume root-directory 8.3 file reader with capacity and chain bounds. Recursive directories, LFN, and writes remain outstanding.
+- FAT32 BPB and geometry validation, cluster-to-LBA conversion, FAT entry addressing, bounded cluster-chain traversal, root-directory 8.3 file read/replacement, and a deterministic FAT32 superfloppy image builder. QEMU boots a separate ATA disk and loads `INIT.SOS` from its FAT32 root. Recursive directories, LFN, and writes remain outstanding.
 - A small native user ABI wrapper header, a versioned service-message protocol, and a user-visible endpoint-creation syscall that grants the caller an explicit rights mask.
 - A bounded service-supervision state machine with explicit restart policy and retry limits.
 - A VFS mount table with longest-prefix routing and a shell command lexer with quoted arguments and path normalization primitives.
