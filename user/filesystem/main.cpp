@@ -49,7 +49,14 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  for(auto& slot:open_files){slot.used=false;slot.generation=generation;slot.access=0U;slot.path[0]='\0';}
  sosos::user_abi::StorageInfo welcome_info{};
  static constexpr uint8_t welcome[]="SOSOS FAT32 FileSystem service";
- const bool welcome_exists=sosos::user::storage_stat("/README.TXT",&welcome_info).ok();
+ sosos::user::Result stat_result{-2};
+ for(uint32_t retry=0U;retry<100000U;++retry){
+  stat_result=sosos::user::storage_stat("/README.TXT",&welcome_info);
+  if(stat_result.value!=-2)break;
+  (void)sosos::user::yield();
+ }
+ if(stat_result.value==-2)return 46;
+ const bool welcome_exists=stat_result.ok();
  if(!welcome_exists||welcome_info.type!=2U||welcome_info.size!=sizeof(welcome)-1U){
   if(welcome_exists&&!sosos::user::storage_remove("/README.TXT").ok())return 42;
   if(!sosos::user::storage_create("/README.TXT",2U).ok()){static constexpr char failure[]="SOSOS: FS FAIL: README create\n";(void)sosos::user::console_write(failure,sizeof(failure)-1U);return 42;}
