@@ -375,7 +375,8 @@ private:
   }
   uint8_t data[kSectorBytes];if(!read_sector(device_,geometry_,sector,data))return false;
   data[offset]=0xE5U;if(!write_sector(sector,data))return false;
-  return first<2U||free_chain(first);
+  if(first>=2U&&!free_chain(first))return false;
+  return sosos::storage::flush(device_);
  }
  bool short_name(const char* component,uint32_t length,char output[11U]) const noexcept {
   if(component==nullptr||output==nullptr||length==0U)return false;
