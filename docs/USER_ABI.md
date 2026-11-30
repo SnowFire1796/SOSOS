@@ -49,6 +49,9 @@
 | 10 | IpcReceiveTimed | Same as IpcReceive; R10 is the timeout in PIT ticks, returning -4 on expiry |
 | 11 | IpcCancel | RDI=endpoint, RSI=target process ID; requires Cancel right and returns -5 to the cancelled waiter |
 | 12 | ProcessSpawnSos | RDI=image, RSI=image size (64–65536), RDX=argv pointer vector, R10=argc, R8=envp pointer vector, R9=envc; returns a child handle. Each vector has at most eight user string pointers; each NUL-terminated string is at most 127 bytes. |
+| 13 | EndpointCreate | RDI=initial endpoint rights; returns a process-owned endpoint handle or a negative error. |
+| 14 | ProcessGetId | RDI=child process handle; returns the child PID only when the caller is its parent. |
+| 15 | ProcessStatus | RDI=child process handle, RSI=writable user pointer to int64 exit code; returns 0 while running or 1 after exit, and writes the exit code after exit. Parent-only.
 
 The dispatcher uses -1 for invalid arguments, -2 for denied/unavailable operations, -3 for user-memory faults, -4 for timeout, and -5 for cancellation. These values are prototype-specific, not a standardized error namespace.
 
@@ -62,7 +65,7 @@ The current message contains a kernel-assigned sender process ID, a 32-bit messa
 - The process and address-space managers use fixed-capacity tables. The current process test manager holds at most four process records; the address-space manager holds eight roots; the scheduler has sixteen thread slots.
 - Legacy ProcessSpawn still accepts a raw in-memory code image of at most one 4 KiB page for compatibility with the bring-up tests. ProcessSpawnSos additionally loads the experimental native .sos v1 format from an in-memory image, constructs argv/envp and a minimal auxiliary vector, and starts the program at its declared entry offset.
 - User mappings are restricted to the 1–2 GiB virtual window; there is no general virtual-memory layout or demand paging.
-- ProcessSpawn copies a bounded raw code image into a child. ProcessSpawnSos validates and loads the fixed-layout x86-64 .sos v1 format. WaitProcess blocks until an authorized child exits; ReapProcess releases the completed child and returns its exit code. There is no ELF loader, relocation, PIE, dynamic linking, filesystem-backed loader, endpoint creation/grant-management syscall, or networking.
+- ProcessSpawn copies a bounded raw code image into a child. ProcessSpawnSos validates and loads the fixed-layout x86-64 .sos v1 format. WaitProcess blocks until an authorized child exits; ReapProcess releases the completed child and returns its exit code. There is no ELF loader, relocation, PIE, dynamic linking, or filesystem-backed executable loader. EndpointCreate and attenuating IpcTransfer are implemented, but the capability model remains a narrow prototype; there is no networking.
 - IPC has fixed-capacity endpoint/grant/waiter tables and queues. Send and Receive have blocking and timed variants; timed calls use R10 PIT ticks and return -4 on expiry. IpcCancel requires the endpoint Cancel right and returns -5 to the cancelled waiter. IpcTransfer delegates only a subset of the caller's existing rights.
 - The current grant table is a narrow kernel-managed endpoint-right mechanism, not a general user-visible object-capability model. Initial grants are kernel-managed; transfer is attenuating and cancellation is capability-gated.
 - Synchronous CPL3 exceptions are converted into process exit in the tested path; the deliberately armed private-page probe is recovered in place. Kernel-mode faults, NMI, double fault, and machine check remain fatal.
