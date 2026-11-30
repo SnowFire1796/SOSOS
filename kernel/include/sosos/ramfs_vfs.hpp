@@ -5,7 +5,7 @@
 namespace sosos::storage {
 template<uint32_t Nodes,uint32_t FileBytes,uint32_t NameBytes>
 bool ramfs_stat(void* context,const char* path,FileInfo* out) noexcept {
- if(context==nullptr||out==nullptr)return false;using Fs=RamFs<Nodes,FileBytes,NameBytes>;typename Fs::Entry entry{};
+ if(context==nullptr||out==nullptr)return false;using Fs=RamFs<Nodes,FileBytes,NameBytes>;typename Fs::Entry entry;
  if(static_cast<Fs*>(context)->stat(path,&entry)!=FsError::None)return false;
  out->type=static_cast<uint32_t>(entry.type);out->size=entry.size;out->opaque=entry.handle;return true;
 }
