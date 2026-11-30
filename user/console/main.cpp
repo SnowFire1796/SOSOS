@@ -16,5 +16,6 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(!sent.ok())return 22;
  static constexpr char message[]="SOSOS: PASS: Ring 3 console service started\n";
  const auto written=sosos::user::console_write(message,static_cast<uint32_t>(sizeof(message)-1U));
- return written.ok()?0:23;
+ if(!written.ok())return 23;
+ for(;;)(void)sosos::user::yield();
 }
