@@ -25,8 +25,11 @@ void store64(uint8_t* destination,uint64_t value) noexcept {
 }
 
 bool user_process_sos_self_test() noexcept {
-    uint8_t image[129U]{};
-    sos_image::Header header{};
+    uint8_t image[129U];
+    for(uint32_t i=0U;i<129U;++i)image[i]=0U;
+    sos_image::Header header;
+    auto* header_zero=reinterpret_cast<uint8_t*>(&header);
+    for(uint32_t i=0U;i<sizeof(header);++i)header_zero[i]=0U;
     for (uint32_t i = 0U; i < sizeof(sos_image::kMagic); ++i)
         header.magic[i] = sos_image::kMagic[i];
     header.version = sos_image::kVersion;
@@ -76,7 +79,8 @@ bool user_process_sos_self_test() noexcept {
     serial_write("SOSOS: PASS: native .sos validation, W^X segments, Ring 3 entry, argv/envp stack, and reap\n");
 
     // Exercise ProcessSpawnSos through the user-visible syscall ABI.
-    uint8_t launch_data[512U]{};
+    uint8_t launch_data[512U];
+    for(uint32_t i=0U;i<512U;++i)launch_data[i]=0U;
     for(uint32_t i=0U;i<sizeof(image);++i)launch_data[i]=image[i];
     constexpr uint64_t argv_vector=kUserDataAddress+0x100U;
     constexpr uint64_t env_vector=kUserDataAddress+0x110U;
@@ -91,7 +95,8 @@ bool user_process_sos_self_test() noexcept {
     for(uint32_t i=0U;i<sizeof(syscall_environment);++i)
         launch_data[0x1A0U+i]=static_cast<uint8_t>(syscall_environment[i]);
 
-    uint8_t parent_code[256U]{};
+    uint8_t parent_code[256U];
+    for(uint32_t i=0U;i<256U;++i)parent_code[i]=0U;
     uint32_t n=0U;
     mov_imm64(parent_code,n,0xBFU,kUserDataAddress);
     mov_imm64(parent_code,n,0xBEU,sizeof(image));
