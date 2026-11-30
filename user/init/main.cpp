@@ -12,6 +12,7 @@ void write_status(const char* text) noexcept;
 constexpr uint8_t kSendRight=1U;
 constexpr uint8_t kReceiveRight=2U;
 struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;uint16_t service_id; };
+uint8_t sample_image[4096U];
 uint32_t decimal(char* output,uint64_t value) noexcept {
  char reverse[24];uint32_t count=0U;
  do{reverse[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<24U);
@@ -98,6 +99,26 @@ bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  if(!listed||!files.remove("/BOOT.TXT")||!files.remove("/BOOTDIR"))return false;
  return true;
 }
+bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
+ sosos::user::FileClient files(requests,responses);
+ sosos::service::filesystem::InfoPayload info;
+ if(!files.stat("/SAMPLE.SOS",&info)||info.type!=2U||info.size<sizeof(sosos::sos_image::Header)||
+    info.size>sizeof(sample_image))return false;
+ uint32_t handle=0U;if(!files.open("/SAMPLE.SOS",1U,&handle))return false;
+ uint32_t offset=0U;bool loaded=true;
+ while(offset<info.size){
+  uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
+  if(!files.read(handle,offset,sample_image+offset,amount,&count)||count!=amount){loaded=false;break;}
+  offset+=count;
+ }
+ const bool closed=files.close(handle);if(!loaded||!closed)return false;
+ const char* arguments[1U]={"/SAMPLE.SOS"};
+ const auto child=sosos::user::spawn_sos(sample_image,info.size,arguments,1U,nullptr,0U);
+ if(!child.ok())return false;
+ const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
+ const auto status=sosos::user::reap_process(static_cast<uint64_t>(child.value));
+ return waited.ok()&&status.ok()&&status.value==0;
+}
 void write_status(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;
  (void)sosos::user::console_write(text,length);
@@ -139,6 +160,10 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: Ring 3 filesystem IPC smoke test\n");return 53;
  }
  write_status("SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove\n");
+ if(!disk_sos_smoke_test(static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value))){
+  write_status("SOSOS: FAIL: FAT32 disk .sos load and execution\\n");return 55;
+ }
+ write_status("SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution\\n");
  while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
        "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),static_cast<uint64_t>(manager.value),
        static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry)){
