@@ -145,7 +145,7 @@ $(BUILD_DIR)/test-shell: tests/test_shell.cpp user/include/sosos/shell.hpp | $(B
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include $< -o $@
 test-shell: $(BUILD_DIR)/test-shell
 	$(BUILD_DIR)/test-shell
-$(BUILD_DIR)/test-vfs: tests/test_vfs.cpp kernel/include/sosos/vfs.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/test-vfs: tests/test_vfs.cpp kernel/include/sosos/vfs.hpp kernel/include/sosos/ramfs_vfs.hpp kernel/include/sosos/ramfs.hpp | $(BUILD_DIR)
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Ikernel/include $< -o $@
 test-vfs: $(BUILD_DIR)/test-vfs
 	$(BUILD_DIR)/test-vfs
