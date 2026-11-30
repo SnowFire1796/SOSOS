@@ -110,6 +110,34 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     }
     sosos::serial_write("SOSOS: PASS: buddy allocator and kernel heap allocation/free\n");
 
+    const uint64_t slab_free_before = sosos::pmm_free_pages();
+    void* slab_probe[130U]{};
+    for (uint32_t i = 0U; i < 130U; ++i) {
+        slab_probe[i] = sosos::pmm_heap_allocate(16U);
+        if (slab_probe[i] == nullptr ||
+            (reinterpret_cast<uintptr_t>(slab_probe[i]) & 0x0FU) != 0U) {
+            sosos::serial_write("SOSOS: FAIL: kernel slab allocation or alignment\n");
+            sosos::halt_forever();
+        }
+    }
+    if (sosos::pmm_free_pages() + 2U != slab_free_before ||
+        sosos::pmm_heap_release(static_cast<uint8_t*>(slab_probe[0]) + 1U)) {
+        sosos::serial_write("SOSOS: FAIL: kernel slab page accounting or invalid free\n");
+        sosos::halt_forever();
+    }
+    for (void* object : slab_probe) {
+        if (!sosos::pmm_heap_release(object)) {
+            sosos::serial_write("SOSOS: FAIL: kernel slab release\n");
+            sosos::halt_forever();
+        }
+    }
+    if (sosos::pmm_heap_release(slab_probe[0]) ||
+        sosos::pmm_free_pages() != slab_free_before) {
+        sosos::serial_write("SOSOS: FAIL: kernel slab reclamation or double-free rejection\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: PASS: kernel slab allocation, alignment, reclamation, and PMM accounting\n");
+
     sosos::serial_write("SOSOS: installing kernel GDT and TSS\n");
     if (!sosos::tss_init() || !sosos::tss_self_test()) {
         sosos::serial_write("SOSOS: FATAL: TSS initialization or descriptor validation failed\n");
