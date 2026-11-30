@@ -128,6 +128,11 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(argc<4U){diagnostic("SOSOS: CONSOLE FAIL: argc\n");return 20;}
  const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),responses=parse_handle(argv[3]);
  if(manager==0U||requests==0U||responses==0U){diagnostic("SOSOS: CONSOLE FAIL: endpoint parse\n");return 21;}
+ sosos::user_abi::StorageInfo storage_probe{};
+ if(sosos::user::storage_stat("/README.TXT",&storage_probe).value!=-2){
+  diagnostic("SOSOS: FAIL: Console received undelegated storage access\n");return 46;
+ }
+ diagnostic("SOSOS: PASS: Console denied direct storage access\n");
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::Console),
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
