@@ -104,9 +104,10 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  if(ok) ok=address_space_copy_to_user(space,kUserCodeAddress,image,image_size);
  if(ok) ok=address_space_protect_page(space,kUserCodeAddress,vmm::kUser);
  if(!ok){serial_write("SOSOS: ERROR: process address-space mapping failed\n");(void)address_space_destroy(space);return 0U;}
+ const uint32_t new_process_id=allocate_process_id();
+ if(new_process_id==0U){(void)address_space_destroy(space);return 0U;}
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
- process.isolation_fault_seen=false; process.process_id=allocate_process_id();
- if(process.process_id==0U){(void)address_space_destroy(space);return 0U;}
+ process.isolation_fault_seen=false; process.process_id=new_process_id;
  process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
