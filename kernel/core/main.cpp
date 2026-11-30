@@ -6,6 +6,7 @@
 #include "sosos/user_runtime.hpp"
 #include "sosos/ata_pio.hpp"
 #include "sosos/fat32.hpp"
+#include "sosos/storage_service.hpp"
 #include "sosos/sos_image.hpp"
 
 extern "C" const uint8_t sosos_init_image_start[];
@@ -246,23 +247,19 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     const uint8_t* init_image=sosos_init_image_start;
     uint64_t init_size=reinterpret_cast<uint64_t>(sosos_init_image_end)-
                        reinterpret_cast<uint64_t>(sosos_init_image_start);
-    sosos::storage::ata::Device storage_disk{};
-    if(sosos::storage::ata::identify(1U,&storage_disk)){
-        sosos::storage::fat32::Volume volume;
-        const auto block=sosos::storage::ata::as_block_device(storage_disk);
-        const char init_name[11U]={'I','N','I','T',' ',' ',' ',' ','S','O','S'};
+    if(sosos::storage::service::initialize()){
         uint32_t loaded_size=0U;
-        if(volume.mount(block,0U)&&volume.read_root_file(init_name,sosos_disk_init_buffer,
-                                                         sizeof(sosos_disk_init_buffer),&loaded_size)&&
+        if(sosos::storage::service::read_whole("/INIT.SOS",sosos_disk_init_buffer,
+                                               sizeof(sosos_disk_init_buffer),&loaded_size)&&
            loaded_size>=sizeof(sosos::sos_image::Header)){
             init_image=sosos_disk_init_buffer;
             init_size=loaded_size;
             sosos::serial_write("SOSOS: PASS: FAT32 INIT.SOS loaded from ATA PIO disk\n");
         }else{
-            sosos::serial_write("SOSOS: WARN: secondary ATA disk found but FAT32 INIT.SOS load failed\\n");
+            sosos::serial_write("SOSOS: WARN: secondary ATA disk found but FAT32 INIT.SOS load failed\n");
         }
     }else{
-        sosos::serial_write("SOSOS: WARN: no secondary ATA disk; using embedded Init image\\n");
+        sosos::serial_write("SOSOS: WARN: no secondary ATA disk; using embedded Init image\n");
     }
     const char* init_argv[1U]={"init"};
     const char* init_env[1U]={"MODE=boot"};
