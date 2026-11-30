@@ -137,6 +137,28 @@ void reap_service(ServiceInstance* service,sosos::services::Registry* registry) 
  (void)sosos::user::wait_process(static_cast<uint64_t>(service->handle));
  (void)sosos::user::reap_process(static_cast<uint64_t>(service->handle));
 }
+bool filesystem_restart_test(ServiceInstance* filesystem,sosos::services::Registry* registry,
+                             uint64_t manager,uint64_t requests,uint64_t responses,
+                             const uint8_t* image,uint32_t image_size) noexcept {
+ if(filesystem==nullptr||registry==nullptr||image==nullptr||image_size==0U)return false;
+ const sosos::service::MessageHeader shutdown{sosos::service::kProtocolVersion,
+  static_cast<uint16_t>(sosos::service::Service::FileSystem),
+  static_cast<uint16_t>(sosos::service::Operation::Shutdown),0xF532U,0U,0};
+ if(!sosos::user::ipc_send(requests,&shutdown,sizeof(shutdown)).ok())return false;
+ bool exited=false;int64_t exit_code=-1;
+ for(uint32_t attempt=0U;attempt<20000U;++attempt){
+  const auto status=sosos::user::process_status(static_cast<uint64_t>(filesystem->handle),&exit_code);
+  if(!status.ok())return false;
+  if(status.value==1){exited=true;break;}
+  (void)sosos::user::yield();
+ }
+ if(!exited||exit_code!=99)return false;
+ reap_service(filesystem,registry);
+ if(!start_service(filesystem,image,image_size,"filesystem","SERVICE=filesystem",
+    static_cast<uint16_t>(sosos::service::Service::FileSystem),manager,
+    requests,kReceiveRight,responses,kSendRight,registry))return false;
+ return filesystem_smoke_test(requests,responses);
+}
 }
 extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noexcept {
  sosos::services::Registry registry;
@@ -161,6 +183,12 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: Ring 3 filesystem IPC smoke test\n");return 53;
  }
  write_status("SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove\n");
+ if(!filesystem_restart_test(&filesystem,&registry,static_cast<uint64_t>(manager.value),
+    static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),
+    sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start))){
+  write_status("SOSOS: FAIL: FileSystem crash/restart recovery test\\n");return 56;
+ }
+ write_status("SOSOS: PASS: FileSystem crash, reap, restart, and recovery\\n");
  if(!disk_sos_smoke_test(static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value))){
   write_status("SOSOS: FAIL: FAT32 disk .sos load and execution\n");return 55;
  }
