@@ -73,6 +73,41 @@ int main() {
     assert(heap_allocator.add_free_range(0U, 128U));
     sosos::memory::KernelHeap heap;
     assert(heap.initialize(&heap_allocator));
+
+    // Small-object slab classes share pages and return fully empty slabs to
+    // the buddy allocator. Every returned object remains 16-byte aligned.
+    void* tiny[130U]{};
+    for (uint32_t i = 0U; i < 130U; ++i) {
+        tiny[i] = heap.allocate(16U);
+        assert(tiny[i] != nullptr);
+        assert((reinterpret_cast<uintptr_t>(tiny[i]) & 0x0FU) == 0U);
+        std::memset(tiny[i], static_cast<int>(i & 0xFFU), 16U);
+    }
+    assert(heap_allocator.free_pages() == 126U);
+    assert(!heap.release(static_cast<uint8_t*>(tiny[0]) + 1U));
+    for (void* object : tiny) assert(heap.release(object));
+    assert(!heap.release(tiny[0]));
+    assert(heap_allocator.free_pages() == 128U);
+
+    const uint64_t slab_sizes[7U] = {16U, 48U, 96U, 192U, 384U, 768U, 1536U};
+    void* class_objects[7U]{};
+    for (uint32_t i = 0U; i < 7U; ++i) {
+        class_objects[i] = heap.allocate(slab_sizes[i]);
+        assert(class_objects[i] != nullptr);
+        assert((reinterpret_cast<uintptr_t>(class_objects[i]) & 0x0FU) == 0U);
+        std::memset(class_objects[i], 0x5A, static_cast<size_t>(slab_sizes[i]));
+    }
+    assert(heap_allocator.free_pages() == 121U);
+    for (void* object : class_objects) assert(heap.release(object));
+    assert(heap_allocator.free_pages() == 128U);
+
+    // Requests above the largest slab class still use checked buddy blocks.
+    void* just_above_slab = heap.allocate(2049U);
+    assert(just_above_slab != nullptr);
+    assert((reinterpret_cast<uintptr_t>(just_above_slab) & 0x0FU) == 0U);
+    assert(heap.release(just_above_slab));
+    assert(heap_allocator.free_pages() == 128U);
+
     void* p = heap.allocate(7000U);
     assert(p != nullptr);
     assert((reinterpret_cast<uintptr_t>(p) & 0x0FU) == 0U);
@@ -153,5 +188,5 @@ int main() {
     }
     assert(stress.free_pages() == 256U);
 
-    std::cout << "PASS: buddy split/coalesce, fragmentation, exhaustion, metadata fault injection, randomized stress, aligned arena, and kernel heap ownership\n";
+    std::cout << "PASS: buddy split/coalesce, fragmentation, exhaustion, metadata fault injection, randomized stress, aligned arena, slab classes, and kernel heap ownership\n";
 }
