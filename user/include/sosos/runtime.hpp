@@ -27,5 +27,15 @@ inline Result block_info(user_abi::BlockInfo* info) noexcept{return syscall(19U,
 inline Result block_read(uint64_t lba,uint8_t* output,uint32_t count=1U) noexcept{return syscall(20U,lba,reinterpret_cast<uint64_t>(output),count);}
 inline Result block_write(uint64_t lba,const uint8_t* input,uint32_t count=1U) noexcept{return syscall(21U,lba,reinterpret_cast<uint64_t>(input),count);}
 inline Result block_flush() noexcept{return syscall(22U);}
+inline Result ipc_transfer(uint64_t endpoint,uint32_t target_process,uint8_t rights) noexcept{return syscall(6U,endpoint,target_process,rights);}
+inline Result console_write(const char* data,uint32_t length) noexcept{return syscall(2U,reinterpret_cast<uint64_t>(data),0U,length);}
+inline Result console_read(char* data,uint32_t capacity) noexcept{return syscall(16U,reinterpret_cast<uint64_t>(data),0U,capacity);}
+inline Result ipc_send(uint64_t endpoint,const void* data,uint32_t length) noexcept{return syscall(3U,endpoint,reinterpret_cast<uint64_t>(data),length);}
+inline Result ipc_receive(uint64_t endpoint,void* data,uint32_t capacity) noexcept{return syscall(4U,endpoint,reinterpret_cast<uint64_t>(data),capacity);}
+inline Result wait_process(uint64_t process) noexcept{return syscall(5U,process);}
+inline Result reap_process(uint64_t process) noexcept{return syscall(7U,process);}
+inline Result spawn_sos(const void* image,uint32_t bytes,const char* const* argv,uint32_t argc,const char* const* envp,uint32_t envc) noexcept {
+ return syscall(12U,reinterpret_cast<uint64_t>(image),bytes,reinterpret_cast<uint64_t>(argv),argc,reinterpret_cast<uint64_t>(envp),envc);
+}
 }
 #endif
