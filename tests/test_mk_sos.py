@@ -49,7 +49,7 @@ class SosPackTests(unittest.TestCase):
         self.assertEqual(fields[4], 0x3E)
         self.assertEqual(fields[6], len(image))
         self.assertEqual(fields[7], 0)
-        self.assertEqual(fields[10], 2)
+        self.assertEqual(fields[11], 2)
         self.assertEqual(fields[14], 4)
         self.assertEqual(fields[15], 2)
 
