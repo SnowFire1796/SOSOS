@@ -73,7 +73,7 @@ $(BUILD_DIR)/stage2.bin: boot/bios/stage2.S boot/bios/stage2.ld $(BUILD_DIR)/lay
 $(BUILD_DIR)/sosos.img: $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin tools/mkimage.py
 	python3 tools/mkimage.py $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin $@
 $(BUILD_DIR)/storage.img: $(BUILD_DIR)/init.sos $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos $(BUILD_DIR)/sample.sos tools/mkfat32.py
-	python3 tools/mkfat32.py $@ --file INIT.SOS=$(BUILD_DIR)/init.sos --file CONSOLE.SOS=$(BUILD_DIR)/console.sos --file FILESYSTEM.SOS=$(BUILD_DIR)/filesystem.sos --file SAMPLE.SOS=$(BUILD_DIR)/sample.sos
+	python3 tools/mkfat32.py $@ --file INIT.SOS=$(BUILD_DIR)/init.sos --file CONSOLE.SOS=$(BUILD_DIR)/console.sos --file FILESYS.SOS=$(BUILD_DIR)/filesystem.sos --file SAMPLE.SOS=$(BUILD_DIR)/sample.sos
 verify: $(BUILD_DIR)/sosos.img
 	sh tests/check_image.sh $(BUILD_DIR)/sosos.img $(READELF)
 	sh tests/check_kernel_elf.sh $(BUILD_DIR)/sosos-kernel.elf $(READELF)
