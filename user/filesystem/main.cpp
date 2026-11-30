@@ -44,7 +44,9 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(argc<4U)return 40;
  const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),responses=parse_handle(argv[3]);
  if(manager==0U||requests==0U||responses==0U)return 41;
- for(auto& slot:open_files){slot.used=false;slot.generation=1U;slot.access=0U;slot.path[0]='\0';}
+ const auto self_id=sosos::user::process_self_id();if(!self_id.ok()||self_id.value<=0)return 45;
+ uint16_t generation=static_cast<uint16_t>(static_cast<uint64_t>(self_id.value)&0xFFFFU);if(generation==0U)generation=1U;
+ for(auto& slot:open_files){slot.used=false;slot.generation=generation;slot.access=0U;slot.path[0]='\0';}
  sosos::user_abi::StorageInfo welcome_info{};
  if(!sosos::user::storage_stat("/README.TXT",&welcome_info).ok()){
   if(!sosos::user::storage_create("/README.TXT",1U).ok())return 42;
