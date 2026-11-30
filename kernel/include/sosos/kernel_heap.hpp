@@ -38,15 +38,21 @@ public:
             uint8_t* page = allocator_->page_address(slab.page);
             if (page == nullptr || slab.class_index >= kSlabClassCount ||
                 slab.block_size != kSlabSizes[slab.class_index] ||
-                slab.block_count != BuddyAllocator::kPageSize / slab.block_size ||
+                slab.block_count != (BuddyAllocator::kPageSize - sizeof(SlabHeader)) /
+                                    slab.block_size ||
                 slab.free_count > slab.block_count) return false;
+            const auto* header = reinterpret_cast<const SlabHeader*>(page);
+            if (header->magic != kSlabMagic || header->page != slab.page ||
+                header->class_index != slab.class_index) return false;
             const uintptr_t begin = reinterpret_cast<uintptr_t>(page);
             if (user_address < begin ||
                 user_address - begin >= BuddyAllocator::kPageSize) continue;
 
             const uintptr_t offset = user_address - begin;
-            if ((offset % slab.block_size) != 0U) return false;
-            const uint32_t slot = static_cast<uint32_t>(offset / slab.block_size);
+            if (offset < sizeof(SlabHeader)) return false;
+            const uintptr_t slot_offset = offset - sizeof(SlabHeader);
+            if ((slot_offset % slab.block_size) != 0U) return false;
+            const uint32_t slot = static_cast<uint32_t>(slot_offset / slab.block_size);
             if (slot >= slab.block_count) return false;
             const uint32_t word = slot / 64U;
             const uint32_t bit = slot % 64U;
@@ -56,7 +62,10 @@ public:
             slab.allocated[word] &= ~mask;
             ++slab.free_count;
             if (slab.free_count == slab.block_count) {
+                auto* mutable_header = reinterpret_cast<SlabHeader*>(page);
+                mutable_header->magic = 0U;
                 if (!allocator_->release(slab.page, 0U)) {
+                    mutable_header->magic = kSlabMagic;
                     slab.allocated[word] |= mask;
                     --slab.free_count;
                     return false;
@@ -75,6 +84,14 @@ private:
     static constexpr uint16_t kSlabSizes[kSlabClassCount] = {
         32U, 64U, 128U, 256U, 512U, 1024U, 2048U
     };
+
+    struct SlabHeader {
+        uint64_t magic;
+        uint32_t page;
+        uint8_t class_index;
+        uint8_t reserved[3];
+    };
+    static_assert(sizeof(SlabHeader) == 16U);
 
     struct SlabPage {
         uint32_t page;
@@ -97,6 +114,7 @@ private:
     static_assert(alignof(Header) == 16U);
 
     static constexpr uint64_t kMagic = 0x534F534F53484541ULL;
+    static constexpr uint64_t kSlabMagic = 0x534F534F534C4142ULL;
     BuddyAllocator* allocator_ = nullptr;
     SlabPage slabs_[kMaximumSlabPages]{};
 
@@ -132,10 +150,18 @@ private:
             selected->page = page;
             selected->block_size = kSlabSizes[class_index];
             selected->block_count = static_cast<uint16_t>(
-                BuddyAllocator::kPageSize / selected->block_size);
+                (BuddyAllocator::kPageSize - sizeof(SlabHeader)) /
+                selected->block_size);
             selected->free_count = selected->block_count;
             selected->class_index = class_index;
             selected->used = true;
+            auto* header = reinterpret_cast<SlabHeader*>(allocator_->page_address(page));
+            header->magic = kSlabMagic;
+            header->page = page;
+            header->class_index = class_index;
+            header->reserved[0] = 0U;
+            header->reserved[1] = 0U;
+            header->reserved[2] = 0U;
         }
 
         uint8_t* base = allocator_->page_address(selected->page);
@@ -147,7 +173,7 @@ private:
             if ((selected->allocated[word] & mask) == 0U) {
                 selected->allocated[word] |= mask;
                 --selected->free_count;
-                return base + slot * selected->block_size;
+                return base + sizeof(SlabHeader) + slot * selected->block_size;
             }
         }
         return nullptr;
