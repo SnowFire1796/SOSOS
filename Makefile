@@ -24,32 +24,34 @@ $(BUILD_DIR)/ata_pio.o: kernel/arch/x86_64/ata_pio.cpp kernel/include/sosos/ata_
 	$(CLANGXX) $(CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/user_entry.o: kernel/arch/x86_64/user_entry.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
+$(BUILD_DIR)/user_memory.o: user/runtime_memory.cpp | $(BUILD_DIR)
+	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/user_crt0.o: user/crt0.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/sample.o: user/sample/main.cpp user/include/sosos/runtime.hpp kernel/include/sosos/user_abi.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
-$(BUILD_DIR)/sample.elf: $(BUILD_DIR)/sample.o $(BUILD_DIR)/user_crt0.o user/linker/x86_64.ld
-	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/sample.o $(BUILD_DIR)/user_crt0.o -o $@
+$(BUILD_DIR)/sample.elf: $(BUILD_DIR)/sample.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
+	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/sample.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
 $(BUILD_DIR)/sample.sos: $(BUILD_DIR)/sample.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@
 $(BUILD_DIR)/console.o: user/console/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/file_client.hpp user/include/sosos/file_service_protocol.hpp user/include/sosos/shell_runtime.hpp kernel/include/sosos/vfs.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
-$(BUILD_DIR)/console.elf: $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o user/linker/x86_64.ld
-	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o -o $@
+$(BUILD_DIR)/console.elf: $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
+	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
 $(BUILD_DIR)/console.sos: $(BUILD_DIR)/console.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@
 $(BUILD_DIR)/filesystem.o: user/filesystem/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/file_service_protocol.hpp kernel/include/sosos/ramfs_vfs.hpp kernel/include/sosos/vfs.hpp kernel/include/sosos/ramfs.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
-$(BUILD_DIR)/filesystem.elf: $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/user_crt0.o user/linker/x86_64.ld
-	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/user_crt0.o -o $@
+$(BUILD_DIR)/filesystem.elf: $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
+	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
 $(BUILD_DIR)/filesystem.sos: $(BUILD_DIR)/filesystem.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@ --stack-pages=12
 $(BUILD_DIR)/init.o: user/init/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/service_registry.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
-$(BUILD_DIR)/init.elf: $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o user/linker/x86_64.ld
-	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o -o $@
+$(BUILD_DIR)/init.elf: $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
+	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
 $(BUILD_DIR)/init.sos: $(BUILD_DIR)/init.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@
 $(BUILD_DIR)/init_image.o: kernel/arch/x86_64/init_image.S $(BUILD_DIR)/init.sos | $(BUILD_DIR)
