@@ -44,5 +44,61 @@ inline bool read_cluster(const BlockDevice& d,const Geometry& g,uint32_t cluster
  uint32_t lba=0U;if(out==nullptr||!cluster_lba(g,cluster,&lba))return false;
  return read(d,g.partition_lba+lba,g.sectors_per_cluster,out);
 }
+class Volume {
+public:
+ bool mount(const BlockDevice& device,uint64_t partition_lba) noexcept {
+  uint8_t boot[kSectorBytes];if(!read(device,partition_lba,1U,boot))return false;
+  Geometry parsed{};if(!parse_bpb(boot,partition_lba,device.sector_count,&parsed))return false;
+  device_=device;geometry_=parsed;mounted_=true;return true;
+ }
+ bool mounted() const noexcept { return mounted_; }
+ const Geometry& geometry() const noexcept { return geometry_; }
+ bool read_root_file(const char short_name[11],void* output,uint32_t capacity,uint32_t* bytes_read) const noexcept {
+  if(!mounted_||short_name==nullptr||bytes_read==nullptr)return false;
+  uint32_t first=0U,size=0U;if(!find_root_file(short_name,&first,&size)||size>capacity||(size!=0U&&output==nullptr))return false;
+  *bytes_read=0U;if(size==0U)return true;
+  auto* dst=static_cast<uint8_t*>(output);uint32_t cluster=first,remaining=size;
+  for(uint32_t visited=0U;visited<geometry_.cluster_count&&remaining!=0U;++visited){
+   uint32_t lba=0U;if(!cluster_lba(geometry_,cluster,&lba))return false;
+   for(uint32_t s=0U;s<geometry_.sectors_per_cluster&&remaining!=0U;++s){
+    uint8_t sector[kSectorBytes];if(!read_sector(device_,geometry_,lba+s,sector))return false;
+    const uint32_t amount=remaining<kSectorBytes?remaining:kSectorBytes;
+    for(uint32_t i=0U;i<amount;++i)dst[*bytes_read+i]=sector[i];
+    *bytes_read+=amount;remaining-=amount;
+   }
+   if(remaining==0U)return true;
+   if(!next(cluster,&cluster))return false;
+  }
+  return false;
+ }
+private:
+ BlockDevice device_{};Geometry geometry_{};bool mounted_=false;
+ bool next(uint32_t cluster,uint32_t* result) const noexcept {
+  uint32_t sector=0U,offset=0U;if(result==nullptr||!fat_entry_location(geometry_,cluster,&sector,&offset))return false;
+  uint8_t data[kSectorBytes];if(!read_sector(device_,geometry_,sector,data))return false;
+  const uint32_t value=next_cluster(data,offset);if(!valid_next_cluster(geometry_,value)||value>=0x0FFFFFF8U)return false;
+  *result=value;return true;
+ }
+ bool find_root_file(const char name[11],uint32_t* first,uint32_t* size) const noexcept {
+  if(first==nullptr||size==nullptr)return false;
+  uint32_t cluster=geometry_.root_cluster;
+  for(uint32_t visited=0U;visited<geometry_.cluster_count;++visited){
+   uint32_t lba=0U;if(!cluster_lba(geometry_,cluster,&lba))return false;
+   for(uint32_t s=0U;s<geometry_.sectors_per_cluster;++s){
+    uint8_t sector[kSectorBytes];if(!read_sector(device_,geometry_,lba+s,sector))return false;
+    for(uint32_t off=0U;off<kSectorBytes;off+=32U){
+     const uint8_t* entry=sector+off;if(entry[0]==0U)return false;
+     if(entry[0]==0xE5U||entry[11]==0x0FU||(entry[11]&0x08U)!=0U)continue;
+     bool match=true;for(uint32_t i=0U;i<11U;++i)if(entry[i]!=static_cast<uint8_t>(name[i]))match=false;
+     if(!match)continue;if((entry[11]&0x10U)!=0U)return false;
+     *first=(static_cast<uint32_t>(le16(entry+20U))<<16U)|le16(entry+26U);
+     *size=le32(entry+28U);return *size==0U||(*first>=2U&&*first<geometry_.cluster_count+2U);
+    }
+   }
+   if(!next(cluster,&cluster))return false;
+  }
+  return false;
+ }
+};
 }
 #endif
