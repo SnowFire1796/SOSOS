@@ -44,7 +44,7 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
  }
- alignas(sosos::service::MessageHeader) uint8_t message[64U]{};
+ alignas(sosos::service::MessageHeader) uint8_t message[64U];
  const auto received=sosos::user::syscall(10U,static_cast<uint64_t>(manager.value),reinterpret_cast<uint64_t>(message),sizeof(message),1000U);
  const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(message);
  if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(*header))||
@@ -76,7 +76,7 @@ void reap_service(ServiceInstance* service,sosos::services::Registry* registry) 
 }
 extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noexcept {
  sosos::services::Registry registry;
- ServiceInstance filesystem{},console{};
+ ServiceInstance filesystem,console;
  const auto requests=sosos::user::endpoint_create();
  const auto responses=sosos::user::endpoint_create();
  if(!requests.ok()||!responses.ok())return 50;
