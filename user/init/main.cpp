@@ -69,6 +69,11 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   if(++restart_count>=3U){write_status("SOSOS: FATAL: console service startup retry limit reached\n");for(;;)(void)sosos::user::yield();}
   for(uint32_t delay=0U;delay<100000U;++delay)(void)sosos::user::yield();
  }
+ int64_t initial_exit_code=0;
+ const auto initial_status=sosos::user::process_status(static_cast<uint64_t>(console.handle),&initial_exit_code);
+ const auto denied_status=sosos::user::process_status(0U,&initial_exit_code);
+ if(!initial_status.ok()||initial_status.value!=0||denied_status.value!=-2)return 31;
+ write_status("SOSOS: PASS: parent-only ProcessStatus reports live child and denies foreign handles\n");
  write_status("SOSOS: PASS: Ring 3 system manager registered and started console service\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
