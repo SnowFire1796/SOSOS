@@ -124,8 +124,8 @@ bool build_initial_user_stack(AddressSpaceHandle space,uint16_t stack_pages,
     (argc!=0U&&argv==nullptr)||(envc!=0U&&envp==nullptr))return false;
  const uint64_t stack_base=kSosStackTop-static_cast<uint64_t>(stack_pages)*vmm::kPageSize;
  uint64_t cursor=kSosStackTop;
- uint64_t argv_addresses[kSosMaxArguments]{};
- uint64_t env_addresses[kSosMaxArguments]{};
+ uint64_t argv_addresses[kSosMaxArguments];
+ uint64_t env_addresses[kSosMaxArguments];
  auto place_string=[&](const char* value,uint64_t* address) noexcept {
   if(value==nullptr||address==nullptr)return false;
   uint32_t length=0U;
@@ -141,7 +141,7 @@ bool build_initial_user_stack(AddressSpaceHandle space,uint16_t stack_pages,
  for(uint32_t i=0U;i<argc;++i)if(!place_string(argv[i],&argv_addresses[i]))return false;
  for(uint32_t i=0U;i<envc;++i)if(!place_string(envp[i],&env_addresses[i]))return false;
  cursor&=~7ULL;
- uint64_t words[23U]{};
+ uint64_t words[23U];
  uint32_t count=0U;
  words[count++]=argc;
  for(uint32_t i=0U;i<argc;++i)words[count++]=argv_addresses[i];

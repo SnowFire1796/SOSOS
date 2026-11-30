@@ -84,10 +84,10 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
            frame->r10>8U||frame->r9>8U){
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
         }
-        char argument_storage[8U][128U]{};
-        char environment_storage[8U][128U]{};
-        const char* arguments[8U]{};
-        const char* environment[8U]{};
+        char argument_storage[8U][128U];
+        char environment_storage[8U][128U];
+        const char* arguments[8U];
+        const char* environment[8U];
         if(!copy_user_string_vector(frame->rdx,frame->r10,argument_storage,arguments)||
            !copy_user_string_vector(frame->r8,frame->r9,environment_storage,environment)){
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
