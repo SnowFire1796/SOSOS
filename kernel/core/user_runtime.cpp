@@ -211,7 +211,7 @@ bool user_process_ipc_self_test() noexcept {
  if(!process_read_memory(receiver2_handle,received2,kUserDataAddress,sizeof(received2))){serial_write("SOSOS: FAIL user readback failed\n");return false;}
  if(!equal_bytes(received2,payload,sizeof(payload))){serial_write("SOSOS: FAIL IPC payload mismatch\n");return false;}
  if(!process_isolation_fault_seen(receiver2_handle)){serial_write("SOSOS: FAIL isolation fault not observed\n");return false;}
- serial_write("SOSOS: FAIL concurrent process assertions passed\n");
+ serial_write("SOSOS: PASS: concurrent process isolation and IPC payload verified\n");
 
  // Fill the eight-slot mailbox and force the ninth sender syscall to block.
  const uint64_t burst_endpoint=ipc::create_endpoint();if(burst_endpoint==0U)return false;
