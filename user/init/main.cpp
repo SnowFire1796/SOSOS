@@ -4,92 +4,133 @@
 #include <stdint.h>
 extern "C" const uint8_t sosos_console_service_start[];
 extern "C" const uint8_t sosos_console_service_end[];
+extern "C" const uint8_t sosos_filesystem_service_start[];
+extern "C" const uint8_t sosos_filesystem_service_end[];
 namespace {
-struct ConsoleInstance { int64_t handle;uint32_t pid; };
-bool start_console(ConsoleInstance* instance,sosos::services::Registry* registry) noexcept {
- if(instance==nullptr||registry==nullptr)return false;
- const auto endpoint=sosos::user::endpoint_create();
- if(!endpoint.ok())return false;
- const uintptr_t start=reinterpret_cast<uintptr_t>(sosos_console_service_start);
- const uintptr_t end=reinterpret_cast<uintptr_t>(sosos_console_service_end);
- if(end<=start||end-start>65536U)return false;
- char endpoint_text[24];uint64_t value=static_cast<uint64_t>(endpoint.value);
- char reverse[24];uint32_t digits=0U;
- do{reverse[digits++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&digits<24U);
- for(uint32_t i=0U;i<digits;++i)endpoint_text[i]=reverse[digits-i-1U];
- endpoint_text[digits]='\0';
- const char* arguments[2]={"console",endpoint_text};
- const char* environment[1]={"SERVICE=console"};
- const auto child=sosos::user::spawn_sos(sosos_console_service_start,static_cast<uint32_t>(end-start),arguments,2U,environment,1U);
+constexpr uint8_t kSendRight=1U;
+constexpr uint8_t kReceiveRight=2U;
+struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;uint16_t service_id; };
+uint32_t decimal(char* output,uint64_t value) noexcept {
+ char reverse[24];uint32_t count=0U;
+ do{reverse[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<24U);
+ for(uint32_t i=0U;i<count;++i)output[i]=reverse[count-i-1U];
+ output[count]='\\0';return count;
+}
+bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image_size,
+                   const char* name,const char* environment,uint16_t service_id,
+                   uint64_t request_endpoint,uint8_t request_rights,
+                   uint64_t response_endpoint,uint8_t response_rights,
+                   sosos::services::Registry* registry) noexcept {
+ if(instance==nullptr||image==nullptr||image_size==0U||name==nullptr||environment==nullptr||registry==nullptr)return false;
+ const auto manager=sosos::user::endpoint_create();
+ if(!manager.ok())return false;
+ char manager_text[24],request_text[24],response_text[24];
+ (void)decimal(manager_text,static_cast<uint64_t>(manager.value));
+ (void)decimal(request_text,request_endpoint);
+ (void)decimal(response_text,response_endpoint);
+ const char* arguments[4]={name,manager_text,request_text,response_text};
+ const char* envp[1]={environment};
+ const auto child=sosos::user::spawn_sos(image,image_size,arguments,4U,envp,1U);
  if(!child.ok())return false;
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX){
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
-  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
-  return false;
- }
- if(!sosos::user::ipc_transfer(static_cast<uint64_t>(endpoint.value),static_cast<uint32_t>(child_id.value),1U).ok()){
-  (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
-  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
-  return false;
- }
- alignas(sosos::service::MessageHeader) uint8_t message[64U]{};
- const auto received=sosos::user::syscall(10U,static_cast<uint64_t>(endpoint.value),reinterpret_cast<uint64_t>(message),sizeof(message),1000U);
- const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(message);
- if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(*header))||
-    !sosos::service::valid(*header)||
-    header->service!=static_cast<uint16_t>(sosos::service::Service::Console)||
-    header->operation!=static_cast<uint16_t>(sosos::service::Operation::Hello)){
-  (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
-  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
-  return false;
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
  }
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
- const uint16_t service_id=static_cast<uint16_t>(sosos::service::Service::Console);
- if(!registry->register_service(service_id,pid,static_cast<uint64_t>(endpoint.value))||
-    !registry->set_state(service_id,pid,sosos::services::RegistryState::Running)){
+ if(!sosos::user::ipc_transfer(static_cast<uint64_t>(manager.value),pid,kSendRight).ok()||
+    (request_endpoint!=0U&&!sosos::user::ipc_transfer(request_endpoint,pid,request_rights).ok())||
+    (response_endpoint!=0U&&!sosos::user::ipc_transfer(response_endpoint,pid,response_rights).ok())){
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
-  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
-  (void)registry->unregister_service(service_id,pid);
-  return false;
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
  }
- instance->handle=child.value;instance->pid=pid;
+ alignas(sosos::service::MessageHeader) uint8_t message[64U]{};
+ const auto received=sosos::user::syscall(10U,static_cast<uint64_t>(manager.value),reinterpret_cast<uint64_t>(message),sizeof(message),1000U);
+ const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(message);
+ if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(*header))||
+    !sosos::service::valid(*header)||header->service!=service_id||
+    header->operation!=static_cast<uint16_t>(sosos::service::Operation::Hello)){
+  (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
+ }
+ if(!registry->register_service(service_id,pid,static_cast<uint64_t>(manager.value))||
+    !registry->set_state(service_id,pid,sosos::services::RegistryState::Running)){
+  (void)registry->unregister_service(service_id,pid);
+  (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
+ }
+ instance->handle=child.value;instance->pid=pid;instance->manager_endpoint=static_cast<uint64_t>(manager.value);instance->service_id=service_id;
  return true;
 }
 void write_status(const char* text) noexcept {
- uint32_t length=0U;while(text[length]!='\0')++length;
+ uint32_t length=0U;while(text[length]!='\\0')++length;
  (void)sosos::user::console_write(text,length);
+}
+void delay(uint32_t iterations) noexcept {for(uint32_t i=0U;i<iterations;++i)(void)sosos::user::yield();}
+void reap_service(ServiceInstance* service,sosos::services::Registry* registry) noexcept {
+ if(service==nullptr||registry==nullptr)return;
+ (void)registry->unregister_service(service->service_id,service->pid);
+ (void)sosos::user::wait_process(static_cast<uint64_t>(service->handle));
+ (void)sosos::user::reap_process(static_cast<uint64_t>(service->handle));
 }
 }
 extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noexcept {
- ConsoleInstance console{};
  sosos::services::Registry registry;
- uint32_t restart_count=0U;
- while(!start_console(&console,&registry)){
-  if(++restart_count>=3U){write_status("SOSOS: FATAL: console service startup retry limit reached\n");for(;;)(void)sosos::user::yield();}
-  for(uint32_t delay=0U;delay<100000U;++delay)(void)sosos::user::yield();
+ ServiceInstance filesystem{},console{};
+ const auto requests=sosos::user::endpoint_create();
+ const auto responses=sosos::user::endpoint_create();
+ if(!requests.ok()||!responses.ok())return 50;
+ const uintptr_t fs_start=reinterpret_cast<uintptr_t>(sosos_filesystem_service_start);
+ const uintptr_t fs_end=reinterpret_cast<uintptr_t>(sosos_filesystem_service_end);
+ const uintptr_t console_start=reinterpret_cast<uintptr_t>(sosos_console_service_start);
+ const uintptr_t console_end=reinterpret_cast<uintptr_t>(sosos_console_service_end);
+ if(fs_end<=fs_start||console_end<=console_start||fs_end-fs_start>65536U||console_end-console_start>65536U)return 51;
+ uint32_t fs_restarts=0U,console_restarts=0U;
+ while(!start_service(&filesystem,sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start),
+       "filesystem","SERVICE=filesystem",static_cast<uint16_t>(sosos::service::Service::FileSystem),
+       static_cast<uint64_t>(requests.value),kReceiveRight,static_cast<uint64_t>(responses.value),kSendRight,&registry)){
+  if(++fs_restarts>=3U){write_status("SOSOS: FATAL: filesystem service startup retry limit reached\\n");for(;;)delay(10000U);}
+  delay(100000U);
  }
- int64_t initial_exit_code=0;
- const auto initial_status=sosos::user::process_status(static_cast<uint64_t>(console.handle),&initial_exit_code);
- const auto denied_status=sosos::user::process_status(0U,&initial_exit_code);
- if(!initial_status.ok()||initial_status.value!=0||denied_status.value!=-2)return 31;
- write_status("SOSOS: PASS: parent-only ProcessStatus reports live child and denies foreign handles\n");
- write_status("SOSOS: PASS: Ring 3 system manager registered and started console service\n");
- write_status("SOSOS: BOOT TEST COMPLETE\n");
+ while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
+       "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),
+       static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry)){
+  if(++console_restarts>=3U){write_status("SOSOS: FATAL: console service startup retry limit reached\\n");for(;;)delay(10000U);}
+  delay(100000U);
+ }
+ int64_t exit_code=0;
+ const auto fs_status=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
+ const auto console_status=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
+ const auto denied_status=sosos::user::process_status(0U,&exit_code);
+ if(!fs_status.ok()||fs_status.value!=0||!console_status.ok()||console_status.value!=0||denied_status.value!=-2)return 52;
+ write_status("SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles\\n");
+ write_status("SOSOS: PASS: Ring 3 system manager registered filesystem and console services\\n");
+ write_status("SOSOS: BOOT TEST COMPLETE\\n");
  for(;;){
-  int64_t exit_code=0;
-  const auto status=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
-  if(!status.ok()){for(uint32_t delay=0U;delay<10000U;++delay)(void)sosos::user::yield();continue;}
-  if(status.value==0){for(uint32_t delay=0U;delay<10000U;++delay)(void)sosos::user::yield();continue;}
-  (void)registry.unregister_service(static_cast<uint16_t>(sosos::service::Service::Console),console.pid);
-  (void)sosos::user::wait_process(static_cast<uint64_t>(console.handle));
-  (void)sosos::user::reap_process(static_cast<uint64_t>(console.handle));
-  if(restart_count>=3U){write_status("SOSOS: WARN: console service restart budget exhausted\n");for(;;)(void)sosos::user::yield();}
-  ++restart_count;
-  write_status("SOSOS: WARN: console service exited; restarting\n");
-  while(!start_console(&console,&registry)){
-   if(++restart_count>=3U){write_status("SOSOS: WARN: console restart budget exhausted\n");for(;;)(void)sosos::user::yield();}
-   for(uint32_t delay=0U;delay<100000U;++delay)(void)sosos::user::yield();
+  const auto fs_live=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
+  if(fs_live.ok()&&fs_live.value==1){
+   reap_service(&filesystem,&registry);
+   if(fs_restarts>=3U){write_status("SOSOS: WARN: filesystem restart budget exhausted\\n");for(;;)delay(10000U);}
+   ++fs_restarts;write_status("SOSOS: WARN: filesystem service exited; restarting\\n");
+   while(!start_service(&filesystem,sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start),
+          "filesystem","SERVICE=filesystem",static_cast<uint16_t>(sosos::service::Service::FileSystem),
+          static_cast<uint64_t>(requests.value),kReceiveRight,static_cast<uint64_t>(responses.value),kSendRight,&registry)){
+    if(++fs_restarts>=3U){write_status("SOSOS: WARN: filesystem restart budget exhausted\\n");for(;;)delay(10000U);}
+    delay(100000U);
+   }
   }
+  const auto console_live=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
+  if(console_live.ok()&&console_live.value==1){
+   reap_service(&console,&registry);
+   if(console_restarts>=3U){write_status("SOSOS: WARN: console restart budget exhausted\\n");for(;;)delay(10000U);}
+   ++console_restarts;write_status("SOSOS: WARN: console service exited; restarting\\n");
+   while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
+          "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),
+          static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry)){
+    if(++console_restarts>=3U){write_status("SOSOS: WARN: console restart budget exhausted\\n");for(;;)delay(10000U);}
+    delay(100000U);
+   }
+  }
+  delay(10000U);
  }
 }
