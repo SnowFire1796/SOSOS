@@ -62,13 +62,13 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   case sosos::service::Operation::Remove:{
    if(header->payload_bytes!=24U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::PathRequest*>(buffer);
-   char path[24U]{};if(!copy_path(path,request->path,sizeof(request->path)))break;
+   char path[24U];if(!copy_path(path,request->path,sizeof(request->path)))break;
    status=vfs.remove(path)?0:-1;break;
   }
   case sosos::service::Operation::Stat:{
    if(header->payload_bytes!=24U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::PathRequest*>(buffer);
-   char path[24U]{};if(!copy_path(path,request->path,sizeof(request->path)))break;
+   char path[24U];if(!copy_path(path,request->path,sizeof(request->path)))break;
    sosos::storage::FileInfo info;
    if(vfs.stat(path,&info)){
     auto* result=reinterpret_cast<sosos::service::filesystem::InfoPayload*>(output);
@@ -80,7 +80,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   case sosos::service::Operation::Open:{
    if(header->payload_bytes!=24U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::OpenRequest*>(buffer);
-   char path[24U]{};if(!copy_path(path,request->path,sizeof(request->path))||request->access>3U)break;
+   char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||request->access>3U)break;
    const auto handle=vfs.open(path,static_cast<uint8_t>(request->access));
    if(handle!=0U){*reinterpret_cast<uint32_t*>(output)=handle;status=0;reply_bytes=sizeof(uint32_t);}break;
   }
@@ -106,7 +106,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    if(header->payload_bytes!=16U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::ListRequest*>(buffer);
    char path[16U];if(!copy_path(path,request->path,sizeof(request->path)))break;
-   sosos::storage::FileInfo info{};char name[16U];for(uint32_t i=0U;i<sizeof(name);++i)name[i]='\\0';
+   sosos::storage::FileInfo info;char name[16U];for(uint32_t i=0U;i<sizeof(name);++i)name[i]='\0';
    if(vfs.list(path,request->index,name,sizeof(name),&info)){
     auto* result=reinterpret_cast<sosos::service::filesystem::InfoPayload*>(output);
     result->type=info.type;result->size=info.size;
