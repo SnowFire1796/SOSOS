@@ -12,7 +12,7 @@ inline constexpr uint32_t kMaxTextBytes = 16U * 4096U;
 inline constexpr uint32_t kMaxRodataBytes = 8U * 4096U;
 inline constexpr uint32_t kMaxDataAndBssBytes = 8U * 4096U;
 inline constexpr uint16_t kMinStackPages = 1U;
-inline constexpr uint16_t kMaxStackPages = 4U;
+inline constexpr uint16_t kMaxStackPages = 12U;
 
 struct [[gnu::packed]] Header {
     uint8_t magic[8];
