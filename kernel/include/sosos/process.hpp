@@ -13,6 +13,12 @@ ProcessHandle process_create(const uint8_t* image, uint64_t image_size,
                              bool map_private_secret, bool expect_isolation_fault) noexcept;
 bool process_run(ProcessHandle handle) noexcept;
 ProcessHandle process_spawn(const uint8_t* image, uint64_t image_size, bool map_private_secret, bool expect_isolation_fault) noexcept;
+ProcessHandle process_create_sos(const uint8_t* image, uint64_t image_size,
+                                 const char* const* argv, uint32_t argc,
+                                 const char* const* envp, uint32_t envc) noexcept;
+ProcessHandle process_spawn_sos(const uint8_t* image, uint64_t image_size,
+                                const char* const* argv, uint32_t argc,
+                                const char* const* envp, uint32_t envc) noexcept;
 bool process_is_exited(ProcessHandle handle) noexcept;
 bool process_exit_code(ProcessHandle handle,int64_t* code) noexcept;
 bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexcept;

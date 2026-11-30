@@ -212,6 +212,10 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::serial_write("SOSOS: FAIL: Ring 3, syscall, isolation, or IPC self-test\n");
         sosos::halt_forever();
     }
+    if (!sosos::user_process_sos_self_test()) {
+        sosos::serial_write("SOSOS: FAIL: native .sos loader/runtime self-test\n");
+        sosos::halt_forever();
+    }
     sosos::serial_write("SOSOS: BOOT TEST COMPLETE\n");
     sosos::halt_forever();
 }

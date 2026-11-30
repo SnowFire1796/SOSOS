@@ -3,6 +3,7 @@
 #include "sosos/kernel.hpp"
 #include "sosos/tss.hpp"
 #include "sosos/user_abi.hpp"
+#include "sosos/sos_image.hpp"
 #include "sosos/vmm_paging.hpp"
 
 namespace sosos {
@@ -22,6 +23,8 @@ struct ProcessSlot {
  bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
  uint64_t thread_handle;
+ uint64_t entry_point;
+ uint64_t user_stack_pointer;
  uint32_t parent_pid;
  uint32_t waiters[4];
 };
@@ -84,6 +87,89 @@ void process_task_entry(uint64_t raw) noexcept {
  }
  process_task_finish(*process);
 }
+
+constexpr uint64_t kSosTextBase=0x40000000ULL;
+constexpr uint64_t kSosRodataBase=0x41000000ULL;
+constexpr uint64_t kSosDataBase=0x42000000ULL;
+constexpr uint64_t kSosStackTop=0x80000000ULL;
+constexpr uint32_t kSosMaxArguments=8U;
+constexpr uint32_t kSosMaxStringBytes=128U;
+
+bool map_user_region(AddressSpaceHandle space,uint64_t base,uint64_t bytes,
+                     uint64_t permissions,uint32_t maximum_pages) noexcept {
+ if(bytes==0U)return true;
+ const uint64_t page_size=vmm::kPageSize;
+ if(bytes>static_cast<uint64_t>(maximum_pages)*page_size)return false;
+ const uint64_t pages=(bytes+page_size-1U)/page_size;
+ for(uint64_t i=0U;i<pages;++i)
+  if(!address_space_allocate_page(space,base+i*page_size,permissions))return false;
+ return true;
+}
+bool protect_user_region(AddressSpaceHandle space,uint64_t base,uint64_t bytes,
+                         uint64_t permissions) noexcept {
+ if(bytes==0U)return true;
+ const uint64_t pages=(bytes+vmm::kPageSize-1U)/vmm::kPageSize;
+ for(uint64_t i=0U;i<pages;++i)
+  if(!address_space_protect_page(space,base+i*vmm::kPageSize,permissions))return false;
+ return true;
+}
+bool copy_image_region(AddressSpaceHandle space,uint64_t destination,
+                       const uint8_t* image,uint32_t offset,uint32_t size) noexcept {
+ return size==0U||address_space_copy_to_user(space,destination,image+offset,size);
+}
+bool build_initial_user_stack(AddressSpaceHandle space,uint16_t stack_pages,
+                              const char* const* argv,uint32_t argc,
+                              const char* const* envp,uint32_t envc,
+                              uint64_t* stack_pointer) noexcept {
+ if(stack_pointer==nullptr||argc>kSosMaxArguments||envc>kSosMaxArguments||
+    (argc!=0U&&argv==nullptr)||(envc!=0U&&envp==nullptr))return false;
+ const uint64_t stack_base=kSosStackTop-static_cast<uint64_t>(stack_pages)*vmm::kPageSize;
+ uint64_t cursor=kSosStackTop;
+ uint64_t argv_addresses[kSosMaxArguments]{};
+ uint64_t env_addresses[kSosMaxArguments]{};
+ auto place_string=[&](const char* value,uint64_t* address) noexcept {
+  if(value==nullptr||address==nullptr)return false;
+  uint32_t length=0U;
+  while(length<kSosMaxStringBytes&&value[length]!='\0')++length;
+  if(length==kSosMaxStringBytes)return false;
+  ++length;
+  if(cursor<stack_base+length)return false;
+  cursor-=length;
+  if(!address_space_copy_to_user(space,cursor,value,length))return false;
+  *address=cursor;
+  return true;
+ };
+ for(uint32_t i=0U;i<argc;++i)if(!place_string(argv[i],&argv_addresses[i]))return false;
+ for(uint32_t i=0U;i<envc;++i)if(!place_string(envp[i],&env_addresses[i]))return false;
+ cursor&=~7ULL;
+ uint64_t words[23U]{};
+ uint32_t count=0U;
+ words[count++]=argc;
+ for(uint32_t i=0U;i<argc;++i)words[count++]=argv_addresses[i];
+ words[count++]=0U;
+ for(uint32_t i=0U;i<envc;++i)words[count++]=env_addresses[i];
+ words[count++]=0U;
+ // Minimal auxiliary vector: AT_PAGESZ followed by AT_NULL.
+ words[count++]=6U; words[count++]=vmm::kPageSize;
+ words[count++]=0U; words[count++]=0U;
+ const uint64_t metadata_bytes=static_cast<uint64_t>(count)*sizeof(uint64_t);
+ if(cursor<stack_base+metadata_bytes)return false;
+ const uint64_t initial_rsp=(cursor-metadata_bytes)&~15ULL;
+ if(initial_rsp<stack_base)return false;
+ if(!address_space_copy_to_user(space,initial_rsp,words,metadata_bytes))return false;
+ *stack_pointer=initial_rsp;
+ return true;
+}
+bool valid_launch_strings(const char* const* values,uint32_t count) noexcept {
+ if(count>kSosMaxArguments||(count!=0U&&values==nullptr))return false;
+ for(uint32_t i=0U;i<count;++i){
+  if(values[i]==nullptr)return false;
+  uint32_t length=0U;
+  while(length<kSosMaxStringBytes&&values[i][length]!='\0')++length;
+  if(length==kSosMaxStringBytes)return false;
+ }
+ return true;
+}
 }
 ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
                              bool map_private_secret,bool expect_isolation_fault) noexcept {
@@ -108,7 +194,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  if(new_process_id==0U){(void)address_space_destroy(space);return 0U;}
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=new_process_id;
- process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -118,7 +204,7 @@ bool process_run(ProcessHandle handle) noexcept {
  const uint64_t old_rsp0=tss_rsp0();
  if(old_rsp0==0U||!address_space_activate(process->address_space)) return false;
  current_slot=static_cast<int32_t>(index); process->exit_code=-1;
- const uint64_t result=sosos_enter_user(kUserCodeAddress,kUserStackTop-16U);
+ const uint64_t result=sosos_enter_user(process->entry_point,process->user_stack_pointer);
  (void)address_space_activate_kernel();
  uint64_t flags;__asm__ volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");
  (void)tss_set_rsp0(old_rsp0);(void)scheduler_set_current_user_rsp0(old_rsp0);
@@ -129,6 +215,48 @@ bool process_run(ProcessHandle handle) noexcept {
  process->exited=true;
  return process->exit_code==0&&
         (!process->expect_isolation_fault||process->isolation_fault_seen);
+}
+
+ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
+                                 const char* const* argv,uint32_t argc,
+                                 const char* const* envp,uint32_t envc) noexcept {
+ InterruptGuard guard;
+ sos_image::Header header{};
+ if(!sos_image::validate(image,image_size,&header)||
+    !valid_launch_strings(argv,argc)||!valid_launch_strings(envp,envc))return 0U;
+ uint32_t index=kProcessCapacity;
+ for(uint32_t i=0U;i<kProcessCapacity;++i)if(!processes[i].used){index=i;break;}
+ if(index==kProcessCapacity)return 0U;
+ ProcessSlot& process=processes[index];
+ if(process.generation==0U)process.generation=1U;
+ const AddressSpaceHandle space=address_space_create();
+ if(space==0U)return 0U;
+ constexpr uint64_t rw_user_nx=vmm::kUser|vmm::kWritable|vmm::kNoExecute;
+ constexpr uint64_t ro_user_nx=vmm::kUser|vmm::kNoExecute;
+ const uint64_t data_bytes=static_cast<uint64_t>(header.data_size)+header.bss_size;
+ const uint64_t stack_bytes=static_cast<uint64_t>(header.stack_pages)*vmm::kPageSize;
+ bool ok=map_user_region(space,kSosTextBase,header.text_size,rw_user_nx,16U)&&
+         map_user_region(space,kSosRodataBase,header.rodata_size,rw_user_nx,8U)&&
+         map_user_region(space,kSosDataBase,data_bytes,rw_user_nx,8U)&&
+         map_user_region(space,kSosStackTop-stack_bytes,stack_bytes,rw_user_nx,4U);
+ if(ok)ok=copy_image_region(space,kSosTextBase,image,header.text_offset,header.text_size)&&
+          copy_image_region(space,kSosRodataBase,image,header.rodata_offset,header.rodata_size)&&
+          copy_image_region(space,kSosDataBase,image,header.data_offset,header.data_size);
+ if(ok)ok=protect_user_region(space,kSosTextBase,header.text_size,vmm::kUser)&&
+          protect_user_region(space,kSosRodataBase,header.rodata_size,ro_user_nx);
+ uint64_t initial_rsp=0U;
+ if(ok)ok=build_initial_user_stack(space,header.stack_pages,argv,argc,envp,envc,&initial_rsp);
+ if(!ok){(void)address_space_destroy(space);return 0U;}
+ const uint32_t new_process_id=allocate_process_id();
+ if(new_process_id==0U){(void)address_space_destroy(space);return 0U;}
+ process.used=true;process.exited=false;process.expect_isolation_fault=false;
+ process.isolation_fault_seen=false;process.process_id=new_process_id;
+ process.address_space=space;process.exit_code=-1;process.thread_handle=0U;
+ process.entry_point=kSosTextBase+header.entry_offset;
+ process.user_stack_pointer=initial_rsp;process.thread_finished=false;
+ process.ipc_timed_out=false;process.ipc_cancelled=false;process.parent_pid=0U;
+ for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
+ return encode(index,process.generation);
 }
 bool process_destroy(ProcessHandle handle) noexcept {
  InterruptGuard guard;
@@ -174,6 +302,36 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
  process->thread_handle=thread;
  if(!address_space_sync_kernel_mappings(process->address_space)){
   serial_write("SOSOS: ERROR: process_spawn kernel-map sync failed\n");
+  (void)thread_terminate(thread);process->thread_finished=true;
+  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
+  (void)process_destroy(handle);return 0U;
+ }
+ if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
+ return handle;
+}
+
+ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
+                                const char* const* argv,uint32_t argc,
+                                const char* const* envp,uint32_t envc) noexcept {
+ InterruptGuard guard;
+ const uint32_t parent_pid=process_current_id();
+ const ProcessHandle parent_handle=(current_slot>=0&&
+     static_cast<uint32_t>(current_slot)<kProcessCapacity)
+     ?encode(static_cast<uint32_t>(current_slot),processes[static_cast<uint32_t>(current_slot)].generation):0U;
+ const ProcessHandle handle=process_create_sos(image,image_size,argv,argc,envp,envc);
+ if(handle==0U)return 0U;
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(!decode(handle,&index,&process))return 0U;
+ if(parent_handle!=0U&&!address_space_activate_kernel()){
+  (void)process_destroy(handle);return 0U;
+ }
+ const uint64_t thread=thread_create_context(process_task_entry,handle);
+ if(thread==0U){
+  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
+  (void)process_destroy(handle);return 0U;
+ }
+ process->parent_pid=parent_pid;process->thread_handle=thread;
+ if(!address_space_sync_kernel_mappings(process->address_space)){
   (void)thread_terminate(thread);process->thread_finished=true;
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
   (void)process_destroy(handle);return 0U;

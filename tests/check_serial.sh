@@ -40,6 +40,8 @@ for marker in \
   'SOSOS: PASS: timed IPC receive timeout and wakeup' \
   'SOSOS: PASS: timed IPC send backpressure timeout' \
   'SOSOS: PASS: user exception fault isolated and process reaped' \
+  'SOSOS: PASS: native .sos validation, W^X segments, Ring 3 entry, argv/envp stack, and reap' \
+  'SOSOS: PASS: ProcessSpawnSos syscall, child argv/envp, WaitProcess, and ReapProcess' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
     echo "FAIL: missing serial marker: $marker" >&2
@@ -51,4 +53,4 @@ for marker in \
     exit 1
   }
 done
-echo 'PASS: QEMU BIOS boot, buddy/heap, address spaces, process lifecycle, IPC timeout/cancellation, capabilities, and fault containment markers observed'
+echo 'PASS: QEMU BIOS boot, buddy/heap, address spaces, process lifecycle, IPC timeout/cancellation, capabilities, native .sos loading, and fault containment markers observed'

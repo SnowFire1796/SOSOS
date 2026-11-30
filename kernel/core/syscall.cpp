@@ -3,6 +3,7 @@
 #include "sosos/kernel.hpp"
 #include "sosos/process.hpp"
 #include "sosos/user_abi.hpp"
+#include "sosos/sos_image.hpp"
 
 namespace sosos {
 namespace {
@@ -11,6 +12,29 @@ constexpr int64_t kErrorDenied = -2;
 constexpr int64_t kErrorFault = -3;
 constexpr int64_t kErrorTimeout = -4;
 constexpr int64_t kErrorCancelled = -5;
+bool copy_user_string_vector(uint64_t source,uint64_t count,
+                             char storage[8U][128U],
+                             const char* output[8U]) noexcept {
+    if(count>8U)return false;
+    if(count==0U)return source==0U;
+    if(source==0U||!user_abi::is_user_range(source,count*sizeof(uint64_t)))return false;
+    for(uint64_t i=0U;i<count;++i){
+        uint64_t pointer=0U;
+        if(!process_copy_from_user(&pointer,source+i*sizeof(uint64_t),sizeof(uint64_t))||
+           pointer==0U)return false;
+        bool terminated=false;
+        for(uint32_t j=0U;j<128U;++j){
+            if(pointer>user_abi::kUserAddressMax-j)return false;
+            char value='\0';
+            if(!process_copy_from_user(&value,pointer+j,1U))return false;
+            storage[i][j]=value;
+            if(value=='\0'){terminated=true;break;}
+        }
+        if(!terminated)return false;
+        output[i]=storage[i];
+    }
+    return true;
+}
 }
 InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     if (frame==nullptr) return frame;
@@ -51,6 +75,33 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         }
         const ProcessHandle child=process_spawn(static_cast<const uint8_t*>(image),
                                                 frame->rsi,false,false);
+        (void)pmm_heap_release(image);
+        frame->rax=child==0U?static_cast<uint64_t>(kErrorFault):child;
+        return frame;
+    }
+    case user_abi::Syscall::ProcessSpawnSos: {
+        if(frame->rsi<sizeof(sos_image::Header)||frame->rsi>sos_image::kMaxImageBytes||
+           frame->r10>8U||frame->r9>8U){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        char argument_storage[8U][128U]{};
+        char environment_storage[8U][128U]{};
+        const char* arguments[8U]{};
+        const char* environment[8U]{};
+        if(!copy_user_string_vector(frame->rdx,frame->r10,argument_storage,arguments)||
+           !copy_user_string_vector(frame->r8,frame->r9,environment_storage,environment)){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        void* image=pmm_heap_allocate(frame->rsi);
+        if(image==nullptr){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        if(!process_copy_from_user(image,frame->rdi,frame->rsi)){
+            (void)pmm_heap_release(image);
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        const ProcessHandle child=process_spawn_sos(
+            static_cast<const uint8_t*>(image),frame->rsi,
+            arguments,static_cast<uint32_t>(frame->r10),
+            environment,static_cast<uint32_t>(frame->r9));
         (void)pmm_heap_release(image);
         frame->rax=child==0U?static_cast<uint64_t>(kErrorFault):child;
         return frame;

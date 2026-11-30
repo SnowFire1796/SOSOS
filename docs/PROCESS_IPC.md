@@ -9,7 +9,7 @@
 - User code is read-only/executable; writable user pages are NX. User-copy routines validate user-range bounds, Present/User bits at each page-table level, and Write permission for copy-to-user.
 - Address-space mappings are recorded in a fixed table. Individual pages can be unmapped; empty page-table levels are reclaimed and the physical frame is returned to the PMM.
 - Each process has a generation-tagged handle, process ID, private address space, exit status, parent ID, bounded waiter list, and one scheduler task.
-- ProcessSpawn copies a raw user image of 1–4096 bytes into a new child process. The current ABI does not parse ELF or .sos files and does not pass arguments or an environment.
+- ProcessSpawn retains the bounded raw-image path used by early bring-up tests. ProcessSpawnSos validates the native x86-64 .sos v1 header, maps text/rodata/data+BSS with W^X permissions, creates the initial argc/argv/envp/auxv stack, and starts at the declared text-relative entry point. The current loader consumes an in-memory image; it is not connected to a filesystem.
 - WaitProcess is restricted to a child of the caller. It blocks the caller until the child exits and returns the exit code. ReapProcess releases the completed child and returns its exit code.
 - If a parent is destroyed while a child remains alive, the child is reparented to kernel PID 0. User processes cannot inherit the destroyed parent's wait/reap authority; kernel code is responsible for reaping such orphans.
 - A task is marked finished before its parent is woken. Process completion is tracked independently of scheduler thread-slot reclamation, so the parent can safely reap after the scheduler recycles the task slot.
@@ -33,6 +33,7 @@ The syscall gate is INT 0x80. The current ABI includes:
 | 9 | IpcSendTimed | Timed send; R10 supplies a PIT-tick timeout |
 | 10 | IpcReceiveTimed | Timed receive; R10 supplies a PIT-tick timeout |
 | 11 | IpcCancel | Cancel a target process's waiter; requires the endpoint Cancel right |
+| 12 | ProcessSpawnSos | Spawn a native .sos v1 image; RDI=image, RSI=size, RDX=argv vector, R10=argc, R8=envp vector, R9=envc |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled.
 
@@ -74,7 +75,9 @@ The BIOS/QEMU test suite exercises:
 10. A parent exiting before its child, followed by kernel reparenting and orphan reaping.
 11. Grant revocation, endpoint closure, stale-generation rejection, endpoint generation reuse, and process cleanup.
 12. User UD2 fault containment with expected exit status -14.
+13. Native .sos v1 validation, RX/R/NX/RW/NX segment mappings, Ring 3 entry, initial argv/envp stack, and child cleanup.
+14. ProcessSpawnSos syscall from a Ring 3 parent, including user argv/envp vectors, blocking WaitProcess, and ReapProcess.
 
 Host tests additionally cover malformed messages, mailbox bounds, buddy split/coalesce, fragmentation/exhaustion, all slab classes, metadata-cap fallback, heap alignment/ownership, and double-free rejection. Address-space teardown validates page-table and mapped-frame ownership before release.
 
-Passing these tests proves only the exercised paths. It does not establish a complete capability system, production security, a general executable runtime, or SMP correctness.
+Passing these tests proves only the exercised paths. It does not establish a complete capability system, production security, a general executable ecosystem, filesystem-backed loading, relocation/dynamic linking, or SMP correctness.
