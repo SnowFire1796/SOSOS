@@ -75,6 +75,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   if(!sosos::service::valid(*header)||header->service!=static_cast<uint16_t>(sosos::service::Service::FileSystem)||
      header->payload_bytes!=static_cast<uint32_t>(received.value)-sizeof(*header))continue;
   const auto operation=static_cast<sosos::service::Operation>(header->operation);
+  if(operation==sosos::service::Operation::Shutdown&&header->payload_bytes==0U)return 99;
   int32_t status=-1;uint32_t reply_bytes=0U;alignas(8) uint8_t output[24U]{};
   switch(operation){
   case sosos::service::Operation::Create:{
