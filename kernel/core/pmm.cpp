@@ -199,6 +199,14 @@ uint64_t pmm_alloc_page() noexcept {
     return pmm_alloc_page_below(kMaxPhysical);
 }
 
+bool pmm_page_is_allocated(uint64_t address) noexcept {
+    InterruptGuard guard;
+    if ((address & (memory::kPageSize - 1U)) != 0U ||
+        address < 0x100000U || address >= kMaxPhysical) return false;
+    const uint64_t page = address / memory::kPageSize;
+    return used(page) && allocated(page);
+}
+
 bool pmm_free_page(uint64_t address) noexcept {
     InterruptGuard guard;
     if ((address & (memory::kPageSize - 1U)) != 0U ||
