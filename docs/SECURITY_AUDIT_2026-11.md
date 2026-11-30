@@ -25,7 +25,7 @@ SOSOS is an experimental single-core x86-64 microkernel prototype. It has real R
 - Endpoint table: four slots; grant table: eight slots and at most three grants per process; sender and receiver waiters: four each per endpoint.
 - IPC payload: 64 bytes; mailbox capacity: eight messages.
 - Physical allocator: 4 GiB bitmap PMM plus a 4 MiB buddy-managed arena below 1 GiB. Page-table and kernel-stack single-page allocations use the buddy arena.
-- An initial page-granular kernel heap is backed by buddy blocks. It is not a slab allocator, does not grow the arena, and is not yet a general small-object allocator.
+- The kernel heap has seven bounded slab classes (32–2048 bytes) backed by buddy pages, with a 64-page slab metadata limit; larger requests use page-granular buddy blocks. The arena does not grow dynamically.
 - No demand paging, COW, shared-memory API, or per-process memory/CPU quotas. The per-process endpoint-grant quota is three; other process, address-space, heap, endpoint, waiter, and queue capacities are fixed limits.
 - No ELF64 or native .sos loader. Process creation still accepts a small in-memory test image.
 - Synchronous CPL3 faults are contained in the tested single-thread-per-process path. Kernel faults, NMI, double fault, and machine check remain fatal.
@@ -57,4 +57,9 @@ The deeper review of the integrated Memory Manager v3 and Process/IPC branch fou
 
 Host coverage now explicitly checks maximum-order arena alignment and 16-byte heap allocation alignment. CI on the final branch head remains the required validation gate; a previous run caught a compile error in the heap pointer-hardening patch, which was corrected before the next run.
 
-The remaining high-priority review work is broader adversarial testing of IPC timeout/cancellation races, queue exhaustion and receiver disappearance, plus sanitizer-backed host tests. The current single-core/fixed-capacity limitations remain unchanged.
+The follow-up allocator work adds seven fixed slab size classes, page sharing/reclamation, and large-allocation fallback. The remaining high-priority review work is broader adversarial testing of IPC timeout/cancellation races, queue exhaustion and receiver disappearance, plus sanitizer-backed host tests. The current single-core/fixed-capacity limitations remain unchanged.
+
+
+## Slab allocator follow-up — 2026-11-30
+
+A bounded small-object layer is now implemented on top of the buddy arena. The heap provides 32, 64, 128, 256, 512, 1024, and 2048-byte classes; each slab page has a validated page header and allocation bitmap, and a fully empty slab is returned to the buddy allocator. The heap tracks up to 64 slab pages without allocating metadata recursively. Requests above 2048 bytes retain page-granular buddy allocation and ownership-header validation. Host tests cover 130 small allocations across multiple slabs, all size classes, 16-byte alignment, invalid interior frees, double frees, and empty-slab reclamation. Dynamic arena growth and per-process quotas remain unimplemented.
