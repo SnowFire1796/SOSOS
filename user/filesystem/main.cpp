@@ -30,9 +30,9 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(argc<4U)return 40;
  const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),responses=parse_handle(argv[3]);
  if(manager==0U||requests==0U||responses==0U)return 41;
- sosos::storage::RamFs<8U,256U,23U> filesystem;
+ sosos::storage::RamFs<8U,128U,15U> filesystem;
  sosos::storage::Vfs vfs;
- if(!vfs.mount("/",&filesystem,sosos::storage::ramfs_operations<8U,256U,23U>()))return 42;
+ if(!vfs.mount("/",&filesystem,sosos::storage::ramfs_operations<8U,128U,15U>()))return 42;
  (void)vfs.create("/README.TXT",1U);
  static constexpr char welcome[]="SOSOS RAMFS service";
  (void)vfs.write("/README.TXT",0U,welcome,static_cast<uint32_t>(sizeof(welcome)-1U));
