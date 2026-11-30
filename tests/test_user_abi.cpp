@@ -62,6 +62,13 @@ int main() {
         !is_known_syscall(static_cast<uint64_t>(Syscall::ProcessStatus)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::ConsoleRead)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::ProcessList)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::StorageGrant)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::StorageStat)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::StorageRead)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::StorageWrite)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::StorageCreate)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::StorageRemove)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::StorageList)) ||
         is_known_syscall(kSyscallCount)) {
         return EXIT_FAILURE;
     }
