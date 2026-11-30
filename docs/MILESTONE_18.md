@@ -10,12 +10,12 @@ The kernel remains a mechanism layer. User-space services own policy and higher-
 ## Added foundations in this branch
 
 - A bounded block-device contract with mandatory 512-byte sectors, overflow-safe LBA range validation, and separate read/write capability checks.
-- A fixed-capacity RAM filesystem implementation with directories, files, bounded names and file sizes, path resolution, create/list/stat/read/write/unlink, and non-empty-directory protection.
-- FAT32 BPB and geometry validation, cluster-to-LBA conversion, FAT entry addressing, and bounded cluster-chain primitives. This is a format/driver foundation, not yet a complete production FAT32 VFS mount implementation.
+- A fixed-capacity RAM filesystem implementation with directories, files, bounded names and file sizes, path resolution, create/list/stat/read/write/unlink, non-empty-directory protection, and a VFS operations adapter.
+- FAT32 BPB and geometry validation, cluster-to-LBA conversion, FAT entry addressing, bounded cluster-chain traversal, and a mounted-volume root-directory 8.3 file reader with capacity and chain bounds. Recursive directories, LFN, and writes remain outstanding.
 - A small native user ABI wrapper header, a versioned service-message protocol, and a user-visible endpoint-creation syscall that grants the caller an explicit rights mask.
 - A bounded service-supervision state machine with explicit restart policy and retry limits.
 - A VFS mount table with longest-prefix routing and a shell command lexer with quoted arguments and path normalization primitives.
-- Host regression tests for the storage contracts, RAMFS, service supervision, shell parsing, and service protocol.
+- A host-tested ELF64-to-`.sos` v1 packer and regression tests for the storage contracts, RAMFS/VFS integration, FAT32 root file reads, service supervision, shell parsing, and service protocol.
 
 ## Deliberate safety boundaries
 
