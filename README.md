@@ -2,7 +2,7 @@
 
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
-> **Status:** Experimental x86-64 BIOS-bootable prototype. The QEMU acceptance path now covers isolated CPL3 processes, preemptive scheduling across process tasks, blocking IPC receive/wakeup, endpoint grant revocation and closure, and synchronous user-exception containment. These are bounded bring-up mechanisms, not a production-ready process/security subsystem; UEFI is not implemented.
+> **Status:** Experimental x86-64 BIOS-bootable prototype. QEMU acceptance covers isolated concurrent Ring 3 processes, process spawn/wait/reap and orphan reparenting, buddy/slab-backed memory allocation, blocking and timed IPC send/receive, attenuated capability transfer, authorized cancellation, and user-fault containment. These are bounded bring-up mechanisms, not a production-ready process/security subsystem; UEFI is not implemented.
 
 SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. Compatibility with software from other operating systems is intended to be provided by separate runtimes and ABI layers.
 
@@ -12,20 +12,22 @@ SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. 
 - E820 discovery that rejects failed, malformed, undersized, or truncated memory maps; a versioned handoff is validated before PMM initialization.
 - x86-64 long-mode entry with a temporary 1 GiB identity map and NX enabled.
 - Freestanding C++20 kernel and Assembly interrupt/context-switch routines.
-- Bitmap physical page allocator with reserved-range precedence and next-fit byte scanning, plus aligned contiguous-page allocation and all-or-nothing contiguous-free validation.
+- Hybrid PMM: a 4 GiB bitmap allocator for general/contiguous runs plus a 4 MiB, 4 MiB-aligned buddy arena below the 1 GiB identity-map ceiling. Page-table and kernel-stack single-page allocations use the buddy arena; the kernel heap has bounded 32–2048-byte slab classes and page-granular large allocations.
 - Dynamic 4 KiB page mapping, unmapping, protection, and translation; 2 MiB pages can be split into 4 KiB tables.
 - NX and supervisor write-protect enforcement; kernel text is read-only/executable, read-only data is NX, and writable data is NX.
 - Page-fault diagnostics and QEMU runtime checks for write protection, NX instruction-fetch faults, executable mappings, and page-table reclamation.
 - IDT exception handlers, legacy PIC remapping, PIT timer IRQ, and a preemptive round-robin kernel-thread scheduler.
 - Kernel-owned GDT with reserved Ring 3 selectors, a loaded 64-bit TSS, per-thread RSP0 selection, dedicated IST stacks for double fault, NMI, and machine check, and PMM-backed two-page kernel stacks with unmapped guard pages; descriptor/TR, stack mappings, guard faults, and IDT routing are checked at boot.
 - Fixed-capacity thread manager with generation-tagged handles, dynamic creation, termination, suspension, resumption, stale-handle rejection, and deferred stack reclamation.
-- Versioned x86-64 user ABI v1 with CPL3 entry, INT 0x80 syscalls (Exit, Yield, ConsoleWrite, IpcSend, IpcReceive), and page-table-checked copy-in/copy-out.
+- Versioned x86-64 user ABI v1 with CPL3 entry, INT 0x80 syscalls (Exit, Yield, ConsoleWrite, ProcessSpawn, WaitProcess, ReapProcess, IpcSend/IpcReceive and timed variants, IpcTransfer, IpcCancel), and page-table-checked copy-in/copy-out.
 - Fixed-capacity per-process address spaces and scheduler tasks. The PIT-driven scheduler switches CR3 and TSS.RSP0 while preempting separate Ring 3 workloads.
-- Bounded IPC endpoints with generation-tagged handles, per-process Send/Receive grants, blocking receiver wait/wakeup, grant revocation, endpoint closure, and process cleanup.
+- Bounded IPC endpoints with generation-tagged handles, Send/Receive/Transfer/Cancel rights, blocking and timed send/receive, authorized cancellation, attenuated transfer, grant revocation, endpoint closure, and process cleanup.
+- User ProcessSpawn, WaitProcess, and ReapProcess syscalls with parent-child checks and generation-tagged process handles.
+- Per-address-space mapping limits and deterministic unmap/page-table reclamation.
 - Synchronous CPL3 exception containment: the QEMU test injects UD2, expects exit status -14, and verifies the process can be reaped.
 - Host regression tests for boot metadata, E820 policy, bitmap scanning and contiguous runs, VMM address/permission encoding, large-page splitting, interrupt-frame layout, TSS descriptor encoding, guarded kernel-stack layout, thread/process handles, IPC mailbox behavior, and user ABI validation.
 
-The bootstrap VMM retains a kernel page-table root; the experimental Address Space Manager creates separate process roots that share supervisor-only kernel mappings. Actual user mappings are restricted to PML4 slot 0 / PDPT index 1 (the 1–2 GiB virtual window), and process/page-table frames remain below the first-GiB identity-map ceiling. The PMM tracks physical addresses below 4 GiB. TLB invalidation is local to the current CPU. Current capacities are deliberately small: 4 process records, 8 address spaces, 16 scheduler threads, 64 mappings per address space, 4 IPC endpoints, 8 grants, 4 receiver waiters per endpoint, and 8 queued messages of at most 64 bytes each. IpcSend is non-blocking; IpcReceive can block and wake. There is no ELF/.sos loader, general user-facing capability lifecycle or delegation, blocking send, timeout/cancellation, SMP synchronization or TLB shootdown, UEFI loader, filesystem, networking, desktop, or Linux/Windows application compatibility. Synchronous CPL3 exceptions are converted to process exit in the tested path, but kernel faults, NMI, double fault, and machine check remain fatal. Kernel critical sections use local interrupt masking and are not SMP-safe.
+The bootstrap VMM retains a kernel page-table root; the experimental Address Space Manager creates separate process roots that share supervisor-only kernel mappings. Actual user mappings are restricted to PML4 slot 0 / PDPT index 1 (the 1–2 GiB virtual window), and process/page-table frames remain below the first-GiB identity-map ceiling. The PMM tracks physical addresses below 4 GiB. TLB invalidation is local to the current CPU. Current capacities are deliberately small: 4 process records, 8 address spaces, 16 scheduler threads, 64 mappings per address space, 4 IPC endpoints, 8 grants (maximum 3 per process), 4 sender and 4 receiver waiters per endpoint, and 8 queued messages of at most 64 bytes each. IpcSend and IpcReceive support blocking and timed variants; IPC wait cancellation requires a Cancel capability. Endpoint-right delegation is attenuating but remains a narrow grant mechanism, not a general object-capability system. There is no ELF/.sos loader, user-facing endpoint creation or grant administration, SMP synchronization or TLB shootdown, UEFI loader, filesystem, networking, desktop, or Linux/Windows application compatibility. Synchronous CPL3 exceptions are converted to process exit in the tested path, but kernel faults, NMI, double fault, and machine check remain fatal. Kernel critical sections use local interrupt masking and are not SMP-safe.
 
 ## Build and test
 
@@ -55,4 +57,4 @@ Output: build/sosos.img and build/sosos-kernel.elf. See [Development and Test En
 
 ## License
 
-The project is intended to be fully open source. A repository-wide license must be selected and added before distributing source releases; until then, do not assume that a license has been granted.
+The repository is a private, proprietary development project. No open-source license is granted. All rights are reserved by the project owner unless a separate written license explicitly says otherwise. GitHub visibility does not itself grant rights to use, modify, redistribute, or commercially exploit the source.

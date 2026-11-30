@@ -25,7 +25,7 @@ A capability is an unforgeable reference to a specific object or operation, with
 
 Capabilities must be explicitly granted, attenuated when delegated, and revocable according to documented object semantics. Names and numeric IDs are discovery mechanisms, not authority.
 
-The prototype now has a narrow kernel-managed IPC grant table: endpoint handles are generation-tagged, Send/Receive rights are checked against the kernel-tracked current process ID, and the test path exercises grant revocation and endpoint closure. This is not a general object-capability system. The Transfer right is reserved in the current enum but capability delegation/transfer is not implemented; grants are established by kernel-side test setup rather than a user-facing capability-management API. Do not equate this limited IPC authorization with complete capability enforcement or a general sandbox.
+The prototype has a narrow kernel-managed IPC grant table: endpoint handles are generation-tagged, Send/Receive/Transfer/Cancel rights are checked against the kernel-tracked current process ID, transfer attenuates delegated rights, and cancellation requires the Cancel right. User syscalls expose transfer and waiter cancellation. Endpoint creation and initial grant administration remain kernel-managed; this is not yet a general object-capability system.
 
 ## 3. Process isolation and memory permissions
 
@@ -77,8 +77,8 @@ C++ does not automatically provide memory safety. The project must use:
 No release may claim a security property based solely on design documents. Claims require implementation evidence, tests, and a published scope. Critical kernel and package parsing changes require review and regression tests.
 
 
-## Current user-mode prototype boundary
+## Current implementation boundary
 
-The BIOS/QEMU prototype now exercises preemptively scheduled user-process tasks, per-process CR3 roots, TSS.RSP0 switching, page-table-checked user copies, a DPL3 INT 0x80 syscall gate, and bounded IPC. The receiver can block on an empty endpoint and wake after a sender enqueues a message. Send/Receive grants can be revoked; endpoint close invalidates its generation and wakes registered waiters; process destruction removes its grants and waiter registrations. Synchronous CPL3 exceptions are converted into process exit (the QEMU UD2 test expects status -14), while the deliberately armed peer-private-page probe is recovered in-place.
+The prototype now has concurrent Ring 3 processes, separate page-table roots, ProcessSpawn/WaitProcess/ReapProcess, blocking and timed IPC send/receive, capability-authorized cancellation, attenuated endpoint-right transfer, endpoint close/revocation, and user-fault containment. It remains single-CPU with fixed-capacity tables, a fixed 4 MiB buddy arena and a bounded slab-backed heap with seven 32–2048-byte size classes; larger requests use page-granular buddy blocks. There is no dynamic arena growth, demand paging, COW, shared-memory API, per-process memory/CPU quota, or general object-capability service. Endpoint grants are limited to three per process.
 
-The remaining security gaps are substantial: no SMP-safe locks or remote TLB shootdown, fixed-capacity process/address-space/endpoint/grant/waiter tables, no general user-facing capability creation/delegation/transfer, no blocking send/timeouts/cancellation or resource quotas, and no general executable loader. Kernel-mode faults, NMI, double fault, and machine check remain fatal; nested-fault recovery and asynchronous device-fault isolation are absent. The prototype is not suitable for untrusted workloads.
+Do not use this prototype for untrusted workloads; rights semantics, process supervision, and timeout/cancellation races need further adversarial review.

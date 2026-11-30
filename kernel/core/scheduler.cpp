@@ -251,7 +251,7 @@ uint64_t create_task(TaskEntry entry, ThreadContextEntry context_entry, uint64_t
         const uint32_t slot=(next_slot_hint+offset)%kThreadCapacity;
         if(tasks[slot].state==ThreadState::Free){selected=slot;break;}
     }
-    if(selected==kThreadCapacity){interrupts_restore(enabled);return 0U;}
+    if(selected==kThreadCapacity){serial_write("SOSOS: ERROR: scheduler thread table exhausted\n");interrupts_restore(enabled);return 0U;}
     Task& task=tasks[selected];
     if(task.generation==0U)task.generation=1U;
     if(!allocate_task_stack(task,selected)){task.state=ThreadState::Free;interrupts_restore(enabled);return 0U;}

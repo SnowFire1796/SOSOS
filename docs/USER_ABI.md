@@ -29,7 +29,7 @@
 | RDI | argument 0 |
 | RSI | argument 1 |
 | RDX | argument 2 |
-| R10 | reserved argument 3 |
+| R10 | timeout ticks for timed IPC calls; otherwise reserved |
 | R8 | reserved argument 4 |
 | R9 | reserved argument 5 |
 | RCX / R11 | preserved by the current INT 0x80 interrupt-frame path; reserved as clobbered if a future SYSCALL transport is introduced |
@@ -39,10 +39,17 @@
 | 0 | Exit | RDI is the process exit code; returns from the user entry to its kernel task |
 | 1 | Yield | Returns success but does not currently force an immediate scheduler switch |
 | 2 | ConsoleWrite | RDI=user buffer, RDX=length; copies 1–128 bytes and writes to COM1 |
-| 3 | IpcSend | RDI=endpoint handle, RSI=user payload, RDX=length; sends up to 64 bytes and is non-blocking |
-| 4 | IpcReceive | RDI=endpoint handle, RSI=writable user buffer, RDX=capacity; receives up to 64 bytes and may block until a sender wakes the task |
+| 3 | IpcSend | RDI=endpoint handle, RSI=user payload, RDX=length; sends up to 64 bytes and blocks when the queue is full |
+| 4 | IpcReceive | RDI=endpoint handle, RSI=writable user buffer, RDX=capacity; receives up to 64 bytes and blocks when empty |
+| 5 | WaitProcess | RDI=child process handle; blocks until the child exits and returns its exit code |
+| 6 | IpcTransfer | RDI=endpoint, RSI=target process ID, RDX=subset of caller rights; attenuating transfer requires Transfer |
+| 7 | ReapProcess | RDI=exited child handle; destroys the child and returns its exit code |
+| 8 | ProcessSpawn | RDI=user image pointer, RSI=image size (1–4096 bytes); creates a child and returns its handle |
+| 9 | IpcSendTimed | Same as IpcSend; R10 is the timeout in PIT ticks, returning -4 on expiry |
+| 10 | IpcReceiveTimed | Same as IpcReceive; R10 is the timeout in PIT ticks, returning -4 on expiry |
+| 11 | IpcCancel | RDI=endpoint, RSI=target process ID; requires Cancel right and returns -5 to the cancelled waiter |
 
-The dispatcher currently uses -1 for invalid arguments, -2 for denied/unavailable operations, and -3 for user-memory faults. This small set is an implementation detail of the current prototype, not a complete standardized error namespace.
+The dispatcher uses -1 for invalid arguments, -2 for denied/unavailable operations, -3 for user-memory faults, -4 for timeout, and -5 for cancellation. These values are prototype-specific, not a standardized error namespace.
 
 ## IPC message ABI
 
@@ -54,9 +61,9 @@ The current message contains a kernel-assigned sender process ID, a 32-bit messa
 - The process and address-space managers use fixed-capacity tables. The current process test manager holds at most four process records; the address-space manager holds eight roots; the scheduler has sixteen thread slots.
 - Process creation accepts a supplied in-memory code image of at most one 4 KiB page. There is no ELF or native .sos loader, arguments, environment, relocation, or dynamic linking.
 - User mappings are restricted to the 1–2 GiB virtual window; there is no general virtual-memory layout or demand paging.
-- Yield does not yet implement an explicit yield operation. There is no user syscall for process creation, wait/reap, endpoint creation, grant management, filesystem, or networking.
-- IPC has fixed-capacity endpoint/grant/waiter tables and queues. Receive can block and wake; send is non-blocking. Timeout, cancellation, blocking send, shared-memory transfer, capability delegation, and transfer are not implemented.
-- The current grant table is a narrow kernel-side Send/Receive authorization mechanism, not a general user-visible object-capability model. The Transfer enum value is reserved but not implemented.
+- ProcessSpawn copies a bounded user image into a child. WaitProcess blocks until an authorized child exits; ReapProcess releases the completed child and returns its exit code. There is no argument/environment support, ELF loader, endpoint creation/grant-management syscall, filesystem, or networking.
+- IPC has fixed-capacity endpoint/grant/waiter tables and queues. Send and Receive have blocking and timed variants; timed calls use R10 PIT ticks and return -4 on expiry. IpcCancel requires the endpoint Cancel right and returns -5 to the cancelled waiter. IpcTransfer delegates only a subset of the caller's existing rights.
+- The current grant table is a narrow kernel-managed endpoint-right mechanism, not a general user-visible object-capability model. Initial grants are kernel-managed; transfer is attenuating and cancellation is capability-gated.
 - Synchronous CPL3 exceptions are converted into process exit in the tested path; the deliberately armed private-page probe is recovered in place. Kernel-mode faults, NMI, double fault, and machine check remain fatal.
 - There is no SMP synchronization, remote TLB shootdown, per-CPU syscall stack, syscall tracing, or SYSCALL/SYSRET transport.
 

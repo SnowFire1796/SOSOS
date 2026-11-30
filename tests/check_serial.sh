@@ -1,11 +1,19 @@
 #!/bin/sh
 set -eu
 log=${1:?usage: check_serial.sh serial.log}
+if grep -F 'SOSOS: FAIL' "$log" >/dev/null; then
+  echo 'FAIL: kernel reported a failure marker' >&2
+  grep -F 'SOSOS: FAIL' "$log" >&2
+  exit 1
+fi
 for marker in \
   'SOSOS: BIOS bootloader entered x86_64 kernel' \
   'SOSOS: boot handoff and E820 map validated' \
   'SOSOS: PMM self-test PASS' \
   'SOSOS: PASS: contiguous PMM allocation and all-or-nothing free validation' \
+  'SOSOS: PASS: buddy allocator and kernel heap allocation/free' \
+  'SOSOS: PASS: kernel slab allocation, alignment, reclamation, and PMM accounting' \
+  'SOSOS: PASS: address-space mapping ownership, unmap, and reclamation' \
   'SOSOS: kernel GDT and TSS installed' \
   'SOSOS: PASS: TSS descriptor and TR validated' \
   'SOSOS: IDT initialized' \
@@ -24,6 +32,13 @@ for marker in \
   'SOSOS: PASS: Ring 3 receiver handled isolation page fault and IPC_RECEIVE' \
   'SOSOS: PASS: sequential capability-checked IPC baseline verified' \
   'SOSOS: PASS: concurrent Ring 3 process preemption and blocking IPC wakeup' \
+  'SOSOS: PASS: blocking IPC send backpressure and wakeup' \
+  'SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess' \
+  'SOSOS: PASS: orphaned child reparented and kernel reaped' \
+  'SOSOS: PASS: attenuated capability transfer and per-process grant quota' \
+  'SOSOS: PASS: capability-authorized IPC wait cancellation' \
+  'SOSOS: PASS: timed IPC receive timeout and wakeup' \
+  'SOSOS: PASS: timed IPC send backpressure timeout' \
   'SOSOS: PASS: user exception fault isolated and process reaped' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
@@ -36,4 +51,4 @@ for marker in \
     exit 1
   }
 done
-echo 'PASS: QEMU BIOS boot, memory, TSS/IST, scheduler, Ring 3 isolation, syscall and IPC markers observed'
+echo 'PASS: QEMU BIOS boot, buddy/heap, address spaces, process lifecycle, IPC timeout/cancellation, capabilities, and fault containment markers observed'

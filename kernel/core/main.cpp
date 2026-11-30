@@ -2,6 +2,7 @@
 #include "sosos/boot_validation.hpp"
 #include "sosos/syscall.hpp"
 #include "sosos/process.hpp"
+#include "sosos/vmm_paging.hpp"
 #include "sosos/user_runtime.hpp"
 
 namespace sosos {
@@ -89,6 +90,53 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PASS: contiguous PMM allocation and all-or-nothing free validation\n");
+    if (!sosos::pmm_buddy_ready()) {
+        sosos::serial_write("SOSOS: FAIL: buddy allocator arena initialization\n");
+        sosos::halt_forever();
+    }
+    const uint64_t heap_free_before = sosos::pmm_free_pages();
+    void* heap_probe = sosos::pmm_heap_allocate(7000U);
+    if (heap_probe == nullptr) {
+        sosos::serial_write("SOSOS: FAIL: kernel heap allocation\n");
+        sosos::halt_forever();
+    }
+    auto* heap_bytes = static_cast<uint8_t*>(heap_probe);
+    for (uint32_t i = 0U; i < 7000U; ++i) heap_bytes[i] = static_cast<uint8_t>(i & 0xFFU);
+    if (!sosos::pmm_heap_release(heap_probe) ||
+        sosos::pmm_heap_release(heap_probe) ||
+        sosos::pmm_free_pages() != heap_free_before) {
+        sosos::serial_write("SOSOS: FAIL: kernel heap release or double-free rejection\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: PASS: buddy allocator and kernel heap allocation/free\n");
+
+    const uint64_t slab_free_before = sosos::pmm_free_pages();
+    void* slab_probe[130U];
+    for (uint32_t i = 0U; i < 130U; ++i) {
+        slab_probe[i] = sosos::pmm_heap_allocate(16U);
+        if (slab_probe[i] == nullptr ||
+            (reinterpret_cast<uintptr_t>(slab_probe[i]) & 0x0FU) != 0U) {
+            sosos::serial_write("SOSOS: FAIL: kernel slab allocation or alignment\n");
+            sosos::halt_forever();
+        }
+    }
+    if (sosos::pmm_free_pages() + 2U != slab_free_before ||
+        sosos::pmm_heap_release(static_cast<uint8_t*>(slab_probe[0]) + 1U)) {
+        sosos::serial_write("SOSOS: FAIL: kernel slab page accounting or invalid free\n");
+        sosos::halt_forever();
+    }
+    for (void* object : slab_probe) {
+        if (!sosos::pmm_heap_release(object)) {
+            sosos::serial_write("SOSOS: FAIL: kernel slab release\n");
+            sosos::halt_forever();
+        }
+    }
+    if (sosos::pmm_heap_release(slab_probe[0]) ||
+        sosos::pmm_free_pages() != slab_free_before) {
+        sosos::serial_write("SOSOS: FAIL: kernel slab reclamation or double-free rejection\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: PASS: kernel slab allocation, alignment, reclamation, and PMM accounting\n");
 
     sosos::serial_write("SOSOS: installing kernel GDT and TSS\n");
     if (!sosos::tss_init() || !sosos::tss_self_test()) {
@@ -147,6 +195,19 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PASS: isolated address-space manager initialized\n");
+    const uint64_t as_free_before=sosos::pmm_free_pages();
+    const sosos::AddressSpaceHandle as_probe=sosos::address_space_create();
+    uint64_t as_frame=0U,as_translated=0U;
+    const uint64_t as_permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+    if(as_probe==0U||!sosos::address_space_allocate_page(as_probe,0x40000000ULL,as_permissions,&as_frame)||
+       !sosos::address_space_translate(as_probe,0x40000000ULL,&as_translated)||
+       as_translated!=as_frame||!sosos::address_space_unmap_page(as_probe,0x40000000ULL)||
+       sosos::address_space_translate(as_probe,0x40000000ULL,&as_translated)||
+       !sosos::address_space_destroy(as_probe)||sosos::pmm_free_pages()!=as_free_before){
+        sosos::serial_write("SOSOS: FAIL: address-space mapping ownership/unmap test\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: PASS: address-space mapping ownership, unmap, and reclamation\n");
     if (!sosos::user_process_ipc_self_test()) {
         sosos::serial_write("SOSOS: FAIL: Ring 3, syscall, isolation, or IPC self-test\n");
         sosos::halt_forever();
