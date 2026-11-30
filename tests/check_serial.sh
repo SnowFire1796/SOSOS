@@ -46,6 +46,7 @@ for marker in \
   'SOSOS: PASS: Ring 3 console service started' \
   'SOSOS: PASS: Ring 3 console service started' \
   'SOSOS: PASS: parent-only ProcessStatus reports live child and denies foreign handles' \
+  'SOSOS: PASS: Ring 3 filesystem service started' \
   'SOSOS: PASS: Ring 3 system manager registered filesystem and console services' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
