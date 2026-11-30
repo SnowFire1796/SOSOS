@@ -103,6 +103,18 @@ bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
   if(equal_text(entry.name,"BOOTDIR")&&entry.type==1U){listed=true;break;}
  }
  if(!listed||!files.remove("/BOOT.TXT")||!files.remove("/BOOTDIR"))return false;
+ if(!files.create("/tmp/BOOT.TXT",1U)||!files.open("/tmp/BOOT.TXT",2U,&handle))return false;
+ static constexpr uint8_t ram_data[3U]={'R','A','M'};
+ if(!files.write(handle,0U,ram_data,sizeof(ram_data))||!files.close(handle))return false;
+ if(!files.open("/tmp/BOOT.TXT",1U,&handle))return false;
+ uint8_t ram_read[3U]{};count=0U;
+ const bool ram_ok=files.read(handle,0U,ram_read,sizeof(ram_read),&count);
+ const bool ram_close=files.close(handle);
+ if(!ram_ok||!ram_close||count!=sizeof(ram_data))return false;
+ for(uint32_t i=0U;i<sizeof(ram_data);++i)if(ram_read[i]!=ram_data[i])return false;
+ sosos::service::filesystem::InfoPayload ram_entry;
+ if(!files.list("/tmp",0U,&ram_entry)||!equal_text(ram_entry.name,"BOOT.TXT")||ram_entry.type!=2U)return false;
+ if(!files.remove("/tmp/BOOT.TXT"))return false;
  return true;
 }
 bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
@@ -188,6 +200,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: Ring 3 filesystem IPC smoke test\n");return 53;
  }
  write_status("SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove\n");
+ write_status("SOSOS: PASS: VFS longest-prefix /tmp RAMFS mount and file operations\n");
  if(!filesystem_restart_test(&filesystem,&registry,static_cast<uint64_t>(manager.value),
     static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),
     sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start))){
