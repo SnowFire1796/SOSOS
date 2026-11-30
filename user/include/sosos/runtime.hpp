@@ -16,6 +16,7 @@ inline Result syscall(uint64_t number,uint64_t a0=0U,uint64_t a1=0U,uint64_t a2=
 }
 [[noreturn]] inline void exit(int64_t code) noexcept { (void)syscall(0U,static_cast<uint64_t>(code));for(;;)__asm__ volatile("pause"); }
 inline Result yield() noexcept{return syscall(1U);}
+inline Result endpoint_create(uint8_t rights=15U) noexcept{return syscall(13U,rights);}
 inline Result console_write(const char* data,uint32_t length) noexcept{return syscall(2U,reinterpret_cast<uint64_t>(data),0U,length);}
 inline Result ipc_send(uint64_t endpoint,const void* data,uint32_t length) noexcept{return syscall(3U,endpoint,reinterpret_cast<uint64_t>(data),length);}
 inline Result ipc_receive(uint64_t endpoint,void* data,uint32_t capacity) noexcept{return syscall(4U,endpoint,reinterpret_cast<uint64_t>(data),capacity);}
