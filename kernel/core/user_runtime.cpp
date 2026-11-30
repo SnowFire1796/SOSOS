@@ -342,7 +342,7 @@ bool user_process_ipc_self_test() noexcept {
 
  // Fill the mailbox, then verify that a timed sender wakes with timeout.
  const uint64_t timed_send_endpoint=ipc::create_endpoint();if(timed_send_endpoint==0U)return false;
- uint8_t timed_sender_code[128]{};
+ uint8_t timed_sender_code[192]{};
  const uint32_t timed_sender_size=build_timed_sender(timed_sender_code,timed_send_endpoint,5U);
  const ProcessHandle timed_sender=process_spawn(timed_sender_code,timed_sender_size,false,false);
  if(timed_sender==0U)return false;
