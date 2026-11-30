@@ -61,6 +61,7 @@ int main() {
         !is_known_syscall(static_cast<uint64_t>(Syscall::ProcessGetId)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::ProcessStatus)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::ConsoleRead)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::ProcessList)) ||
         is_known_syscall(kSyscallCount)) {
         return EXIT_FAILURE;
     }
