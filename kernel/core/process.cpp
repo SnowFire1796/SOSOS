@@ -197,7 +197,7 @@ InterruptFrame* process_wait_dispatch(ProcessHandle handle,InterruptFrame* frame
  if(caller==0U||!decode(handle,&index,&process)||process->parent_pid!=caller){
   frame->rax=static_cast<uint64_t>(-2LL);return frame;
  }
- if(process->exited){frame->rax=static_cast<uint64_t>(process->exit_code);return frame;}
+ if(process->exited&&process->thread_finished){frame->rax=static_cast<uint64_t>(process->exit_code);return frame;}
  for(uint32_t i=0U;i<4U;++i)if(process->waiters[i]==caller)
   return scheduler_block_current(frame);
  for(uint32_t i=0U;i<4U;++i)if(process->waiters[i]==0U){
