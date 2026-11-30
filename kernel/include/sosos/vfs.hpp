@@ -35,7 +35,7 @@ private:
  Mount mounts_[kVfsMountCapacity]{};
  static bool equal(const char* a,const char* b) noexcept {uint32_t i=0;while(a[i]!='\0'&&b[i]!='\0'){if(a[i]!=b[i])return false;++i;}return a[i]==b[i];}
  static bool prefix_match(const char* prefix,const char* path) noexcept {uint32_t i=0;while(prefix[i]!='\0'){if(path[i]!=prefix[i])return false;++i;}return i==1U||path[i]=='\0'||path[i]=='/';}
- static bool relative(const Mount& m,const char* path,const char** out) noexcept {if(path==nullptr||out==nullptr||path[0]!='/')return false;uint32_t n=0;while(m.prefix[n]!='\0')++n;if(!prefix_match(m.prefix,path))return false;*out=path+n;if(**out=='\0')*out="/";return true;}
+ static bool relative(const Mount& m,const char* path,const char** out) noexcept {if(path==nullptr||out==nullptr||path[0]!='/')return false;uint32_t n=0;while(m.prefix[n]!='\0')++n;if(!prefix_match(m.prefix,path))return false;*out=(n==1U&&m.prefix[0]=='/')?path:path+n;if(**out=='\0')*out="/";return true;}
  const Mount* resolve(const char* path) const noexcept {if(path==nullptr||path[0]!='/')return nullptr;const Mount* best=nullptr;uint32_t best_len=0U;for(const auto& m:mounts_)if(m.used&&prefix_match(m.prefix,path)){uint32_t n=0;while(m.prefix[n]!='\0')++n;if(n>best_len){best=&m;best_len=n;}}return best;}
 };
 }
