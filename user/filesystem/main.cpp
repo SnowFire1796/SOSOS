@@ -46,8 +46,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(manager==0U||requests==0U||responses==0U)return 41;
  for(auto& slot:open_files){slot.used=false;slot.generation=1U;slot.access=0U;slot.path[0]='\0';}
  sosos::user_abi::StorageInfo welcome_info{};
- if(!sosos::user::storage_stat("/README.TXT",&welcome_info)){
-  if(!sosos::user::storage_create("/README.TXT",1U))return 42;
+ if(!sosos::user::storage_stat("/README.TXT",&welcome_info).ok()){
+  if(!sosos::user::storage_create("/README.TXT",1U).ok())return 42;
   static constexpr uint8_t welcome[]="SOSOS FAT32 FileSystem service";
   uint32_t offset=0U;
   while(offset<sizeof(welcome)-1U){
@@ -106,13 +106,15 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||request->access==0U||request->access>3U)break;
    sosos::user_abi::StorageInfo info{};
    if(!sosos::user::storage_stat(path,&info).ok()||info.type!=static_cast<uint32_t>(sosos::storage::FileType::File))break;
-   for(uint32_t i=0U;i<8U;++i)if(!open_files[i].used){
+   for(uint32_t i=0U;i<8U;++i){
+    if(open_files[i].used)continue;
     OpenSlot& slot=open_files[i];slot.used=true;slot.access=static_cast<uint8_t>(request->access);
     for(uint32_t j=0U;j<sizeof(slot.path);++j)slot.path[j]=path[j];
     const uint32_t handle=make_handle(i,slot.generation);
     for(uint32_t j=0U;j<sizeof(handle);++j)output[j]=reinterpret_cast<const uint8_t*>(&handle)[j];
     status=0;reply_bytes=sizeof(handle);break;
-   }break;
+   }
+   break;
   }
   case sosos::service::Operation::Close:{
    if(header->payload_bytes!=sizeof(uint32_t))break;
