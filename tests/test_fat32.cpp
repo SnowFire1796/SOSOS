@@ -15,5 +15,5 @@ int main(){
  const uint8_t content[5]={'h','e','l','l','o'};for(uint32_t i=0;i<5U;++i)disk[1233U*512U+i]=content[i];
  sosos::storage::BlockDevice device{nullptr,kSectors,512U,read_disk,write_disk};device.context=disk;
  sosos::storage::fat32::Volume volume;assert(volume.mount(device,0U));assert(volume.mounted());char output[8]{};uint32_t count=0U;assert(volume.read_root_file(filename,output,sizeof(output),&count));assert(count==5U);for(uint32_t i=0;i<5U;++i)assert(static_cast<uint8_t>(output[i])==content[i]);
- assert(!volume.read_root_file(filename,output,4U,&count));return 0;
+ assert(!volume.read_root_file(filename,output,4U,&count));uint8_t updated[600U];for(uint32_t i=0U;i<600U;++i)updated[i]=static_cast<uint8_t>('A'+(i%26U));assert(volume.write_root_file(filename,updated,600U));uint8_t verify[600U]{};assert(volume.read_root_file(filename,verify,sizeof(verify),&count));assert(count==sizeof(verify));for(uint32_t i=0U;i<600U;++i)assert(verify[i]==updated[i]);assert(sosos::storage::fat32::le32(disk+32U*512U+12U)==0U);assert(sosos::storage::fat32::le32(disk+632U*512U+16U)==0x0FFFFFFFU);return 0;
 }
