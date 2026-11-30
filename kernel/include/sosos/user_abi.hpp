@@ -5,9 +5,9 @@ namespace sosos::user_abi {
 inline constexpr uint32_t kVersion = 1U;
 inline constexpr uint64_t kUserAddressMin = 0x0000000000010000ULL;
 inline constexpr uint64_t kUserAddressMax = 0x00007FFFFFFFFFFFULL;
-inline constexpr uint64_t kSyscallCount = 17ULL;
+inline constexpr uint64_t kSyscallCount = 18ULL;
 enum class Syscall : uint64_t {
-    Exit = 0U, Yield = 1U, ConsoleWrite = 2U, IpcSend = 3U, IpcReceive = 4U, WaitProcess = 5U, IpcTransfer = 6U, ReapProcess = 7U, ProcessSpawn = 8U, IpcSendTimed = 9U, IpcReceiveTimed = 10U, IpcCancel = 11U, ProcessSpawnSos = 12U, EndpointCreate = 13U, ProcessGetId = 14U, ProcessStatus = 15U, ConsoleRead = 16U
+    Exit = 0U, Yield = 1U, ConsoleWrite = 2U, IpcSend = 3U, IpcReceive = 4U, WaitProcess = 5U, IpcTransfer = 6U, ReapProcess = 7U, ProcessSpawn = 8U, IpcSendTimed = 9U, IpcReceiveTimed = 10U, IpcCancel = 11U, ProcessSpawnSos = 12U, EndpointCreate = 13U, ProcessGetId = 14U, ProcessStatus = 15U, ConsoleRead = 16U, ProcessList = 17U
 };
 struct SyscallFrame { uint64_t number; uint64_t arg0; uint64_t arg1; uint64_t arg2; uint64_t arg3; uint64_t arg4; uint64_t arg5; };
 struct ReturnContext { uint64_t instruction_pointer; uint64_t stack_pointer; uint64_t rflags; };
