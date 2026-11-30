@@ -40,7 +40,7 @@ SOSOS is an experimental single-core x86-64 microkernel prototype. It has real R
 6. Sanitizer-enabled host tests and fuzzing for parsers.
 7. Formal review of syscall entry, interrupt nesting, user-copy, and address-space lifetime rules.
 
-Changes on this branch are not validated until CI passes. Do not claim SMP safety, production readiness, or complete capability security.
+The final PR head at this audit snapshot is validated by the successful GitHub Actions run recorded below for the BIOS x86-64 path only. This does not validate SMP safety, UEFI, real hardware, production readiness, or complete capability security.
 
 ## Follow-up implementation audit — 2026-11-30
 
@@ -67,10 +67,17 @@ A bounded small-object layer is now implemented on top of the buddy arena. The h
 
 ## Final validation — 2026-11-30
 
-- Final branch head: `80608327fa2c9801566ee214eafb4e4e73d55a77`.
-- GitHub Actions workflow run `#388` completed successfully.
+- Final branch head at this audit snapshot: `bcce51fc9b3fca4aa26dfa247916e277f22d73b3`.
+- GitHub Actions workflow run `#390` (run ID `46349093127`) completed successfully for that head.
 - BIOS disk-image build: passed.
 - Static image and host unit tests: passed.
 - QEMU BIOS boot and serial acceptance: passed. Required markers covered buddy/heap and live slab allocation/accounting, address-space ownership/reclamation, concurrent Ring 3 processes, ProcessSpawn/WaitProcess/ReapProcess, orphan reparenting, blocking IPC, timed send and receive, capability attenuation/cancellation, and user-fault containment.
 - The serial checker rejects any `SOSOS: FAIL` marker; the final run observed all required pass markers.
 - PR #16 remains open and unmerged. The workflow validates the BIOS x86-64 path only; it does not validate UEFI, SMP, real hardware, or the explicitly listed unimplemented features.
+
+
+## Documentation consistency review — 2026-11-30
+
+- Updated the README syscall inventory to match the 12 syscall numbers in `user_abi.hpp` and the detailed `docs/USER_ABI.md` contract.
+- Replaced the stale pre-CI validation warning with a precise statement that the recorded successful workflow covers only the BIOS x86-64 path.
+- Updated the final-validation commit and workflow references to the branch head and run verified at this review snapshot. Future commits must update this record rather than treating it as validation of later code.
