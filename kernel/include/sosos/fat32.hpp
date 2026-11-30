@@ -119,7 +119,7 @@ public:
  struct DirectoryEntry { char short_name[11U];uint8_t attributes;uint32_t first_cluster;uint32_t size; };
  bool create_file(const char* path) noexcept { return create_entry(path,0x20U); }
  bool create_directory(const char* path) noexcept {
-  uint32_t parent=0U,sector=0U,offset=0U;char name[11U];
+  uint32_t parent=0U;char name[11U];
   if(!resolve_parent(path,&parent,name)||entry_exists(parent,name))return false;
   const uint32_t cluster=allocate_cluster();if(cluster==0U)return false;
   uint32_t lba=0U;if(!cluster_lba(geometry_,cluster,&lba)){(void)set_fat_entry(cluster,0U);return false;}
