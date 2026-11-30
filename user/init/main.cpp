@@ -156,9 +156,9 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   if(child_ids[i]==console.pid)found_console=true;
  }
  if(!listed.ok()||child_count!=2U||!found_filesystem||!found_console){
-  write_status("SOSOS: FAIL: parent-scoped ProcessList validation\\n");return 54;
+  write_status("SOSOS: FAIL: parent-scoped ProcessList validation\n");return 54;
  }
- write_status("SOSOS: PASS: parent-scoped ProcessList exposes only direct child PIDs\\n");
+ write_status("SOSOS: PASS: parent-scoped ProcessList exposes only direct child PIDs\n");
  write_status("SOSOS: PASS: Ring 3 system manager registered filesystem and console services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
