@@ -6,6 +6,7 @@
 #include "sosos/user_runtime.hpp"
 #include "sosos/ata_pio.hpp"
 #include "sosos/fat32.hpp"
+#include "sosos/sos_image.hpp"
 
 extern "C" const uint8_t sosos_init_image_start[];
 extern "C" const uint8_t sosos_init_image_end[];
@@ -248,7 +249,7 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
            loaded_size>=sizeof(sosos::sos_image::Header)){
             init_image=sosos_disk_init_buffer;
             init_size=loaded_size;
-            sosos::serial_write("SOSOS: PASS: FAT32 INIT.SOS loaded from ATA PIO disk\\n");
+            sosos::serial_write("SOSOS: PASS: FAT32 INIT.SOS loaded from ATA PIO disk\n");
         }else{
             sosos::serial_write("SOSOS: WARN: secondary ATA disk found but FAT32 INIT.SOS load failed\\n");
         }
