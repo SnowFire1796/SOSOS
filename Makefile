@@ -19,7 +19,8 @@ $(BUILD_DIR)/gdt.o: kernel/arch/x86_64/gdt.S | $(BUILD_DIR)
 $(BUILD_DIR)/interrupts.o: kernel/arch/x86_64/interrupts.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/ata_pio.o: kernel/arch/x86_64/ata_pio.cpp kernel/include/sosos/ata_pio.hpp kernel/include/sosos/block_device.hpp | $(BUILD_DIR)
-	$(CLANGXX) $(CXXFLAGS) -c $< -o $@\n$(BUILD_DIR)/user_entry.o: kernel/arch/x86_64/user_entry.S | $(BUILD_DIR)
+	$(CLANGXX) $(CXXFLAGS) -c $< -o $@
+$(BUILD_DIR)/user_entry.o: kernel/arch/x86_64/user_entry.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/%.o: kernel/core/%.cpp kernel/include/sosos/boot_info.hpp kernel/include/sosos/kernel.hpp kernel/include/sosos/pmm_ranges.hpp kernel/include/sosos/boot_validation.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/interrupt_frame.hpp kernel/include/sosos/tss.hpp kernel/include/sosos/kernel_stack.hpp kernel/include/sosos/thread_handle.hpp kernel/include/sosos/user_abi.hpp kernel/include/sosos/address_space.hpp kernel/include/sosos/process_handle.hpp kernel/include/sosos/ipc.hpp kernel/include/sosos/process.hpp kernel/include/sosos/syscall.hpp kernel/include/sosos/user_runtime.hpp kernel/include/sosos/sos_image.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(CXXFLAGS) -c $< -o $@
