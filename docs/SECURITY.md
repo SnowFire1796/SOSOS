@@ -79,6 +79,6 @@ No release may claim a security property based solely on design documents. Claim
 
 ## Current implementation boundary
 
-The prototype now has concurrent Ring 3 processes, separate page-table roots, ProcessSpawn/WaitProcess/ReapProcess, blocking and timed IPC send/receive, capability-authorized cancellation, attenuated endpoint-right transfer, endpoint close/revocation, and user-fault containment. It remains single-CPU with fixed-capacity tables, a fixed 4 MiB buddy arena, and a page-granular heap. There is no slab allocator, demand paging, COW, shared-memory API, per-process memory/CPU quota, or general object-capability service. Endpoint grants are limited to three per process.
+The prototype now has concurrent Ring 3 processes, separate page-table roots, ProcessSpawn/WaitProcess/ReapProcess, blocking and timed IPC send/receive, capability-authorized cancellation, attenuated endpoint-right transfer, endpoint close/revocation, and user-fault containment. It remains single-CPU with fixed-capacity tables, a fixed 4 MiB buddy arena and a bounded slab-backed heap with seven 32–2048-byte size classes; larger requests use page-granular buddy blocks. There is no dynamic arena growth, demand paging, COW, shared-memory API, per-process memory/CPU quota, or general object-capability service. Endpoint grants are limited to three per process.
 
 Do not use this prototype for untrusted workloads; rights semantics, process supervision, and timeout/cancellation races need further adversarial review.
