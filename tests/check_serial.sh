@@ -36,6 +36,7 @@ for marker in \
   'SOSOS: PASS: attenuated capability transfer and per-process grant quota' \
   'SOSOS: PASS: capability-authorized IPC wait cancellation' \
   'SOSOS: PASS: timed IPC receive timeout and wakeup' \
+  'SOSOS: PASS: timed IPC send backpressure timeout' \
   'SOSOS: PASS: user exception fault isolated and process reaped' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
