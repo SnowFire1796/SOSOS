@@ -18,11 +18,18 @@ public:
             first_page > UINT32_MAX - page_count ||
             static_cast<uint64_t>(page_count) > (1ULL << maximum_order) ||
             (first_page & ((1U << maximum_order) - 1U)) != 0U ||
-            (reinterpret_cast<uintptr_t>(backing) & (kPageSize - 1U)) != 0U ||
-            reinterpret_cast<uintptr_t>(backing) >
-                UINTPTR_MAX - static_cast<uintptr_t>(page_count) * kPageSize) {
+            (reinterpret_cast<uintptr_t>(backing) & (kPageSize - 1U)) != 0U) {
             return false;
         }
+        const uintptr_t backing_begin = reinterpret_cast<uintptr_t>(backing);
+        const uintptr_t backing_bytes = static_cast<uintptr_t>(page_count) * kPageSize;
+        const uintptr_t states_begin = reinterpret_cast<uintptr_t>(states);
+        const uintptr_t states_bytes = static_cast<uintptr_t>(page_count);
+        if (backing_begin > UINTPTR_MAX - backing_bytes ||
+            states_begin > UINTPTR_MAX - states_bytes) return false;
+        const uintptr_t backing_end = backing_begin + backing_bytes;
+        const uintptr_t states_end = states_begin + states_bytes;
+        if (states_begin < backing_end && backing_begin < states_end) return false;
         states_ = states;
         backing_ = backing;
         first_page_ = first_page;
