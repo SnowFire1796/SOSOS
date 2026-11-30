@@ -33,7 +33,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  sosos::storage::RamFs<8U,256U,23U> filesystem;
  sosos::storage::Vfs vfs;
  if(!vfs.mount("/",&filesystem,sosos::storage::ramfs_operations<8U,256U,23U>()))return 42;
- (void)vfs.create("/README.TXT",static_cast<uint32_t>(sosos::storage::FileType::File));
+ (void)vfs.create("/README.TXT",1U);
  static constexpr char welcome[]="SOSOS RAMFS service";
  (void)vfs.write("/README.TXT",0U,welcome,static_cast<uint32_t>(sizeof(welcome)-1U));
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
