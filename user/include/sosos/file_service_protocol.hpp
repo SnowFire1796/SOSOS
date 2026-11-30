@@ -19,7 +19,7 @@ inline MessageHeader make_header(Operation operation,uint32_t request_id,uint32_
 }
 inline bool terminated(const char* value,uint32_t capacity) noexcept {
  if(value==nullptr||capacity==0U)return false;
- for(uint32_t i=0U;i<capacity;++i)if(value[i]=='\\0')return true;
+ for(uint32_t i=0U;i<capacity;++i)if(value[i]=='\0')return true;
  return false;
 }
 static_assert(sizeof(MessageHeader)==20U);
