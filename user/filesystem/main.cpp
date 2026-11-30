@@ -77,7 +77,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   const auto operation=static_cast<sosos::service::Operation>(header->operation);
   if(operation==sosos::service::Operation::Shutdown&&header->payload_bytes==0U)return 99;
   if(operation==sosos::service::Operation::CrashTest&&header->payload_bytes==0U){
-   volatile uint64_t* invalid=reinterpret_cast<volatile uint64_t*>(0x1000U);
+   volatile uint64_t* invalid=reinterpret_cast<volatile uint64_t*>(static_cast<uintptr_t>(0x1000U));
    const uint64_t fault=*invalid;(void)fault;
   }
   int32_t status=-1;uint32_t reply_bytes=0U;alignas(8) uint8_t output[24U]{};
