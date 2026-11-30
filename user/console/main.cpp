@@ -90,7 +90,7 @@ bool run_program(void* context,const char* path) noexcept {
  sosos::service::filesystem::InfoPayload info;
  if(!files.stat(path,&info)||info.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||
     info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(executable_image)){
-  diagnostic("run: invalid executable or image exceeds 4096 bytes\\n");return false;
+  diagnostic("run: invalid executable or image exceeds 4096 bytes\n");return false;
  }
  uint32_t handle=0U;if(!files.open(path,sosos::storage::ReadAccess,&handle))return false;
  uint32_t offset=0U;bool loaded=true;
@@ -100,13 +100,13 @@ bool run_program(void* context,const char* path) noexcept {
   offset+=count;
  }
  const bool closed=files.close(handle);
- if(!loaded||!closed){diagnostic("run: executable read failed\\n");return false;}
+ if(!loaded||!closed){diagnostic("run: executable read failed\n");return false;}
  const char* arguments[1U]={path};
  const auto child=sosos::user::spawn_sos(executable_image,info.size,arguments,1U,nullptr,0U);
- if(!child.ok()){diagnostic("run: process creation failed\\n");return false;}
+ if(!child.ok()){diagnostic("run: process creation failed\n");return false;}
  const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
  const auto status=sosos::user::reap_process(static_cast<uint64_t>(child.value));
- if(!waited.ok()||!status.ok()||status.value!=0){diagnostic("run: program exited with an error\\n");return false;}
+ if(!waited.ok()||!status.ok()||status.value!=0){diagnostic("run: program exited with an error\n");return false;}
  return true;
 }
 bool process_list(void*) noexcept {
