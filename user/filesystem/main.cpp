@@ -52,11 +52,11 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  const bool welcome_exists=sosos::user::storage_stat("/README.TXT",&welcome_info).ok();
  if(!welcome_exists||welcome_info.type!=2U||welcome_info.size!=sizeof(welcome)-1U){
   if(welcome_exists&&!sosos::user::storage_remove("/README.TXT").ok())return 42;
-  if(!sosos::user::storage_create("/README.TXT",2U).ok())return 42;
+  if(!sosos::user::storage_create("/README.TXT",2U).ok()){static constexpr char failure[]="SOSOS: FS FAIL: README create\n";(void)sosos::user::console_write(failure,sizeof(failure)-1U);return 42;}
   uint32_t offset=0U;
   while(offset<sizeof(welcome)-1U){
    uint32_t amount=static_cast<uint32_t>(sizeof(welcome)-1U)-offset;if(amount>12U)amount=12U;
-   if(!sosos::user::storage_write("/README.TXT",offset,welcome+offset,amount).ok())return 43;
+   if(!sosos::user::storage_write("/README.TXT",offset,welcome+offset,amount).ok()){static constexpr char failure[]="SOSOS: FS FAIL: README write\n";(void)sosos::user::console_write(failure,sizeof(failure)-1U);return 43;}
    offset+=amount;
   }
  }
@@ -68,7 +68,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   if(sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok()){hello_sent=true;break;}
   (void)sosos::user::yield();
  }
- if(!hello_sent)return 44;
+ if(!hello_sent){static constexpr char failure[]="SOSOS: FS FAIL: Hello send\n";(void)sosos::user::console_write(failure,sizeof(failure)-1U);return 44;}
  static constexpr char started[]="SOSOS: PASS: Ring 3 filesystem service started\n";
  (void)sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U));
  for(;;){
