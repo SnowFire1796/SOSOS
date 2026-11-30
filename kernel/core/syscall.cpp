@@ -180,6 +180,8 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=count;
         return frame;
     }
+    case user_abi::Syscall::ProcessSelfId:
+        frame->rax=pid;return frame;
     case user_abi::Syscall::StorageGrant:
         frame->rax=process_grant_storage(frame->rdi,pid)?0U:static_cast<uint64_t>(kErrorDenied);
         return frame;
