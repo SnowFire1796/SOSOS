@@ -23,6 +23,20 @@ jobs:
       - name: Build BIOS disk image
         run: make clean all
 
+      - name: Capture kernel and user-space symbol diagnostics
+        if: always()
+        run: |
+          if [ -f build/sosos-kernel.elf ]; then
+            llvm-addr2line -e build/sosos-kernel.elf -f -C 0x1093a3 || true
+            llvm-objdump -d --start-address=0x109300 --stop-address=0x109420 build/sosos-kernel.elf || true
+          fi
+          for image in build/init.elf build/console.elf; do
+            if [ -f "$image" ]; then
+              echo "=== $image ==="
+              llvm-objdump -d "$image" || true
+            fi
+          done
+
       - name: Run static image and unit tests
         run: make test-static
 
@@ -36,6 +50,12 @@ jobs:
           name: sosos-x86_64-bios-debug
           path: |
             build/sosos.img
+            build/sosos-kernel.elf
+            build/init.elf
+            build/init.sos
+            build/console.elf
+            build/console.sos
+            build/storage.img
             build/serial.log
             build/qemu-debug.log
           if-no-files-found: ignore
