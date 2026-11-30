@@ -49,6 +49,14 @@ void serial_write(const char* text) noexcept {
         serial_char(*text++);
     }
 }
+uint32_t serial_read(char* output,uint32_t capacity) noexcept {
+    if(output==nullptr||capacity==0U)return 0U;
+    uint32_t count=0U;
+    while(count<capacity&&(in8(0x3FD)&0x01U)!=0U){
+        output[count++]=static_cast<char>(in8(0x3F8));
+    }
+    return count;
+}
 void serial_write_hex(uint64_t value) noexcept {
     static constexpr char digits[] = "0123456789ABCDEF";
     serial_write("0x");
