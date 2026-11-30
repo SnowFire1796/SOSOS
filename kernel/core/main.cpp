@@ -111,7 +111,7 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     sosos::serial_write("SOSOS: PASS: buddy allocator and kernel heap allocation/free\n");
 
     const uint64_t slab_free_before = sosos::pmm_free_pages();
-    void* slab_probe[130U]{};
+    void* slab_probe[130U];
     for (uint32_t i = 0U; i < 130U; ++i) {
         slab_probe[i] = sosos::pmm_heap_allocate(16U);
         if (slab_probe[i] == nullptr ||
