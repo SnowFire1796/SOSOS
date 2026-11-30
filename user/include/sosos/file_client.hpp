@@ -10,7 +10,7 @@ public:
   :request_endpoint_(request_endpoint),response_endpoint_(response_endpoint),next_request_(1U){}
  bool stat(const char* path,service::filesystem::InfoPayload* info) noexcept {
   if(info==nullptr)return false;service::filesystem::PathRequest request{};
-  if(!copy_path(request.path,sizeof(request.path),path))return false;
+  if(!copy_path(request.path,path))return false;
   const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Stat,id,sizeof(request.path));
   uint8_t payload[24U]{};uint32_t bytes=0U;
   if(!transact(&request,sizeof(request),id,service::Operation::Stat,payload,sizeof(payload),&bytes)||bytes!=sizeof(*info))return false;
@@ -18,19 +18,19 @@ public:
  }
  bool create(const char* path,uint32_t type) noexcept {
   service::filesystem::CreateRequest request{};
-  if(!copy_path(request.path,sizeof(request.path),path))return false;
+  if(!copy_path(request.path,path))return false;
   request.type=type;const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Create,id,sizeof(request)-sizeof(request.header));
   return transact(&request,sizeof(request),id,service::Operation::Create,nullptr,0U,nullptr);
  }
  bool remove(const char* path) noexcept {
   service::filesystem::PathRequest request{};
-  if(!copy_path(request.path,sizeof(request.path),path))return false;
+  if(!copy_path(request.path,path))return false;
   const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Remove,id,sizeof(request.path));
   return transact(&request,sizeof(request),id,service::Operation::Remove,nullptr,0U,nullptr);
  }
  bool list(const char* path,uint32_t index,service::filesystem::InfoPayload* info) noexcept {
   if(info==nullptr)return false;service::filesystem::ListRequest request{};
-  if(!copy_path(request.path,sizeof(request.path),path))return false;
+  if(!copy_path(request.path,path))return false;
   request.index=index;const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::List,id,sizeof(request)-sizeof(request.header));
   uint8_t payload[24U]{};uint32_t bytes=0U;
   if(!transact(&request,sizeof(request),id,service::Operation::List,payload,sizeof(payload),&bytes)||bytes!=sizeof(*info))return false;
@@ -38,7 +38,7 @@ public:
  }
  bool open(const char* path,uint32_t access,uint32_t* handle) noexcept {
   if(handle==nullptr)return false;service::filesystem::OpenRequest request{};
-  if(!copy_path(request.path,sizeof(request.path),path))return false;
+  if(!copy_path(request.path,path))return false;
   request.access=access;const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Open,id,sizeof(request)-sizeof(request.header));
   uint8_t payload[4U]{};uint32_t bytes=0U;
   if(!transact(&request,sizeof(request),id,service::Operation::Open,payload,sizeof(payload),&bytes)||bytes!=sizeof(uint32_t))return false;
