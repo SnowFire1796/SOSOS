@@ -56,8 +56,8 @@ Exit criteria:
 An experimental x86-64 process/IPC path is implemented and exercised by QEMU BIOS acceptance: separate address-space roots, CPL3 entry, page-table-checked user copies, preemptively scheduled tasks, ProcessSpawn/WaitProcess/ReapProcess, blocking and timed IPC send/receive, Cancel-capability-gated cancellation, attenuating endpoint-right transfer, endpoint close/revocation, process cleanup, and synchronous CPL3 exception containment. This remains a bounded prototype.
 
 Remaining deliverables:
-- ELF and native .sos image loading, arguments, environment, relocation, and dynamic linking.
-- Process arguments/environment, executable-loader integration, richer parent/child supervision, and resource ownership beyond the fixed process manager.
+- ELF loading, relocations, PIE, dynamic linking, and shared-library resolution. The experimental fixed-layout native .sos v1 loader and initial argv/envp stack are now present; they remain x86-64-only and in-memory.
+- Richer parent/child supervision and resource ownership beyond the fixed process manager.
 - Queue backpressure policy, per-process memory/CPU quotas, IPC denial-of-service controls, and timed-send/cancellation race hardening.
 - A general capability object model, endpoint ownership, user-space grant creation/management, and object handles. Current Send/Receive/Transfer/Cancel grants remain narrow prototype mechanisms.
 - Minimal service manager and init process, including service restart policy.
@@ -85,6 +85,8 @@ Exit criteria:
 - Driver failure is isolated as far as the hardware and interrupt model allow.
 
 ## Phase 5 — Native executable and package ecosystem
+
+The fixed-layout x86-64 `.sos` v1 executable prototype is now implemented and tested. This phase continues with the broader executable/package ecosystem.
 
 Deliverables:
 - Versioned SOS executable format.
@@ -178,12 +180,12 @@ A feature is done only when:
 - **Phase 0:** Makefile build, flat BIOS image assembly, static image checks, Python image-layout tests, and QEMU serial-test harness are implemented. CI installs QEMU and runs the boot test; tool versions are not yet pinned.
 - **Phase 1:** An experimental x86-64 BIOS stage 1/2 path performs EDD loading, fail-closed E820 discovery, NX capability detection, A20 enablement, long-mode transition, and a versioned handoff. Runtime QEMU evidence is required before Phase 1 exit criteria are met; UEFI is not implemented.
 - **Phase 2:** Bitmap PMM, a fixed 4 MiB buddy-managed arena, a bounded small-object slab heap (32–2048-byte classes) with page-granular large allocations, validated bootstrap page tables, dynamic 4 KiB mapping/protection, 2 MiB splitting, NX/W^X policy, controlled page-fault recovery, IDT/PIC/PIT, preemptive round-robin kernel-thread scheduling, a loaded x86-64 TSS, dedicated IST routing, PMM-backed guarded thread stacks, and scheduler-integrated TSS.RSP0 are implemented and covered by the BIOS/QEMU acceptance path. The thread manager has generation-tagged handles, dynamic create/terminate/suspend/resume, stale-handle rejection, and deferred stack reclamation. The core single-CPU bring-up is established; UEFI, APIC, SMP, and guarded IST stacks remain open.
-- **Phase 3:** A bounded x86-64 process/IPC implementation is present. QEMU covers concurrent processes, process spawn/wait/reap, blocking send/receive, attenuating capability transfer, authorized cancellation, timed receive, endpoint close/revocation, stale-generation rejection, and user-fault containment. Fixed capacities, executable loading, general capability object management, per-process memory/CPU quotas, service management, and SMP support remain incomplete.
+- **Phase 3:** A bounded x86-64 process/IPC implementation and an experimental fixed-layout native `.sos` v1 loader are present. The loader validates a packed 64-byte header, x86-64 machine and ABI identifiers, segment bounds and overlap, and stack limits; maps text/rodata/data+BSS with W^X permissions; builds an aligned argc/argv/envp/auxv initial stack; and enters Ring 3 at the declared text-relative entry point. Host format tests and a QEMU BIOS self-test exercise malformed-header rejection, segment permissions, entry, argument/environment delivery, exit, and reap. The image is supplied from memory; there is no filesystem-backed loader, relocation, PIE, ELF, dynamic linker, or shared-library support. QEMU covers concurrent processes, process spawn/wait/reap, blocking send/receive, attenuating capability transfer, authorized cancellation, timed receive, endpoint close/revocation, stale-generation rejection, and user-fault containment. Fixed capacities, a broader executable ecosystem, general capability object management, per-process memory/CPU quotas, service management, and SMP support remain incomplete.
 
 
 ## Concurrent User Processes & Memory Manager v2
 
-Implemented on the current working branch: context-bearing user-process tasks; guarded per-task kernel stacks; CR3/TSS.RSP0 switching; a bounded process manager; ProcessSpawn/WaitProcess/ReapProcess; blocking/timed IPC send/receive; attenuating capability transfer; Cancel-capability-gated cancellation; endpoint lifecycle and cleanup; address-space unmap/reclamation; buddy-backed PMM and slab-backed kernel heap. QEMU acceptance validates concurrent scheduling, blocking send, timed send and receive, parent/child lifecycle including orphan reparenting, cancellation, capability attenuation, and fault containment. The single-core model, fixed capacities, no ELF/.sos loader, no general capability object service, fixed-size buddy arena, bounded slab metadata/page capacity, page-granular large allocations, per-process quotas, demand paging/COW, and complete fault containment remain explicit limits.
+Implemented in the current mainline: context-bearing user-process tasks; guarded per-task kernel stacks; CR3/TSS.RSP0 switching; a bounded process manager; ProcessSpawn/WaitProcess/ReapProcess; blocking/timed IPC send/receive; attenuating capability transfer; Cancel-capability-gated cancellation; endpoint lifecycle and cleanup; address-space unmap/reclamation; buddy-backed PMM and slab-backed kernel heap. QEMU acceptance validates concurrent scheduling, blocking send, timed send and receive, parent/child lifecycle including orphan reparenting, cancellation, capability attenuation, and fault containment. The single-core model, fixed capacities, experimental in-memory .sos v1 loading only (no ELF or filesystem-backed loading), no general capability object service, fixed-size buddy arena, bounded slab metadata/page capacity, page-granular large allocations, per-process quotas, demand paging/COW, and complete fault containment remain explicit limits.
 
 
 ## Memory Manager v3 — initial allocator integration
