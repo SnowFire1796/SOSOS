@@ -16,7 +16,11 @@ public:
         if (states == nullptr || backing == nullptr || page_count == 0U ||
             maximum_order > kMaximumOrder ||
             first_page > UINT32_MAX - page_count ||
-            static_cast<uint64_t>(page_count) > (1ULL << maximum_order)) {
+            static_cast<uint64_t>(page_count) > (1ULL << maximum_order) ||
+            (first_page & ((1U << maximum_order) - 1U)) != 0U ||
+            (reinterpret_cast<uintptr_t>(backing) & (kPageSize - 1U)) != 0U ||
+            reinterpret_cast<uintptr_t>(backing) >
+                UINTPTR_MAX - static_cast<uintptr_t>(page_count) * kPageSize) {
             return false;
         }
         states_ = states;
