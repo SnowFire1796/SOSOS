@@ -124,7 +124,8 @@ bool walk_leaf(SpaceSlot& space, uint64_t address, bool create,
 }
 bool translate(SpaceSlot& space, uint64_t address, uint64_t* physical,
                uint64_t* permissions) noexcept {
-    if (physical == nullptr || !user_abi::is_user_address(address) ||
+    if (physical == nullptr || space.mapping_count > kMappingCapacity ||
+        !user_abi::is_user_address(address) ||
         address >= vmm::kLowCanonicalLimit || vmm::pdpt_index(address) != 1U) return false;
     uint64_t* pdpt = table(space.pdpt);
     if (pdpt == nullptr) return false;
@@ -184,9 +185,12 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
         (root[0] & (kPresent | kWritable | kUser)) !=
             (kPresent | kWritable | kUser) ||
         (root[0] & vmm::kPhysicalAddressMask) != space.pdpt) return false;
+    for (uint32_t i = 1U; i < 512U; ++i)
+        if (root[i] != 0U) return false;
 
     const uint64_t pdpt_entry = pdpt[1];
-    if ((pdpt_entry & kPresent) == 0U) return space.mapping_count == 0U;
+    if ((pdpt_entry & kPresent) == 0U)
+        return pdpt_entry == 0U && space.mapping_count == 0U;
     if ((pdpt_entry & (kUser | kWritable)) != (kUser | kWritable) ||
         (pdpt_entry & vmm::kLargePage) != 0U) return false;
     const uint64_t pd_physical = pdpt_entry & vmm::kPhysicalAddressMask;
@@ -199,7 +203,10 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
     uint32_t leaf_count = 0U;
     for (uint32_t di = 0U; di < 512U; ++di) {
         const uint64_t pd_entry = pd[di];
-        if ((pd_entry & kPresent) == 0U) continue;
+        if ((pd_entry & kPresent) == 0U) {
+            if (pd_entry != 0U) return false;
+            continue;
+        }
         if ((pd_entry & (kUser | kWritable)) != (kUser | kWritable) ||
             (pd_entry & vmm::kLargePage) != 0U) return false;
         const uint64_t pt_physical = pd_entry & vmm::kPhysicalAddressMask;
@@ -217,7 +224,10 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
 
         for (uint32_t ti = 0U; ti < 512U; ++ti) {
             const uint64_t entry = pt[ti];
-            if ((entry & kPresent) == 0U) continue;
+            if ((entry & kPresent) == 0U) {
+                if (entry != 0U) return false;
+                continue;
+            }
             const uint64_t virtual_address = (1ULL << 30U) |
                 (static_cast<uint64_t>(di) << 21U) |
                 (static_cast<uint64_t>(ti) << 12U);
