@@ -76,7 +76,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   const auto status=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
   if(!status.ok()){for(uint32_t delay=0U;delay<10000U;++delay)(void)sosos::user::yield();continue;}
   if(status.value==0){for(uint32_t delay=0U;delay<10000U;++delay)(void)sosos::user::yield();continue;}
-  (void)service_registry.unregister_service(static_cast<uint16_t>(sosos::service::Service::Console),console.pid);
+  (void)registry.unregister_service(static_cast<uint16_t>(sosos::service::Service::Console),console.pid);
   (void)sosos::user::wait_process(static_cast<uint64_t>(console.handle));
   (void)sosos::user::reap_process(static_cast<uint64_t>(console.handle));
   if(restart_count>=3U){write_status("SOSOS: WARN: console service restart budget exhausted\n");for(;;)(void)sosos::user::yield();}
