@@ -53,6 +53,18 @@ int main() {
     assert(!exhausted.release(pages[7], 0U));
     assert(exhausted.free_pages() == 1U);
 
+    // The live kernel arena must be aligned to its largest supported buddy block.
+    BuddyAllocator aligned_arena;
+    uint8_t aligned_states[1024U]{};
+    alignas(4096) uint8_t aligned_backing[1024U * 4096U]{};
+    assert(!aligned_arena.initialize(aligned_states, aligned_backing, 256U, 1024U, 10U));
+    assert(aligned_arena.initialize(aligned_states, aligned_backing, 1024U, 1024U, 10U));
+    assert(aligned_arena.add_free_range(1024U, 1024U));
+    const uint32_t largest_block = aligned_arena.allocate(10U);
+    assert(largest_block == 1024U);
+    assert(aligned_arena.release(largest_block, 10U));
+    assert(aligned_arena.free_pages() == 1024U);
+
     // The initial kernel heap uses page-sized buddy blocks and validates headers.
     BuddyAllocator heap_allocator;
     uint8_t heap_states[128U]{};
@@ -63,10 +75,11 @@ int main() {
     assert(heap.initialize(&heap_allocator));
     void* p = heap.allocate(7000U);
     assert(p != nullptr);
+    assert((reinterpret_cast<uintptr_t>(p) & 0x0FU) == 0U);
     std::memset(p, 0xA5, 7000U);
     assert(!heap.release(nullptr));
     assert(!heap.release(static_cast<uint8_t*>(p) + 1U));
-    auto* heap_header = static_cast<uint64_t*>(p) - 3;
+    auto* heap_header = static_cast<uint64_t*>(p) - 4;
     const uint64_t saved_magic = heap_header[0];
     heap_header[0] = 0U;
     assert(!heap.release(p));
@@ -140,5 +153,5 @@ int main() {
     }
     assert(stress.free_pages() == 256U);
 
-    std::cout << "PASS: buddy split/coalesce, fragmentation, exhaustion, metadata fault injection, randomized stress, and kernel heap ownership\\n";
+    std::cout << "PASS: buddy split/coalesce, fragmentation, exhaustion, metadata fault injection, randomized stress, aligned arena, and kernel heap ownership\n";
 }
