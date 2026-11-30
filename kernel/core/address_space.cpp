@@ -139,8 +139,15 @@ bool translate(SpaceSlot& space, uint64_t address, uint64_t* physical,
     if (pt == nullptr) return false;
     const uint64_t entry = pt[vmm::pt_index(address)];
     if ((entry & (kPresent | kUser)) != (kPresent | kUser)) return false;
-    *physical = (entry & vmm::kPhysicalAddressMask) |
-                (address & (vmm::kPageSize - 1U));
+    const uint64_t frame = entry & vmm::kPhysicalAddressMask;
+    const uint64_t page_address = address & ~(vmm::kPageSize - 1U);
+    uint32_t ownership_matches = 0U;
+    for (uint32_t i = 0U; i < space.mapping_count && i < kMappingCapacity; ++i) {
+        if (space.mappings[i].virtual_address == page_address &&
+            space.mappings[i].physical_address == frame) ++ownership_matches;
+    }
+    if (ownership_matches != 1U || !pmm_page_is_allocated(frame)) return false;
+    *physical = frame | (address & (vmm::kPageSize - 1U));
     if (permissions != nullptr) *permissions = entry & vmm::kPermissionMask;
     return true;
 }
@@ -360,7 +367,7 @@ bool address_space_allocate_page(AddressSpaceHandle handle, uint64_t virtual_add
                                  uint64_t permissions, uint64_t* physical_out) noexcept {
     InterruptGuard guard;
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
-    if (!decode(handle, &index, &slot) ||
+    if (!decode(handle, &index, &slot) || !validate_space_ownership(*slot) ||
         !valid_user_page(virtual_address, permissions) ||
         slot->mapping_count >= kMappingCapacity) return false;
     const bool enabled = interrupts_disable();
@@ -391,7 +398,8 @@ bool address_space_allocate_page(AddressSpaceHandle handle, uint64_t virtual_add
 bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address) noexcept {
     InterruptGuard guard;
     uint32_t index=0U;SpaceSlot* slot=nullptr;
-    if(!decode(handle,&index,&slot)||!valid_user_page(virtual_address,kUser|kNoExecute))return false;
+    if(!decode(handle,&index,&slot)||!validate_space_ownership(*slot)||
+       !valid_user_page(virtual_address,kUser|kNoExecute))return false;
     const bool enabled=interrupts_disable();
     uint32_t record=slot->mapping_count;
     for(uint32_t i=0U;i<slot->mapping_count;++i)
@@ -442,7 +450,8 @@ bool address_space_protect_page(AddressSpaceHandle handle, uint64_t virtual_addr
                                 uint64_t permissions) noexcept {
     InterruptGuard guard;
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
-    if (!decode(handle, &index, &slot) || !valid_user_page(virtual_address, permissions)) return false;
+    if (!decode(handle, &index, &slot) || !validate_space_ownership(*slot) ||
+        !valid_user_page(virtual_address, permissions)) return false;
     const bool enabled=interrupts_disable();
     uint64_t* leaf = nullptr;
     if (!walk_leaf(*slot, virtual_address, false, &leaf) || (*leaf & kPresent) == 0U) { interrupts_restore(enabled); return false; }
