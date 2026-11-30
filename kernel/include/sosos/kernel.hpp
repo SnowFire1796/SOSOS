@@ -24,6 +24,7 @@ uint64_t pmm_alloc_page_below(uint64_t physical_limit) noexcept;
 uint64_t pmm_alloc_contiguous_pages(uint64_t count,uint64_t alignment_pages,uint64_t physical_limit) noexcept;
 bool pmm_free_contiguous_pages(uint64_t base,uint64_t count) noexcept;
 bool pmm_free_page(uint64_t address) noexcept;
+bool pmm_page_is_allocated(uint64_t address) noexcept;
 uint64_t pmm_free_pages() noexcept;
 void* pmm_heap_allocate(uint64_t bytes) noexcept;
 bool pmm_heap_release(void* pointer) noexcept;
