@@ -22,7 +22,7 @@ bool is_directory(void* context,const char* path) noexcept {
 bool list_directory(void* context,const char* path) noexcept {
  auto& c=*static_cast<Context*>(context);
  for(uint32_t index=0U;index<32U;++index){
-  sosos::service::filesystem::InfoPayload info{};
+  sosos::service::filesystem::InfoPayload info;
   if(!c.files->list(path,index,&info))break;
   char name[20U];uint32_t n=0U;
   while(n<sizeof(info.name)&&info.name[n]!='\0'){name[n]=info.name[n];++n;}
@@ -52,7 +52,7 @@ bool make_directory(void* context,const char* path) noexcept {
 }
 bool write_file(void* context,const char* path,const char* text) noexcept {
  auto& files=*static_cast<Context*>(context)->files;
- sosos::service::filesystem::InfoPayload info{};
+ sosos::service::filesystem::InfoPayload info;
  if(files.stat(path,&info)){
   if(info.type==static_cast<uint32_t>(sosos::storage::FileType::Directory))return false;
   if(!files.remove(path))return false;
@@ -87,7 +87,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  sosos::user::FileClient files(requests,responses);
  Context context{&files};
  const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text};
- sosos::shell::Session session{};session.cwd[0]='/';session.cwd[1]='\0';
+ sosos::shell::Session session;for(uint32_t i=0U;i<sizeof(session.cwd);++i)session.cwd[i]='\0';session.cwd[0]='/';
  char line[128];uint32_t used=0U;line[0]='\0';
  (void)sosos::user::console_write("SOSOS:/ $ ",10U);
  for(;;){
