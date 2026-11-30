@@ -58,8 +58,12 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(*header))||
     !sosos::service::valid(*header)||header->service!=service_id||
     header->operation!=static_cast<uint16_t>(sosos::service::Operation::Hello)){
+  int64_t child_exit=0;
+  const auto child_status=sosos::user::process_status(static_cast<uint64_t>(child.value),&child_exit);
+  write_status("SOSOS: FAIL: service Hello handshake; status=");
+  write_number(child_status.value);write_status("exit=");write_number(child_exit);
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
-  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service Hello handshake\n");return false;
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
  }
  if(!registry->register_service(service_id,pid,manager_endpoint)||
     !registry->set_state(service_id,pid,sosos::services::RegistryState::Running)){
