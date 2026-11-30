@@ -143,7 +143,7 @@ bool filesystem_restart_test(ServiceInstance* filesystem,sosos::services::Regist
  if(filesystem==nullptr||registry==nullptr||image==nullptr||image_size==0U)return false;
  const sosos::service::MessageHeader shutdown{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::FileSystem),
-  static_cast<uint16_t>(sosos::service::Operation::Shutdown),0xF532U,0U,0};
+  static_cast<uint16_t>(sosos::service::Operation::CrashTest),0xF532U,0U,0};
  if(!sosos::user::ipc_send(requests,&shutdown,sizeof(shutdown)).ok())return false;
  bool exited=false;int64_t exit_code=-1;
  for(uint32_t attempt=0U;attempt<20000U;++attempt){
@@ -152,7 +152,7 @@ bool filesystem_restart_test(ServiceInstance* filesystem,sosos::services::Regist
   if(status.value==1){exited=true;break;}
   (void)sosos::user::yield();
  }
- if(!exited||exit_code!=99)return false;
+ if(!exited||exit_code!=-14)return false;
  reap_service(filesystem,registry);
  if(!start_service(filesystem,image,image_size,"filesystem","SERVICE=filesystem",
     static_cast<uint16_t>(sosos::service::Service::FileSystem),manager,
