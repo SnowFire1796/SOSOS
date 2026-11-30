@@ -55,6 +55,8 @@ jobs:
             build/init.sos
             build/console.elf
             build/console.sos
+            build/filesystem.elf
+            build/filesystem.sos
             build/storage.img
             build/serial.log
             build/qemu-debug.log
