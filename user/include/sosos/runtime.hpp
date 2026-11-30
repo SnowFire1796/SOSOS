@@ -1,6 +1,7 @@
 #ifndef SOSOS_USER_RUNTIME_HPP
 #define SOSOS_USER_RUNTIME_HPP
 #include <stdint.h>
+#include "sosos/user_abi.hpp"
 namespace sosos::user {
 struct Result { int64_t value;constexpr bool ok() const noexcept{return value>=0;} };
 inline Result syscall(uint64_t number,uint64_t a0=0U,uint64_t a1=0U,uint64_t a2=0U,uint64_t a3=0U,uint64_t a4=0U,uint64_t a5=0U) noexcept {
@@ -20,6 +21,13 @@ inline Result endpoint_create(uint8_t rights=15U) noexcept{return syscall(13U,ri
 inline Result process_id(uint64_t child_handle) noexcept{return syscall(14U,child_handle);}
 inline Result process_status(uint64_t child_handle,int64_t* exit_code) noexcept{return syscall(15U,child_handle,reinterpret_cast<uint64_t>(exit_code));}
 inline Result process_list(uint32_t* process_ids,uint32_t capacity,uint32_t* count) noexcept{return syscall(17U,reinterpret_cast<uint64_t>(process_ids),capacity,reinterpret_cast<uint64_t>(count));}
+inline Result storage_grant(uint64_t child_handle) noexcept{return syscall(18U,child_handle);}
+inline Result storage_stat(const char* path,user_abi::StorageInfo* info) noexcept{return syscall(19U,reinterpret_cast<uint64_t>(path),reinterpret_cast<uint64_t>(info));}
+inline Result storage_read(const char* path,uint32_t offset,uint8_t* output,uint32_t capacity) noexcept{return syscall(20U,reinterpret_cast<uint64_t>(path),offset,reinterpret_cast<uint64_t>(output),capacity);}
+inline Result storage_write(const char* path,uint32_t offset,const uint8_t* input,uint32_t length) noexcept{return syscall(21U,reinterpret_cast<uint64_t>(path),offset,reinterpret_cast<uint64_t>(input),length);}
+inline Result storage_create(const char* path,uint32_t type) noexcept{return syscall(22U,reinterpret_cast<uint64_t>(path),type);}
+inline Result storage_remove(const char* path) noexcept{return syscall(23U,reinterpret_cast<uint64_t>(path));}
+inline Result storage_list(const char* path,uint32_t index,user_abi::StorageInfo* info) noexcept{return syscall(24U,reinterpret_cast<uint64_t>(path),index,reinterpret_cast<uint64_t>(info));}
 inline Result console_read(char* output,uint32_t capacity) noexcept{return syscall(16U,reinterpret_cast<uint64_t>(output),0U,capacity);}
 inline Result ipc_transfer(uint64_t endpoint,uint32_t target_process,uint8_t rights) noexcept{return syscall(6U,endpoint,target_process,rights);}
 inline Result console_write(const char* data,uint32_t length) noexcept{return syscall(2U,reinterpret_cast<uint64_t>(data),0U,length);}
