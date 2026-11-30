@@ -45,6 +45,7 @@ for marker in \
   'SOSOS: PASS: FAT32 INIT.SOS loaded from ATA PIO disk' \
   'SOSOS: PASS: Ring 3 console service started' \
   'SOSOS: PASS: Ring 3 console service started' \
+  'SOSOS: PASS: parent-only ProcessStatus reports live child and denies foreign handles' \
   'SOSOS: PASS: Ring 3 system manager registered and started console service' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
