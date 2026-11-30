@@ -445,12 +445,15 @@ bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address
     --slot->mapping_count;
     bool pt_empty=true;
     for(uint32_t i=0U;i<512U;++i)if((pt[i]&kPresent)!=0U){pt_empty=false;break;}
-    if(pt_empty){
+    if(pt_empty && pmm_free_page(de&vmm::kPhysicalAddressMask)){
+        // Keep the owning PDE intact if releasing the empty PT fails.
         pd[di]=0U;
-        (void)pmm_free_page(de&vmm::kPhysicalAddressMask);
         bool pd_empty=true;
         for(uint32_t i=0U;i<512U;++i)if((pd[i]&kPresent)!=0U){pd_empty=false;break;}
-        if(pd_empty){pdpt[1]=0U;(void)pmm_free_page(pe&vmm::kPhysicalAddressMask);}
+        if(pd_empty && pmm_free_page(pe&vmm::kPhysicalAddressMask)){
+            // Likewise, retain the PDPT entry if the empty PD could not be freed.
+            pdpt[1]=0U;
+        }
     }
     interrupts_restore(enabled);
     return true;
