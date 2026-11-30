@@ -259,9 +259,9 @@ private:
  bool resolve_directory(const char* path,uint32_t* output) const noexcept {
   if(!mounted_||path==nullptr||path[0]!='/'||output==nullptr)return false;
   uint32_t pos=1U,directory=geometry_.root_cluster;
-  while(path[pos]!='\\0'){
-   while(path[pos]=='/')++pos;if(path[pos]=='\\0')break;
-   const uint32_t begin=pos;while(path[pos]!='\\0'&&path[pos]!='/')++pos;
+  while(path[pos]!='\0'){
+   while(path[pos]=='/')++pos;if(path[pos]=='\0')break;
+   const uint32_t begin=pos;while(path[pos]!='\0'&&path[pos]!='/')++pos;
    char name[11U];if(!short_name(path+begin,pos-begin,name))return false;
    uint32_t found=0U,size=0U;uint8_t attributes=0U;
    if(!find_entry_in_directory(directory,name,&found,&size,nullptr,nullptr,&attributes)||(attributes&0x10U)==0U)return false;
@@ -271,12 +271,12 @@ private:
  }
  bool resolve_parent(const char* path,uint32_t* parent,char name[11U]) const noexcept {
   if(!mounted_||path==nullptr||path[0]!='/'||parent==nullptr||name==nullptr)return false;
-  uint32_t length=0U;while(path[length]!='\\0'&&length<256U)++length;
+  uint32_t length=0U;while(path[length]!='\0'&&length<256U)++length;
   if(length==0U||length>=256U||path[length-1U]=='/')return false;
   uint32_t split=length;while(split>0U&&path[split-1U]!='/')--split;
   if(!short_name(path+split,length-split,name))return false;
   if(split<=1U){*parent=geometry_.root_cluster;return true;}
-  char parent_path[256U];for(uint32_t i=0U;i<split;++i)parent_path[i]=path[i];parent_path[split-1U]='\\0';
+  char parent_path[256U];for(uint32_t i=0U;i<split;++i)parent_path[i]=path[i];parent_path[split-1U]='\0';
   return resolve_directory(parent_path,parent);
  }
  bool entry_exists(uint32_t directory,const char name[11U]) const noexcept {
