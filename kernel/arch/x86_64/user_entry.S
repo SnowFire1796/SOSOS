@@ -6,8 +6,12 @@
 sosos_enter_user:
  pushq %rbp
  movq %rsp,%rbp
- subq $32,%rsp
- movq %rbp,0(%rsp)
+ pushq %rbx
+ pushq %r12
+ pushq %r13
+ pushq %r14
+ pushq %r15
+ subq $40,%rsp
  movq %rdi,8(%rsp)
  movq %rsi,16(%rsp)
  movq %rsp,%rdi
@@ -23,12 +27,24 @@ sosos_enter_user:
  pushq %r11
  iretq
 .Luser_enter_failed:
- movq 0(%rsp),%rsp
+ addq $40,%rsp
+ popq %r15
+ popq %r14
+ popq %r13
+ popq %r12
+ popq %rbx
  popq %rbp
- xorq %rax,%rax
+ xorl %eax,%eax
  ret
 sosos_user_exit_stub:
- movq (%rsp),%rsp
+ # The exit frame supplies the saved kernel RSP; skip the local area
+ # and restore the callee-saved registers from the original call frame.
+ addq $40,%rsp
+ popq %r15
+ popq %r14
+ popq %r13
+ popq %r12
+ popq %rbx
  popq %rbp
  ret
 .section .note.GNU-stack,"",@progbits

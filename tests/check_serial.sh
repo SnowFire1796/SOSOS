@@ -42,6 +42,10 @@ for marker in \
   'SOSOS: PASS: user exception fault isolated and process reaped' \
   'SOSOS: PASS: native .sos validation, W^X segments, Ring 3 entry, argv/envp stack, and reap' \
   'SOSOS: PASS: ProcessSpawnSos syscall, child argv/envp, WaitProcess, and ReapProcess' \
+  'SOSOS: PASS: FAT32 INIT.SOS loaded from ATA PIO disk' \
+  'SOSOS: PASS: Ring 3 console service started' \
+  'SOSOS: PASS: Ring 3 console service started' \
+  'SOSOS: PASS: Ring 3 Init spawned console service, waited, and reaped child' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
     echo "FAIL: missing serial marker: $marker" >&2

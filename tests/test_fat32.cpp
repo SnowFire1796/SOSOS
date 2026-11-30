@@ -1,0 +1,19 @@
+#include "sosos/fat32.hpp"
+#include <cassert>
+#include <cstdint>
+static constexpr uint32_t kSectors=70000U;
+static uint8_t disk[kSectors*512U];
+static bool read_disk(void*,uint64_t lba,uint32_t count,void* out) noexcept {if(lba>=kSectors||count>kSectors-lba)return false;auto* d=static_cast<uint8_t*>(out);for(uint32_t i=0;i<count*512U;++i)d[i]=disk[lba*512U+i];return true;}
+static bool write_disk(void*,uint64_t lba,uint32_t count,const void* in) noexcept {if(lba>=kSectors||count>kSectors-lba)return false;const auto* s=static_cast<const uint8_t*>(in);for(uint32_t i=0;i<count*512U;++i)disk[lba*512U+i]=s[i];return true;}
+static void put16(uint8_t* p,uint16_t v){p[0]=static_cast<uint8_t>(v);p[1]=static_cast<uint8_t>(v>>8U);}
+static void put32(uint8_t* p,uint32_t v){put16(p,static_cast<uint16_t>(v));put16(p+2U,static_cast<uint16_t>(v>>16U));}
+int main(){
+ disk[510]=0x55U;disk[511]=0xAAU;put16(disk+11U,512U);disk[13]=1U;put16(disk+14U,32U);disk[16]=2U;put32(disk+32U,kSectors);put32(disk+36U,600U);put32(disk+44U,2U);
+ put32(disk+32U*512U+8U,0x0FFFFFFFU);put32(disk+32U*512U+12U,0x0FFFFFFFU);
+ const uint32_t root_lba=1232U;const char filename[11]={'H','E','L','L','O',' ',' ',' ','T','X','T'};
+ for(uint32_t i=0;i<11U;++i)disk[root_lba*512U+i]=static_cast<uint8_t>(filename[i]);disk[root_lba*512U+11U]=0x20U;put16(disk+root_lba*512U+26U,3U);put32(disk+root_lba*512U+28U,5U);
+ const uint8_t content[5]={'h','e','l','l','o'};for(uint32_t i=0;i<5U;++i)disk[1233U*512U+i]=content[i];
+ sosos::storage::BlockDevice device{nullptr,kSectors,512U,read_disk,write_disk};device.context=disk;
+ sosos::storage::fat32::Volume volume;assert(volume.mount(device,0U));assert(volume.mounted());char output[8]{};uint32_t count=0U;assert(volume.read_root_file(filename,output,sizeof(output),&count));assert(count==5U);for(uint32_t i=0;i<5U;++i)assert(static_cast<uint8_t>(output[i])==content[i]);
+ assert(!volume.read_root_file(filename,output,4U,&count));uint8_t updated[600U];for(uint32_t i=0U;i<600U;++i)updated[i]=static_cast<uint8_t>('A'+(i%26U));assert(volume.write_root_file(filename,updated,600U));uint8_t verify[600U]{};assert(volume.read_root_file(filename,verify,sizeof(verify),&count));assert(count==sizeof(verify));for(uint32_t i=0U;i<600U;++i)assert(verify[i]==updated[i]);assert(sosos::storage::fat32::le32(disk+32U*512U+12U)==0U);assert(sosos::storage::fat32::le32(disk+632U*512U+16U)==5U);assert(sosos::storage::fat32::le32(disk+632U*512U+20U)==0x0FFFFFFFU);return 0;
+}

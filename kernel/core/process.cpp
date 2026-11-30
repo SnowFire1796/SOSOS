@@ -390,6 +390,10 @@ uint32_t process_id(ProcessHandle handle) noexcept {
  uint32_t index=0U; ProcessSlot* process=nullptr;
  return decode(handle,&index,&process)?process->process_id:0U;
 }
+bool process_is_child(ProcessHandle handle,uint32_t parent_pid) noexcept {
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ return parent_pid!=0U&&decode(handle,&index,&process)&&process->parent_pid==parent_pid;
+}
 AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept {
  uint32_t index=0U; ProcessSlot* process=nullptr;
  return decode(handle,&index,&process)?process->address_space:0U;

@@ -1,0 +1,31 @@
+#ifndef SOSOS_USER_RUNTIME_HPP
+#define SOSOS_USER_RUNTIME_HPP
+#include <stdint.h>
+namespace sosos::user {
+struct Result { int64_t value;constexpr bool ok() const noexcept{return value>=0;} };
+inline Result syscall(uint64_t number,uint64_t a0=0U,uint64_t a1=0U,uint64_t a2=0U,uint64_t a3=0U,uint64_t a4=0U,uint64_t a5=0U) noexcept {
+ register uint64_t rax __asm__("rax")=number;
+ register uint64_t rdi __asm__("rdi")=a0;
+ register uint64_t rsi __asm__("rsi")=a1;
+ register uint64_t rdx __asm__("rdx")=a2;
+ register uint64_t r10 __asm__("r10")=a3;
+ register uint64_t r8 __asm__("r8")=a4;
+ register uint64_t r9 __asm__("r9")=a5;
+ __asm__ volatile("int $0x80":"+a"(rax):"D"(rdi),"S"(rsi),"d"(rdx),"r"(r10),"r"(r8),"r"(r9):"memory","rcx","r11");
+ return {static_cast<int64_t>(rax)};
+}
+[[noreturn]] inline void exit(int64_t code) noexcept { (void)syscall(0U,static_cast<uint64_t>(code));for(;;)__asm__ volatile("pause"); }
+inline Result yield() noexcept{return syscall(1U);}
+inline Result endpoint_create(uint8_t rights=15U) noexcept{return syscall(13U,rights);}
+inline Result process_id(uint64_t child_handle) noexcept{return syscall(14U,child_handle);}
+inline Result ipc_transfer(uint64_t endpoint,uint32_t target_process,uint8_t rights) noexcept{return syscall(6U,endpoint,target_process,rights);}
+inline Result console_write(const char* data,uint32_t length) noexcept{return syscall(2U,reinterpret_cast<uint64_t>(data),0U,length);}
+inline Result ipc_send(uint64_t endpoint,const void* data,uint32_t length) noexcept{return syscall(3U,endpoint,reinterpret_cast<uint64_t>(data),length);}
+inline Result ipc_receive(uint64_t endpoint,void* data,uint32_t capacity) noexcept{return syscall(4U,endpoint,reinterpret_cast<uint64_t>(data),capacity);}
+inline Result wait_process(uint64_t process) noexcept{return syscall(5U,process);}
+inline Result reap_process(uint64_t process) noexcept{return syscall(7U,process);}
+inline Result spawn_sos(const void* image,uint32_t bytes,const char* const* argv,uint32_t argc,const char* const* envp,uint32_t envc) noexcept {
+ return syscall(12U,reinterpret_cast<uint64_t>(image),bytes,reinterpret_cast<uint64_t>(argv),argc,reinterpret_cast<uint64_t>(envp),envc);
+}
+}
+#endif

@@ -31,6 +31,7 @@ bool process_take_ipc_cancelled(uint32_t process_id) noexcept;
 bool process_context_switch(ProcessHandle handle) noexcept;
 bool process_destroy(ProcessHandle handle) noexcept;
 uint32_t process_id(ProcessHandle handle) noexcept;
+bool process_is_child(ProcessHandle handle,uint32_t parent_pid) noexcept;
 AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept;
 bool process_write_memory(ProcessHandle handle, uint64_t destination,
                           const void* source, uint64_t length) noexcept;
