@@ -226,7 +226,7 @@ public:
  }
  bool write_file_at(const char* path,uint32_t offset,const void* input,uint32_t length) noexcept {
   if(length!=0U&&input==nullptr)return false;
-  uint8_t content[4096U];uint32_t size=0U;
+  uint8_t content[kSectorBytes];uint32_t size=0U;
   if(!read_file(path,content,sizeof(content),&size)||offset>size||length>sizeof(content)-offset)return false;
   const auto* source=static_cast<const uint8_t*>(input);
   for(uint32_t i=0U;i<length;++i)content[offset+i]=source[i];
