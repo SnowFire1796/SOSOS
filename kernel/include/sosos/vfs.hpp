@@ -18,7 +18,7 @@ struct FileSystemOps {
 struct Mount { bool used;uint16_t generation;char prefix[kVfsPathBytes];void* context;FileSystemOps ops; };
 class Vfs {
 public:
- Vfs() noexcept { for(auto& m:mounts_){m.used=false;m.generation=1U;m.prefix[0]='\0';m.context=nullptr;m.ops={};} }
+ Vfs() noexcept { for(auto& m:mounts_){m.used=false;m.generation=1U;m.prefix[0]='\0';m.context=nullptr;m.ops={};}for(auto& f:files_){f.used=false;f.generation=1U;f.mount_index=0U;f.access=0U;f.path[0]='\0';} }
  bool mount(const char* prefix,void* context,const FileSystemOps& ops) noexcept {
   if(prefix==nullptr||prefix[0]!='/'||context==nullptr||ops.stat==nullptr||ops.read==nullptr)return false;
   uint32_t n=0U;while(prefix[n]!='\0'){if(n>=kVfsPathBytes-1U)return false;++n;}
@@ -42,12 +42,12 @@ public:
   if((access&WriteAccess)!=0U&&m->ops.write==nullptr)return 0U;
   for(uint32_t i=0U;i<kVfsMountCapacity*2U;++i)if(!files_[i].used){
    FileSlot& f=files_[i];f.used=true;f.mount_index=static_cast<uint8_t>(mount_index);f.access=access;
-   uint32_t n=0U;while(rel[n]!='\\0'&&n<kVfsPathBytes-1U){f.path[n]=rel[n];++n;}if(rel[n]!='\\0'){f.used=false;return 0U;}f.path[n]='\\0';
+   uint32_t n=0U;while(rel[n]!='\0'&&n<kVfsPathBytes-1U){f.path[n]=rel[n];++n;}if(rel[n]!='\0'){f.used=false;return 0U;}f.path[n]='\0';
    return (static_cast<uint32_t>(f.generation)<<16U)|(i+1U);
   }
   return 0U;
  }
- bool close(FileHandle handle) noexcept {uint32_t i=0U;FileSlot* f=nullptr;if(!decode(handle,&i,&f))return false;f->used=false;f->path[0]='\\0';++f->generation;if(f->generation==0U)f->generation=1U;return true;}
+ bool close(FileHandle handle) noexcept {FileSlot* f=nullptr;if(!decode(handle,nullptr,&f))return false;f->used=false;f->path[0]='\0';++f->generation;if(f->generation==0U)f->generation=1U;return true;}
  bool read(FileHandle handle,uint32_t offset,void* output,uint32_t capacity,uint32_t* bytes) const noexcept {
   const FileSlot* f=nullptr;if(!decode_const(handle,&f)||(f->access&ReadAccess)==0U||f->mount_index>=kVfsMountCapacity)return false;
   const Mount& m=mounts_[f->mount_index];return m.used&&m.ops.read!=nullptr&&m.ops.read(m.context,f->path,offset,output,capacity,bytes);
