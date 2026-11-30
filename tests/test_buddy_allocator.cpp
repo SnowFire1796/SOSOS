@@ -123,6 +123,24 @@ int main() {
     assert(!heap.release(p));
     assert(heap_allocator.free_pages() == 128U);
 
+    // The slab metadata cap is fail-safe: after 64 slab pages are full, a
+    // further small request falls back to a checked buddy allocation.
+    BuddyAllocator slab_cap_allocator;
+    uint8_t slab_cap_states[128U]{};
+    alignas(4096) uint8_t slab_cap_backing[128U * 4096U]{};
+    assert(slab_cap_allocator.initialize(slab_cap_states, slab_cap_backing, 0U, 128U, 7U));
+    assert(slab_cap_allocator.add_free_range(0U, 128U));
+    sosos::memory::KernelHeap slab_cap_heap;
+    assert(slab_cap_heap.initialize(&slab_cap_allocator));
+    void* slab_capacity_objects[64U * 127U + 1U]{};
+    for (uint32_t i = 0U; i < 64U * 127U + 1U; ++i) {
+        slab_capacity_objects[i] = slab_cap_heap.allocate(16U);
+        assert(slab_capacity_objects[i] != nullptr);
+    }
+    assert(slab_cap_allocator.free_pages() == 63U);
+    for (void* object : slab_capacity_objects) assert(slab_cap_heap.release(object));
+    assert(slab_cap_allocator.free_pages() == 128U);
+
     // Hostile metadata fault injection: a corrupted tail marker must not
     // release the block. Restore it and verify the valid free still succeeds.
     BuddyAllocator injected;
@@ -188,5 +206,5 @@ int main() {
     }
     assert(stress.free_pages() == 256U);
 
-    std::cout << "PASS: buddy split/coalesce, fragmentation, exhaustion, metadata fault injection, randomized stress, aligned arena, slab classes, and kernel heap ownership\n";
+    std::cout << "PASS: buddy split/coalesce, fragmentation, exhaustion, metadata fault injection, randomized stress, aligned arena, slab classes/capacity fallback, and kernel heap ownership\n";
 }
