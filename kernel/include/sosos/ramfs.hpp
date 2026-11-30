@@ -14,7 +14,6 @@ public:
  RamFs() noexcept { for(uint32_t i=0;i<NodeCapacity;++i)clear(nodes_[i]);nodes_[0].type=NodeType::Directory;nodes_[0].generation=1U;nodes_[0].parent=0U; }
  Handle root() const noexcept { return make_handle(0U); }
  bool valid_handle(Handle handle) const noexcept { const uint32_t slot=handle&0xFFFFU;if(slot==0U||slot>NodeCapacity)return false;const Node& n=nodes_[slot-1U];return n.type!=NodeType::Free&&static_cast<uint16_t>(handle>>16U)==n.generation; }
- bool valid_handle(Handle handle) const noexcept { const uint32_t slot=(handle&0xFFFFU);if(slot==0U||slot>NodeCapacity)return false;const Node& n=nodes_[slot-1U];return n.type!=NodeType::Free&&static_cast<uint16_t>(handle>>16U)==n.generation; }
  FsError mkdir(const char* path) noexcept { return create(path,NodeType::Directory); }
  FsError create_file(const char* path) noexcept { return create(path,NodeType::File); }
  FsError write_file(const char* path,uint32_t offset,const void* data,uint32_t length) noexcept {
