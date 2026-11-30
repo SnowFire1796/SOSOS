@@ -194,7 +194,6 @@ bool user_process_ipc_self_test() noexcept {
  const ProcessHandle receiver2_handle=process_spawn(receiver2,receiver2_size,false,true);
  const ProcessHandle sender2_handle=process_spawn(sender2,sender2_size,false,false);
  if(receiver2_handle==0U||sender2_handle==0U){serial_write("SOSOS: FAIL process spawn failed\n");return false;}
- serial_write("SOSOS: FAIL concurrent processes spawned\n");
  const uint32_t receiver2_pid=process_id(receiver2_handle),sender2_pid=process_id(sender2_handle);
  if(receiver2_pid==0U||sender2_pid==0U||
     !ipc::grant(endpoint2,receiver2_pid,ipc::Receive)||
