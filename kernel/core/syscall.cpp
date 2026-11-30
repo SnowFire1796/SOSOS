@@ -17,10 +17,10 @@ bool copy_user_path(uint64_t source,char output[128U]) noexcept {
     if(source==0U)return false;
     for(uint32_t i=0U;i<128U;++i){
         if(source>user_abi::kUserAddressMax-i)return false;
-        char value='\\0';
+        char value='\0';
         if(!process_copy_from_user(&value,source+i,1U))return false;
         output[i]=value;
-        if(value=='\\0')return i!=0U&&output[0]=='/';
+        if(value=='\0')return i!=0U&&output[0]=='/';
     }
     return false;
 }
@@ -194,7 +194,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     }
     case user_abi::Syscall::StorageRead: {
         if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
-        if(frame->r10>24U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        if(frame->rsi>UINT32_MAX||frame->r10>24U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         char path[128U];uint8_t bytes[24U];uint32_t count=0U;
         if(!copy_user_path(frame->rdi,path)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
         if(!storage::service::read(path,static_cast<uint32_t>(frame->rsi),bytes,static_cast<uint32_t>(frame->r10),&count)){
@@ -205,7 +205,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     }
     case user_abi::Syscall::StorageWrite: {
         if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
-        if(frame->r10>12U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        if(frame->rsi>UINT32_MAX||frame->r10>12U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         char path[128U];uint8_t bytes[12U];
         if(!copy_user_path(frame->rdi,path)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
         if(frame->r10!=0U&&!process_copy_from_user(bytes,frame->rdx,frame->r10)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
@@ -226,6 +226,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     }
     case user_abi::Syscall::StorageList: {
         if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        if(frame->rsi>UINT32_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         char path[128U];storage::fat32::Volume::DirectoryEntry entry{};
         if(!copy_user_path(frame->rdi,path)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
         if(!storage::service::list(path,static_cast<uint32_t>(frame->rsi),&entry)){
