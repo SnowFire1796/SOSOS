@@ -32,6 +32,7 @@ bool process_context_switch(ProcessHandle handle) noexcept;
 bool process_destroy(ProcessHandle handle) noexcept;
 uint32_t process_id(ProcessHandle handle) noexcept;
 bool process_is_child(ProcessHandle handle,uint32_t parent_pid) noexcept;
+bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,uint32_t* count) noexcept;
 AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept;
 bool process_write_memory(ProcessHandle handle, uint64_t destination,
                           const void* source, uint64_t length) noexcept;
