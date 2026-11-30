@@ -37,7 +37,7 @@ $(BUILD_DIR)/filesystem.o: user/filesystem/main.cpp user/include/sosos/runtime.h
 $(BUILD_DIR)/filesystem.elf: $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/user_crt0.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/user_crt0.o -o $@
 $(BUILD_DIR)/filesystem.sos: $(BUILD_DIR)/filesystem.elf tools/mk_sos.py
-	python3 tools/mk_sos.py $< $@
+	python3 tools/mk_sos.py $< $@ --stack-pages=12
 $(BUILD_DIR)/init.o: user/init/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/service_registry.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos | $(BUILD_DIR)
