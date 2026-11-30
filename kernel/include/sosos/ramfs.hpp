@@ -6,13 +6,14 @@ enum class NodeType:uint8_t { Free,Directory,File };
 enum class FsError:uint8_t { None,InvalidPath,NotFound,Exists,NotDirectory,IsDirectory,NoSpace,TooLarge,NotEmpty,InvalidHandle };
 template<uint32_t NodeCapacity,uint32_t FileCapacity,uint32_t NameCapacity=31U>
 class RamFs {
- static_assert(NodeCapacity>=2U&&FileCapacity>0U&&NameCapacity>=1U);
+ static_assert(NodeCapacity>=2U&&NodeCapacity<=65535U&&FileCapacity>0U&&FileCapacity<=65535U&&NameCapacity>=1U);
  struct Node { NodeType type;uint16_t parent;uint16_t generation;uint16_t size;char name[NameCapacity+1U];uint8_t data[FileCapacity]; };
 public:
  using Handle=uint32_t;
  struct Entry { Handle handle;NodeType type;uint32_t size;char name[NameCapacity+1U]; };
  RamFs() noexcept { for(uint32_t i=0;i<NodeCapacity;++i)clear(nodes_[i]);nodes_[0].type=NodeType::Directory;nodes_[0].generation=1U;nodes_[0].parent=0U; }
  Handle root() const noexcept { return make_handle(0U); }
+ bool valid_handle(Handle handle) const noexcept { const uint32_t slot=(handle&0xFFFFU);if(slot==0U||slot>NodeCapacity)return false;const Node& n=nodes_[slot-1U];return n.type!=NodeType::Free&&static_cast<uint16_t>(handle>>16U)==n.generation; }
  FsError mkdir(const char* path) noexcept { return create(path,NodeType::Directory); }
  FsError create_file(const char* path) noexcept { return create(path,NodeType::File); }
  FsError write_file(const char* path,uint32_t offset,const void* data,uint32_t length) noexcept {
@@ -54,7 +55,7 @@ public:
 private:
  Node nodes_[NodeCapacity]{};mutable FsError last_error_=FsError::None;
  static void clear(Node& n) noexcept { n.type=NodeType::Free;n.parent=0U;n.size=0U;if(n.generation==0U)n.generation=1U;for(uint32_t i=0;i<=NameCapacity;++i)n.name[i]='\0'; }
- static Handle make_handle(uint32_t i) noexcept { return (static_cast<uint32_t>(1U)<<16U)|(i+1U); }
+ Handle make_handle(uint32_t i) const noexcept { return (static_cast<uint32_t>(nodes_[i].generation)<<16U)|(i+1U); }
  static bool equal(const char* a,const char* b,uint32_t length) noexcept { for(uint32_t i=0;i<length;++i)if(a[i]!=b[i])return false;return true; }
  int find_child(uint32_t parent,const char* name,uint32_t length) const noexcept {
   for(uint32_t i=1;i<NodeCapacity;++i){const Node& n=nodes_[i];if(n.type==NodeType::Free||n.parent!=parent)continue;uint32_t j=0;while(j<=NameCapacity&&n.name[j]!='\0')++j;if(j==length&&equal(n.name,name,length))return static_cast<int>(i);}return -1;
@@ -65,10 +66,10 @@ private:
   while(path[pos]!='\0'){
    while(path[pos]=='/')++pos;if(path[pos]=='\0')break;
    const uint32_t begin=pos;while(path[pos]!='\0'&&path[pos]!='/')++pos;const uint32_t len=pos-begin;
+   if(nodes_[current].type!=NodeType::Directory){last_error_=FsError::NotDirectory;return -1;}
    if(len==1U&&path[begin]=='.')continue;
    if(len==2U&&path[begin]=='.'&&path[begin+1U]=='.'){if(current!=0U)current=nodes_[current].parent;continue;}
    if(len==0U||len>NameCapacity){last_error_=FsError::InvalidPath;return -1;}
-   if(nodes_[current].type!=NodeType::Directory){last_error_=FsError::NotDirectory;return -1;}
    const int child=find_child(current,path+begin,len);if(child<0){last_error_=FsError::NotFound;return -1;}current=static_cast<uint32_t>(child);
   }
   last_error_=FsError::None;return static_cast<int>(current);

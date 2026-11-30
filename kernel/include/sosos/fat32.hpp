@@ -35,7 +35,7 @@ inline bool fat_entry_location(const Geometry& g,uint32_t cluster,uint32_t* sect
 }
 inline uint32_t next_cluster(const uint8_t* fat_sector,uint32_t offset) noexcept { return le32(fat_sector+offset)&0x0FFFFFFFU; }
 inline bool valid_next_cluster(const Geometry& g,uint32_t cluster) noexcept {
- return cluster>=2U&&cluster<g.cluster_count+2U||cluster>=0x0FFFFFF8U;
+ return (cluster>=2U&&cluster<g.cluster_count+2U)||cluster>=0x0FFFFFF8U;
 }
 inline bool read_sector(const BlockDevice& d,const Geometry& g,uint32_t relative,void* out) noexcept {
  return relative<g.total_sectors&&read(d,g.partition_lba+relative,1U,out);

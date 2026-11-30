@@ -7,8 +7,8 @@ READELF ?= readelf
 QEMU ?= qemu-system-x86_64
 CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -mgeneral-regs-only -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -fno-unwind-tables -fno-asynchronous-unwind-tables -mno-red-zone -mcmodel=kernel -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Ikernel/include
 ASFLAGS := --target=x86_64-elf -ffreestanding -fno-pic -fno-pie
-KERNEL_OBJS := $(BUILD_DIR)/entry.o $(BUILD_DIR)/gdt.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/tss.o $(BUILD_DIR)/main.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/idt.o $(BUILD_DIR)/pit.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/process.o $(BUILD_DIR)/ipc.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/user_runtime.o $(BUILD_DIR)/sos_runtime.o $(BUILD_DIR)/user_entry.o
-.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image toolchain-info
+KERNEL_OBJS := $(BUILD_DIR)/entry.o $(BUILD_DIR)/gdt.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/tss.o $(BUILD_DIR)/main.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/idt.o $(BUILD_DIR)/pit.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/process.o $(BUILD_DIR)/ipc.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/user_runtime.o $(BUILD_DIR)/sos_runtime.o $(BUILD_DIR)/ata_pio.o $(BUILD_DIR)/user_entry.o
+.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-storage-foundation test-shell test-vfs toolchain-info
 all: $(BUILD_DIR)/sosos.img
 $(BUILD_DIR):
 	mkdir -p $@
@@ -18,7 +18,7 @@ $(BUILD_DIR)/gdt.o: kernel/arch/x86_64/gdt.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/interrupts.o: kernel/arch/x86_64/interrupts.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
-$(BUILD_DIR)/user_entry.o: kernel/arch/x86_64/user_entry.S | $(BUILD_DIR)
+$(BUILD_DIR)/ata_pio.o: kernel/arch/x86_64/ata_pio.cpp kernel/include/sosos/ata_pio.hpp kernel/include/sosos/block_device.hpp | $(BUILD_DIR)\n\t$(CLANGXX) $(CXXFLAGS) -c $< -o $@\n$(BUILD_DIR)/user_entry.o: kernel/arch/x86_64/user_entry.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/%.o: kernel/core/%.cpp kernel/include/sosos/boot_info.hpp kernel/include/sosos/kernel.hpp kernel/include/sosos/pmm_ranges.hpp kernel/include/sosos/boot_validation.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/interrupt_frame.hpp kernel/include/sosos/tss.hpp kernel/include/sosos/kernel_stack.hpp kernel/include/sosos/thread_handle.hpp kernel/include/sosos/user_abi.hpp kernel/include/sosos/address_space.hpp kernel/include/sosos/process_handle.hpp kernel/include/sosos/ipc.hpp kernel/include/sosos/process.hpp kernel/include/sosos/syscall.hpp kernel/include/sosos/user_runtime.hpp kernel/include/sosos/sos_image.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(CXXFLAGS) -c $< -o $@
@@ -53,7 +53,7 @@ $(BUILD_DIR)/test-vmm-paging: tests/test_vmm_paging.cpp kernel/include/sosos/vmm
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-vmm-paging: $(BUILD_DIR)/test-vmm-paging
 	$(BUILD_DIR)/test-vmm-paging
-test-static: verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image
+test-static: test-storage-foundation test-shell test-vfs verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image
 	python3 -m unittest discover -s tests -p 'test_*.py' -v
 test-qemu: $(BUILD_DIR)/sosos.img
 	command -v $(QEMU) >/dev/null || { echo 'QEMU is required for test-qemu' >&2; exit 127; }
@@ -115,3 +115,16 @@ $(BUILD_DIR)/test-sos-image: tests/test_sos_image.cpp kernel/include/sosos/sos_i
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-sos-image: $(BUILD_DIR)/test-sos-image
 	$(BUILD_DIR)/test-sos-image
+
+$(BUILD_DIR)/test-storage-foundation: tests/test_storage_foundation.cpp kernel/include/sosos/block_device.hpp kernel/include/sosos/ramfs.hpp kernel/include/sosos/fat32.hpp kernel/include/sosos/service_supervisor.hpp user/include/sosos/shell.hpp user/include/sosos/service_protocol.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Ikernel/include -Iuser/include $< -o $@
+test-storage-foundation: $(BUILD_DIR)/test-storage-foundation
+	$(BUILD_DIR)/test-storage-foundation
+$(BUILD_DIR)/test-shell: tests/test_shell.cpp user/include/sosos/shell.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include $< -o $@
+test-shell: $(BUILD_DIR)/test-shell
+	$(BUILD_DIR)/test-shell
+$(BUILD_DIR)/test-vfs: tests/test_vfs.cpp kernel/include/sosos/vfs.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Ikernel/include $< -o $@
+test-vfs: $(BUILD_DIR)/test-vfs
+	$(BUILD_DIR)/test-vfs
