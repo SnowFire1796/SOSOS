@@ -40,6 +40,18 @@ bool decode(ProcessHandle handle,uint32_t* index,ProcessSlot** process) noexcept
 ProcessHandle encode(uint32_t index,uint32_t generation) noexcept {
  return (static_cast<uint64_t>(generation)<<32U)|(static_cast<uint64_t>(index)+1ULL);
 }
+uint32_t allocate_process_id() noexcept {
+ for(uint32_t attempt=0U;attempt<=kProcessCapacity;++attempt){
+  const uint32_t candidate=next_process_id++;
+  if(next_process_id==0U)next_process_id=1U;
+  if(candidate==0U)continue;
+  bool in_use=false;
+  for(uint32_t i=0U;i<kProcessCapacity;++i)
+   if(processes[i].used&&processes[i].process_id==candidate){in_use=true;break;}
+  if(!in_use)return candidate;
+ }
+ return 0U;
+}
 void process_task_finish(ProcessSlot& process) noexcept {
  // Termination, the process-visible finished flag, and parent wakeups must be
  // one non-preemptible transition. Otherwise the scheduler can reap this
@@ -93,8 +105,8 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  if(ok) ok=address_space_protect_page(space,kUserCodeAddress,vmm::kUser);
  if(!ok){serial_write("SOSOS: ERROR: process address-space mapping failed\n");(void)address_space_destroy(space);return 0U;}
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
- process.isolation_fault_seen=false; process.process_id=next_process_id++;
- if(next_process_id==0U) next_process_id=1U;
+ process.isolation_fault_seen=false; process.process_id=allocate_process_id();
+ if(process.process_id==0U){(void)address_space_destroy(space);return 0U;}
  process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
@@ -127,6 +139,11 @@ bool process_destroy(ProcessHandle handle) noexcept {
   for(uint32_t w=0U;w<4U;++w)
    if(processes[p].waiters[w]==process->process_id)processes[p].waiters[w]=0U;
  if(!address_space_destroy(process->address_space)) return false;
+ // A child must never retain authority to a parent PID after that parent is
+ // destroyed. Orphans become kernel-owned and can only be reaped by the kernel.
+ for(uint32_t child=0U;child<kProcessCapacity;++child)
+  if(processes[child].used&&processes[child].parent_pid==process->process_id)
+   processes[child].parent_pid=0U;
  process->used=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
  if(process->generation==0U) process->generation=1U;
  return true;
