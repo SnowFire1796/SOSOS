@@ -22,7 +22,9 @@ def package(data: bytes, stack_pages: int = 2) -> bytes:
         raise ValueError("input is not an ELF file")
     if data[4] != 2 or data[5] != 1:
         raise ValueError("only little-endian ELF64 is supported")
-    machine = struct.unpack_from("<H", data, 18)[0]
+    elf_type, machine = struct.unpack_from("<HH", data, 16)
+    if elf_type != 2:
+        raise ValueError("only static ELF executables are supported")
     if machine != 62:
         raise ValueError("ELF machine must be x86-64")
     entry = struct.unpack_from("<Q", data, 24)[0]
@@ -61,6 +63,8 @@ def package(data: bytes, stack_pages: int = 2) -> bytes:
     if (text[2] & (SHF_ALLOC | SHF_EXECINSTR)) != (SHF_ALLOC | SHF_EXECINSTR) or text[2] & SHF_WRITE:
         raise ValueError(".text must be allocated, executable, and read-only")
     text_addr, text_size = text[3], text[5]
+    if text[4] > len(data) or text_size > len(data) - text[4]:
+        raise ValueError(".text is outside the ELF file")
     if text_size == 0 or text_size > MAX_TEXT or entry < text_addr or entry - text_addr >= text_size:
         raise ValueError("invalid .text size or entry point")
 
