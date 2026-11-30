@@ -31,7 +31,7 @@ bool write_sectors(void* context,uint64_t lba,uint32_t count,const void* input) 
  if(context==nullptr||input==nullptr)return false;auto& d=*static_cast<Device*>(context);if(!valid_request(d,lba,count))return false;
  const auto* bytes=static_cast<const uint8_t*>(input);
  for(uint32_t i=0;i<count;++i){const uint64_t sector=lba+i;select(d,sector);out8(kCount,1U);out8(kLba0,static_cast<uint8_t>(sector));out8(kLba1,static_cast<uint8_t>(sector>>8U));out8(kLba2,static_cast<uint8_t>(sector>>16U));out8(kCommand,0x30U);if(!wait_status(true))return false;outsw(kData,bytes+i*512U,256U);delay400ns();if(!wait_status(false))return false;}
- out8(kCommand,0xE7U);return wait_status(false);
+ return true;
 }
 BlockDevice as_block_device(Device& d) noexcept {return {&d,d.sectors,kSectorBytes,read_sectors,write_sectors};}
 }
