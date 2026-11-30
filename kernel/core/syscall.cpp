@@ -4,6 +4,7 @@
 #include "sosos/process.hpp"
 #include "sosos/user_abi.hpp"
 #include "sosos/sos_image.hpp"
+#include "sosos/storage_service.hpp"
 
 namespace sosos {
 namespace {
@@ -12,6 +13,17 @@ constexpr int64_t kErrorDenied = -2;
 constexpr int64_t kErrorFault = -3;
 constexpr int64_t kErrorTimeout = -4;
 constexpr int64_t kErrorCancelled = -5;
+bool copy_user_path(uint64_t source,char output[128U]) noexcept {
+    if(source==0U)return false;
+    for(uint32_t i=0U;i<128U;++i){
+        if(source>user_abi::kUserAddressMax-i)return false;
+        char value='\\0';
+        if(!process_copy_from_user(&value,source+i,1U))return false;
+        output[i]=value;
+        if(value=='\\0')return i!=0U&&output[0]=='/';
+    }
+    return false;
+}
 bool copy_user_string_vector(uint64_t source,uint64_t count,
                              char storage[8U][128U],
                              const char* output[8U]) noexcept {
@@ -167,6 +179,65 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         }
         frame->rax=count;
         return frame;
+    }
+    case user_abi::Syscall::StorageGrant:
+        frame->rax=process_grant_storage(frame->rdi,pid)?0U:static_cast<uint64_t>(kErrorDenied);
+        return frame;
+    case user_abi::Syscall::StorageStat: {
+        if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        char path[128U];storage::service::Info info{};
+        if(!copy_user_path(frame->rdi,path)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        if(!storage::service::stat(path,&info)){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        user_abi::StorageInfo result{};result.type=info.type;result.size=info.size;result.attributes=info.attributes;
+        if(!process_copy_to_user(frame->rsi,&result,sizeof(result))){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        frame->rax=0U;return frame;
+    }
+    case user_abi::Syscall::StorageRead: {
+        if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        if(frame->r10>24U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        char path[128U];uint8_t bytes[24U];uint32_t count=0U;
+        if(!copy_user_path(frame->rdi,path)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        if(!storage::service::read(path,static_cast<uint32_t>(frame->rsi),bytes,static_cast<uint32_t>(frame->r10),&count)){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        if(count!=0U&&!process_copy_to_user(frame->rdx,bytes,count)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        frame->rax=count;return frame;
+    }
+    case user_abi::Syscall::StorageWrite: {
+        if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        if(frame->r10>12U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        char path[128U];uint8_t bytes[12U];
+        if(!copy_user_path(frame->rdi,path)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        if(frame->r10!=0U&&!process_copy_from_user(bytes,frame->rdx,frame->r10)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        frame->rax=storage::service::write(path,static_cast<uint32_t>(frame->rsi),bytes,static_cast<uint32_t>(frame->r10))?0U:static_cast<uint64_t>(kErrorInvalid);
+        return frame;
+    }
+    case user_abi::Syscall::StorageCreate: {
+        if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        char path[128U];if(!copy_user_path(frame->rdi,path)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        frame->rax=storage::service::create(path,static_cast<uint32_t>(frame->rsi))?0U:static_cast<uint64_t>(kErrorInvalid);
+        return frame;
+    }
+    case user_abi::Syscall::StorageRemove: {
+        if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        char path[128U];if(!copy_user_path(frame->rdi,path)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        frame->rax=storage::service::remove(path)?0U:static_cast<uint64_t>(kErrorInvalid);
+        return frame;
+    }
+    case user_abi::Syscall::StorageList: {
+        if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        char path[128U];storage::fat32::Volume::DirectoryEntry entry{};
+        if(!copy_user_path(frame->rdi,path)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        if(!storage::service::list(path,static_cast<uint32_t>(frame->rsi),&entry)){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        user_abi::StorageInfo result{};result.type=(entry.attributes&0x10U)!=0U?1U:2U;
+        result.size=entry.size;result.attributes=entry.attributes;
+        uint32_t n=0U;for(uint32_t i=0U;i<8U&&entry.short_name[i]!=' ';++i)result.name[n++]=entry.short_name[i];
+        uint32_t ext=0U;for(uint32_t i=8U;i<11U&&entry.short_name[i]!=' ';++i)++ext;
+        if(ext!=0U){result.name[n++]='.';for(uint32_t i=0U;i<ext;++i)result.name[n++]=entry.short_name[8U+i];}
+        if(!process_copy_to_user(frame->rdx,&result,sizeof(result))){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        frame->rax=0U;return frame;
     }
     case user_abi::Syscall::EndpointCreate: {
         if(frame->rdi>UINT8_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
