@@ -11,6 +11,7 @@
 - Each process has a generation-tagged handle, process ID, private address space, exit status, parent ID, bounded waiter list, and one scheduler task.
 - ProcessSpawn copies a raw user image of 1–4096 bytes into a new child process. The current ABI does not parse ELF or .sos files and does not pass arguments or an environment.
 - WaitProcess is restricted to a child of the caller. It blocks the caller until the child exits and returns the exit code. ReapProcess releases the completed child and returns its exit code.
+- If a parent is destroyed while a child remains alive, the child is reparented to kernel PID 0. User processes cannot inherit the destroyed parent's wait/reap authority; kernel code is responsible for reaping such orphans.
 - A task is marked finished before its parent is woken. Process completion is tracked independently of scheduler thread-slot reclamation, so the parent can safely reap after the scheduler recycles the task slot.
 - Kernel stacks are allocated in the canonical kernel page-table root. When a task is spawned from a user process, kernel mappings are synchronized into the parent and child roots before returning to user mode.
 
