@@ -18,7 +18,7 @@ public:
  bool register_service(uint16_t service_id,uint32_t process_id,uint64_t endpoint) noexcept {
   if(service_id==0U||process_id==0U||endpoint==0U||find(service_id)!=nullptr)return false;
   for(auto& slot:slots_)if(!slot.used){
-   slot.used=true;slot.record={service_id,slot.generation,process_id,endpoint,RegistryState::Registered};
+   slot.used=true;slot.record.service_id=service_id;slot.record.generation=slot.generation;slot.record.process_id=process_id;slot.record.endpoint=endpoint;slot.record.state=RegistryState::Registered;
    return true;
   }
   return false;
@@ -36,7 +36,7 @@ public:
  bool unregister_service(uint16_t service_id,uint32_t process_id) noexcept {
   Slot* slot=find(service_id);
   if(slot==nullptr||slot->record.process_id!=process_id)return false;
-  slot->used=false;slot->record={};++slot->generation;if(slot->generation==0U)slot->generation=1U;
+  slot->used=false;++slot->generation;if(slot->generation==0U)slot->generation=1U;
   return true;
  }
  uint32_t unregister_process(uint32_t process_id) noexcept {
@@ -48,7 +48,7 @@ public:
  }
  uint32_t count() const noexcept {uint32_t result=0U;for(const auto& slot:slots_)if(slot.used)++result;return result;}
 private:
- Slot slots_[kRegistryCapacity]{};
+ Slot slots_[kRegistryCapacity];
  Slot* find(uint16_t service_id) noexcept {for(auto& slot:slots_)if(slot.used&&slot.record.service_id==service_id)return &slot;return nullptr;}
 };
 }
