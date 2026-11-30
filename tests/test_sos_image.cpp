@@ -16,6 +16,11 @@ int main() {
     header.entry_offset = 0U;
     header.text_offset = static_cast<uint32_t>(sizeof(Header));
     header.text_size = 16U;
+    header.rodata_offset = 80U;
+    header.rodata_size = 8U;
+    header.data_offset = 88U;
+    header.data_size = 8U;
+    header.bss_size = 16U;
     header.stack_pages = 2U;
     std::memcpy(image, &header, sizeof(header));
     Header parsed{};

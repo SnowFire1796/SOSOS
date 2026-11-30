@@ -29,7 +29,7 @@
 | RDI | argument 0 |
 | RSI | argument 1 |
 | RDX | argument 2 |
-| R10 | timeout ticks for timed IPC calls; otherwise reserved |
+| R10 | argc for ProcessSpawnSos; timeout ticks for timed IPC calls; otherwise reserved |
 | R8 | environment-vector pointer for ProcessSpawnSos; otherwise reserved |
 | R9 | environment count for ProcessSpawnSos; otherwise reserved |
 | RCX / R11 | preserved by the current INT 0x80 interrupt-frame path; reserved as clobbered if a future SYSCALL transport is introduced |

@@ -25,8 +25,8 @@ void store64(uint8_t* destination,uint64_t value) noexcept {
 }
 
 bool user_process_sos_self_test() noexcept {
-    uint8_t image[129U];
-    for(uint32_t i=0U;i<129U;++i)image[i]=0U;
+    uint8_t image[167U];
+    for(uint32_t i=0U;i<167U;++i)image[i]=0U;
     sos_image::Header header;
     auto* header_zero=reinterpret_cast<uint8_t*>(&header);
     for(uint32_t i=0U;i<sizeof(header);++i)header_zero[i]=0U;
@@ -39,17 +39,27 @@ bool user_process_sos_self_test() noexcept {
     header.image_size = static_cast<uint32_t>(sizeof(image));
     header.entry_offset = 0U;
     header.text_offset = static_cast<uint32_t>(sizeof(sos_image::Header));
-    header.text_size = 65U;
+    header.text_size = 101U;
+    header.rodata_offset = 165U;
+    header.rodata_size = 1U;
+    header.data_offset = 166U;
+    header.data_size = 1U;
+    header.bss_size = 1U;
     header.stack_pages = 2U;
     auto* raw_header = reinterpret_cast<const uint8_t*>(&header);
     for (uint32_t i = 0U; i < sizeof(header); ++i) image[i] = raw_header[i];
 
     // The test program validates argc, argv[0], and envp[0] on its initial
     // stack, then exits with 0. Any mismatch exits with 42.
-    const uint8_t code[65U] = {
-        0x48U,0x83U,0x3CU,0x24U,0x01U, 0x75U,0x27U,
-        0x48U,0x8BU,0x5CU,0x24U,0x08U, 0x80U,0x3BU,0x73U, 0x75U,0x1DU,
-        0x48U,0x8BU,0x5CU,0x24U,0x18U, 0x80U,0x3BU,0x4DU, 0x75U,0x13U,
+    const uint8_t code[101U] = {
+        0x48U,0x83U,0x3CU,0x24U,0x01U, 0x75U,0x4BU,
+        0x48U,0x8BU,0x5CU,0x24U,0x08U, 0x80U,0x3BU,0x73U, 0x75U,0x41U,
+        0x48U,0x8BU,0x5CU,0x24U,0x18U, 0x80U,0x3BU,0x4DU, 0x75U,0x37U,
+        0x48U,0xBBU,0x00U,0x00U,0x00U,0x41U,0x00U,0x00U,0x00U,0x00U,
+        0x80U,0x3BU,0x52U, 0x75U,0x28U,
+        0x48U,0xBBU,0x00U,0x00U,0x00U,0x42U,0x00U,0x00U,0x00U,0x00U,
+        0x80U,0x3BU,0x44U, 0x75U,0x19U,
+        0x80U,0x7BU,0x01U,0x00U, 0x75U,0x13U,
         0xB8U,0x00U,0x00U,0x00U,0x00U,
         0x48U,0xBFU,0x00U,0x00U,0x00U,0x00U,0x00U,0x00U,0x00U,0x00U,
         0xCDU,0x80U,0x0FU,0x0BU,
@@ -59,6 +69,8 @@ bool user_process_sos_self_test() noexcept {
     };
     for (uint32_t i = 0U; i < sizeof(code); ++i)
         image[sizeof(header) + i] = code[i];
+    image[165U] = static_cast<uint8_t>('R');
+    image[166U] = static_cast<uint8_t>('D');
 
     const char* arguments[1U] = {"sos-selftest"};
     const char* environment[1U] = {"MODE=test"};
