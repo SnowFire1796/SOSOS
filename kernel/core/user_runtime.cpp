@@ -294,6 +294,7 @@ bool user_process_ipc_self_test() noexcept {
  uint8_t orphan_parent_image[256]{},orphan_child_image[32]{};
  const uint32_t orphan_child_size=build_child_exit(orphan_child_image,42U);
  const uint32_t orphan_parent_size=build_parent_orphan(orphan_parent_image,orphan_child_size);
+ if(orphan_parent_size==0U||orphan_parent_size>128U)return false;
  for(uint32_t i=0U;i<orphan_child_size;++i)orphan_parent_image[128U+i]=orphan_child_image[i];
  const ProcessHandle orphan_parent=process_spawn(orphan_parent_image,128U+orphan_child_size,false,false);
  if(orphan_parent==0U)return false;
