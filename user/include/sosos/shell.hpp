@@ -3,10 +3,10 @@
 #include <stdint.h>
 namespace sosos::shell {
 inline constexpr uint32_t kMaxLine=128U,kMaxArguments=8U,kMaxArgument=48U;
-enum class Error:uint8_t { None,Empty,LineTooLong,TooManyArguments,ArgumentTooLong,InvalidPath };
+enum class Error:uint8_t { None,Empty,LineTooLong,TooManyArguments,ArgumentTooLong,InvalidPath,UnknownCommand };
 struct Command { uint32_t argc;char argv[kMaxArguments][kMaxArgument+1U]; };
 inline Error parse(const char* line,Command* out) noexcept {
- if(line==nullptr||out==nullptr)return Error::Empty;out->argc=0U;uint32_t pos=0U;
+ if(line==nullptr||out==nullptr)return Error::Empty;uint32_t length=0U;while(line[length]!='\0'&&length<=kMaxLine)++length;if(length>kMaxLine)return Error::LineTooLong;out->argc=0U;uint32_t pos=0U;
  while(line[pos]==' '||line[pos]=='\t')++pos;
  while(line[pos]!='\0'&&line[pos]!='\n'&&line[pos]!='\r'){
   if(out->argc==kMaxArguments)return Error::TooManyArguments;
