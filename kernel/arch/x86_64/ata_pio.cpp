@@ -1,8 +1,8 @@
 #include "sosos/ata_pio.hpp"
 namespace sosos::storage::ata {
 namespace {
-constexpr uint16_t kData=0x1F0U,kError=0x1F1U,kCount=0x1F2U,kLba0=0x1F3U,kLba1=0x1F4U,kLba2=0x1F5U,kDrive=0x1F6U,kStatus=0x1F7U,kCommand=0x1F7U;
-constexpr uint8_t kBusy=0x80U,kReady=0x40U,kFault=0x20U,kErrorBit=0x01U,kDrq=0x08U;
+constexpr uint16_t kData=0x1F0U,kCount=0x1F2U,kLba0=0x1F3U,kLba1=0x1F4U,kLba2=0x1F5U,kDrive=0x1F6U,kStatus=0x1F7U,kCommand=0x1F7U;
+constexpr uint8_t kBusy=0x80U,kFault=0x20U,kErrorBit=0x01U,kDrq=0x08U;
 uint8_t in8(uint16_t port) noexcept {uint8_t v;__asm__ volatile("inb %1,%0":"=a"(v):"Nd"(port));return v;}
 void out8(uint16_t port,uint8_t v) noexcept {__asm__ volatile("outb %0,%1"::"a"(v),"Nd"(port));}
 void insw(uint16_t port,void* buffer,uint32_t words) noexcept {__asm__ volatile("cld; rep insw":"+D"(buffer),"+c"(words):"d"(port):"memory");}
