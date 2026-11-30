@@ -64,7 +64,7 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
 }
 bool equal_text(const char* left,const char* right) noexcept {
  if(left==nullptr||right==nullptr)return false;uint32_t i=0U;
- while(left[i]!='\\0'&&right[i]!='\\0'){if(left[i]!=right[i])return false;++i;}
+ while(left[i]!='\0'&&right[i]!='\0'){if(left[i]!=right[i])return false;++i;}
  return left[i]==right[i];
 }
 bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
@@ -74,7 +74,7 @@ bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  if(!files.create("/BOOT.TXT",1U))return false;
  uint32_t handle=0U;
  if(!files.open("/BOOT.TXT",2U,&handle))return false;
- static constexpr uint8_t expected[3U]={'O','K','\\n'};
+ static constexpr uint8_t expected[3U]={'O','K','\n'};
  if(!files.write(handle,0U,expected,sizeof(expected))||!files.close(handle))return false;
  if(!files.open("/BOOT.TXT",1U,&handle))return false;
  uint8_t actual[3U];uint32_t count=0U;
@@ -124,9 +124,9 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   delay(100000U);
  }
  if(!filesystem_smoke_test(static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value))){
-  write_status("SOSOS: FAIL: Ring 3 filesystem IPC smoke test\\n");return 53;
+  write_status("SOSOS: FAIL: Ring 3 filesystem IPC smoke test\n");return 53;
  }
- write_status("SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove\\n");
+ write_status("SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove\n");
  while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
        "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),static_cast<uint64_t>(manager.value),
        static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry)){
