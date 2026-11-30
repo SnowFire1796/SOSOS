@@ -96,6 +96,12 @@ void write_status(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;
  (void)sosos::user::console_write(text,length);
 }
+void write_number(int64_t value) noexcept {
+ char buffer[24];uint32_t n=0U;
+ if(value<0){buffer[n++]='-';value=-value;}
+ n+=decimal(buffer+n,static_cast<uint64_t>(value));
+ buffer[n++]='\n';buffer[n]='\0';write_status(buffer);
+}
 void delay(uint32_t iterations) noexcept {for(uint32_t i=0U;i<iterations;++i)(void)sosos::user::yield();}
 void reap_service(ServiceInstance* service,sosos::services::Registry* registry) noexcept {
  if(service==nullptr||registry==nullptr)return;
@@ -137,6 +143,9 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto fs_status=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
  const auto console_status=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
  const auto denied_status=sosos::user::process_status(0U,&exit_code);
+ write_status("SOSOS: DEBUG: ProcessStatus fs=");write_number(fs_status.value);
+ write_status("SOSOS: DEBUG: ProcessStatus console=");write_number(console_status.value);
+ write_status("SOSOS: DEBUG: ProcessStatus denied=");write_number(denied_status.value);
  if(!fs_status.ok()||fs_status.value!=0||!console_status.ok()||console_status.value!=0||denied_status.value!=-2)return 52;
  write_status("SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles\n");
  write_status("SOSOS: PASS: Ring 3 system manager registered filesystem and console services\n");
