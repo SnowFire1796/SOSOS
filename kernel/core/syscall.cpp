@@ -149,6 +149,25 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=exited?1U:0U;
         return frame;
     }
+    case user_abi::Syscall::ProcessList: {
+        if(frame->rsi>4U||frame->rsi>UINT32_MAX||
+           (frame->rsi!=0U&&!user_abi::is_user_range(frame->rdi,frame->rsi*sizeof(uint32_t)))||
+           !user_abi::is_user_range(frame->rdx,sizeof(uint32_t))){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        uint32_t ids[4U]{},count=0U;
+        if(!process_list_children(pid,ids,static_cast<uint32_t>(frame->rsi),&count)){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        if(count!=0U&&!process_copy_to_user(frame->rdi,ids,count*sizeof(uint32_t))){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        if(!process_copy_to_user(frame->rdx,&count,sizeof(count))){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        frame->rax=count;
+        return frame;
+    }
     case user_abi::Syscall::EndpointCreate: {
         if(frame->rdi>UINT8_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         const uint64_t endpoint=ipc::create_endpoint_for(pid,static_cast<uint8_t>(frame->rdi));
