@@ -40,15 +40,26 @@ bool decode(ProcessHandle handle,uint32_t* index,ProcessSlot** process) noexcept
 ProcessHandle encode(uint32_t index,uint32_t generation) noexcept {
  return (static_cast<uint64_t>(generation)<<32U)|(static_cast<uint64_t>(index)+1ULL);
 }
+void process_task_finish(ProcessSlot& process) noexcept {
+ // Termination, the process-visible finished flag, and parent wakeups must be
+ // one non-preemptible transition. Otherwise the scheduler can reap this
+ // task's stack after thread_terminate() but before thread_finished is set.
+ InterruptGuard guard;
+ if(process.thread_handle!=0U)(void)thread_terminate(process.thread_handle);
+ process.thread_finished=true;
+ for(uint32_t i=0U;i<4U;++i){
+  const uint32_t waiter=process.waiters[i];
+  process.waiters[i]=0U;
+  if(waiter!=0U)(void)process_wake_by_id(waiter);
+ }
+}
 void process_task_entry(uint64_t raw) noexcept {
  const ProcessHandle handle=raw;
  if(!scheduler_bind_current_process(handle)){
   uint32_t failed_index=0U;ProcessSlot* failed=nullptr;
   if(decode(handle,&failed_index,&failed)){
    failed->exit_code=-1;failed->exited=true;ipc::process_cleanup(failed->process_id);
-   if(failed->thread_handle!=0U)(void)thread_terminate(failed->thread_handle);
-   failed->thread_finished=true;
-   for(uint32_t i=0U;i<4U;++i){const uint32_t waiter=failed->waiters[i];failed->waiters[i]=0U;if(waiter!=0U)(void)process_wake_by_id(waiter);}
+   process_task_finish(*failed);
   }
   return;
  }
@@ -59,12 +70,7 @@ void process_task_entry(uint64_t raw) noexcept {
   process->exit_code=-1;process->exited=true;
   ipc::process_cleanup(process->process_id);
  }
- if(process->thread_handle!=0U)(void)thread_terminate(process->thread_handle);
- process->thread_finished=true;
- for(uint32_t i=0U;i<4U;++i){
-  const uint32_t waiter=process->waiters[i];process->waiters[i]=0U;
-  if(waiter!=0U)(void)process_wake_by_id(waiter);
- }
+ process_task_finish(*process);
 }
 }
 ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
