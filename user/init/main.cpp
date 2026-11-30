@@ -186,9 +186,9 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  if(!filesystem_restart_test(&filesystem,&registry,static_cast<uint64_t>(manager.value),
     static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),
     sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start))){
-  write_status("SOSOS: FAIL: FileSystem crash/restart recovery test\\n");return 56;
+  write_status("SOSOS: FAIL: FileSystem crash/restart recovery test\n");return 56;
  }
- write_status("SOSOS: PASS: FileSystem crash, reap, restart, and recovery\\n");
+ write_status("SOSOS: PASS: FileSystem crash, reap, restart, and recovery\n");
  if(!disk_sos_smoke_test(static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value))){
   write_status("SOSOS: FAIL: FAT32 disk .sos load and execution\n");return 55;
  }
