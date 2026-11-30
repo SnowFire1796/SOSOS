@@ -122,6 +122,21 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=child_id==0U?static_cast<uint64_t>(kErrorInvalid):child_id;
         return frame;
     }
+    case user_abi::Syscall::ProcessStatus: {
+        if(!process_is_child(frame->rdi,pid)){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        int64_t exit_code=0;
+        const bool exited=process_is_exited(frame->rdi);
+        if(exited&&!process_exit_code(frame->rdi,&exit_code)){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        if(!process_copy_to_user(frame->rsi,&exit_code,sizeof(exit_code))){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        frame->rax=exited?1U:0U;
+        return frame;
+    }
     case user_abi::Syscall::EndpointCreate: {
         if(frame->rdi>UINT8_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         const uint64_t endpoint=ipc::create_endpoint_for(pid,static_cast<uint8_t>(frame->rdi));
