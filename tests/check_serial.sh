@@ -44,6 +44,7 @@ for marker in \
   'SOSOS: PASS: ProcessSpawnSos syscall, child argv/envp, WaitProcess, and ReapProcess' \
   'SOSOS: PASS: FAT32 INIT.SOS loaded from ATA PIO disk' \
   'SOSOS: PASS: Ring 3 console service started' \
+  'SOSOS: PASS: Console denied direct storage access' \
   'SOSOS: PASS: Ring 3 console service started' \
   'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
   'SOSOS: PASS: parent-scoped ProcessList exposes only direct child PIDs' \
