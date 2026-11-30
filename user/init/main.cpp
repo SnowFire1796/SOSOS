@@ -5,10 +5,9 @@
 extern "C" const uint8_t sosos_console_service_start[];
 extern "C" const uint8_t sosos_console_service_end[];
 namespace {
-sosos::services::Registry service_registry;
 struct ConsoleInstance { int64_t handle;uint32_t pid; };
-bool start_console(ConsoleInstance* instance) noexcept {
- if(instance==nullptr)return false;
+bool start_console(ConsoleInstance* instance,sosos::services::Registry* registry) noexcept {
+ if(instance==nullptr||registry==nullptr)return false;
  const auto endpoint=sosos::user::endpoint_create();
  if(!endpoint.ok())return false;
  const uintptr_t start=reinterpret_cast<uintptr_t>(sosos_console_service_start);
@@ -47,11 +46,11 @@ bool start_console(ConsoleInstance* instance) noexcept {
  }
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
  const uint16_t service_id=static_cast<uint16_t>(sosos::service::Service::Console);
- if(!service_registry.register_service(service_id,pid,static_cast<uint64_t>(endpoint.value))||
-    !service_registry.set_state(service_id,pid,sosos::services::RegistryState::Running)){
+ if(!registry->register_service(service_id,pid,static_cast<uint64_t>(endpoint.value))||
+    !registry->set_state(service_id,pid,sosos::services::RegistryState::Running)){
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
-  (void)service_registry.unregister_service(service_id,pid);
+  (void)registry->unregister_service(service_id,pid);
   return false;
  }
  instance->handle=child.value;instance->pid=pid;
@@ -64,8 +63,9 @@ void write_status(const char* text) noexcept {
 }
 extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noexcept {
  ConsoleInstance console{};
+ sosos::services::Registry registry{};
  uint32_t restart_count=0U;
- while(!start_console(&console)){
+ while(!start_console(&console,&registry)){
   if(++restart_count>=3U){write_status("SOSOS: FATAL: console service startup retry limit reached\n");for(;;)(void)sosos::user::yield();}
   for(uint32_t delay=0U;delay<100000U;++delay)(void)sosos::user::yield();
  }
@@ -82,7 +82,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   if(restart_count>=3U){write_status("SOSOS: WARN: console service restart budget exhausted\n");for(;;)(void)sosos::user::yield();}
   ++restart_count;
   write_status("SOSOS: WARN: console service exited; restarting\n");
-  while(!start_console(&console)){
+  while(!start_console(&console,&registry)){
    if(++restart_count>=3U){write_status("SOSOS: WARN: console restart budget exhausted\n");for(;;)(void)sosos::user::yield();}
    for(uint32_t delay=0U;delay<100000U;++delay)(void)sosos::user::yield();
   }
