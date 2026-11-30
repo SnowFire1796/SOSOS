@@ -110,8 +110,18 @@ bool run_program(void* context,const char* path) noexcept {
  return true;
 }
 bool process_list(void*) noexcept {
- static constexpr char unavailable[]="ps: process enumeration is not exposed to the Console service yet\n";
- return sosos::user::console_write(unavailable,static_cast<uint32_t>(sizeof(unavailable)-1U)).ok();
+ uint32_t ids[4U]{},count=0U;
+ const auto listed=sosos::user::process_list(ids,4U,&count);
+ if(!listed.ok())return false;
+ if(count==0U)return diagnostic("no child processes\\n"),true;
+ for(uint32_t i=0U;i<count;++i){
+  char line[24U];uint32_t digits=0U,value=ids[i];char reverse[12U];uint32_t n=0U;
+  do{reverse[n++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&n<sizeof(reverse));
+  line[digits++]='P';line[digits++]='I';line[digits++]='D';line[digits++]=' ';
+  while(n!=0U)line[digits++]=reverse[--n];line[digits++]='\\n';
+  if(!sosos::user::console_write(line,digits).ok())return false;
+ }
+ return true;
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
