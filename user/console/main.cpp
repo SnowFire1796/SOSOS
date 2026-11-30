@@ -84,11 +84,11 @@ bool write_file(void* context,const char* path,const char* text) noexcept {
  (void)files.close(handle);return ok;
 }
 bool run_program(void*,const char*) noexcept {
- static constexpr char unavailable[]="run: path-based executable loading is not available yet\\n";
+ static constexpr char unavailable[]="run: path-based executable loading is not available yet\n";
  return sosos::user::console_write(unavailable,static_cast<uint32_t>(sizeof(unavailable)-1U)).ok();
 }
 bool process_list(void*) noexcept {
- static constexpr char unavailable[]="ps: process enumeration is not exposed to the Console service yet\\n";
+ static constexpr char unavailable[]="ps: process enumeration is not exposed to the Console service yet\n";
  return sosos::user::console_write(unavailable,static_cast<uint32_t>(sizeof(unavailable)-1U)).ok();
 }
 }
