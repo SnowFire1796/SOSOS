@@ -115,6 +115,7 @@ private:
   const uint32_t value=next_cluster(data,offset);if(!valid_next_cluster(geometry_,value)||value>=0x0FFFFFF8U)return false;
   *result=value;return true;
  }
+public:
  bool write_root_file(const char short_name[11],const void* input,uint32_t size) noexcept {
   if(!mounted_||short_name==nullptr||(size!=0U&&input==nullptr)||device_.write==nullptr)return false;
   uint32_t old_first=0U,old_size=0U,dir_sector=0U,dir_offset=0U;
@@ -152,6 +153,7 @@ private:
   if(old_first>=2U)(void)free_chain(old_first);
   return true;
  }
+private:
  bool find_root_file(const char name[11],uint32_t* first,uint32_t* size,uint32_t* directory_sector=nullptr,uint32_t* directory_offset=nullptr) const noexcept {
   if(first==nullptr||size==nullptr)return false;
   uint32_t cluster=geometry_.root_cluster;
