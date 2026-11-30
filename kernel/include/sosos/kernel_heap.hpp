@@ -50,14 +50,15 @@ public:
 
     bool release(void* pointer) noexcept {
         if (allocator_ == nullptr || pointer == nullptr) return false;
-        auto* user = static_cast<uint8_t*>(pointer);
-        if (!allocator_->contains_address(user)) return false;
-        if (user < allocator_->page_address(allocator_->first_page()) + sizeof(Header))
-            return false;
-        auto* base = user - sizeof(Header);
-        const uint64_t offset = static_cast<uint64_t>(
-            base - allocator_->page_address(allocator_->first_page()));
+        if (!allocator_->contains_address(pointer)) return false;
+        const uintptr_t user_address = reinterpret_cast<uintptr_t>(pointer);
+        const uintptr_t arena_begin = reinterpret_cast<uintptr_t>(
+            allocator_->page_address(allocator_->first_page()));
+        if (user_address < arena_begin + sizeof(Header)) return false;
+        const uintptr_t base_address = user_address - sizeof(Header);
+        const uintptr_t offset = base_address - arena_begin;
         if ((offset % BuddyAllocator::kPageSize) != 0U) return false;
+        auto* base = reinterpret_cast<uint8_t*>(base_address);
         auto* header = reinterpret_cast<Header*>(base);
         if (header->magic != kMagic ||
             header->check != (kMagic ^ header->page ^ header->order ^
@@ -69,7 +70,7 @@ public:
     }
 
 private:
-    struct Header {
+    struct alignas(16) Header {
         uint64_t magic;
         uint64_t check;
         uint32_t page;
