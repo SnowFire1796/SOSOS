@@ -126,6 +126,31 @@ uint32_t build_timed_receiver(uint8_t* code,uint64_t endpoint,uint64_t timeout) 
  emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
  code[jf+1U]=static_cast<uint8_t>(static_cast<int32_t>(fail)-static_cast<int32_t>(jf+2U));return n;
 }
+uint32_t build_timed_sender(uint8_t* code,uint64_t endpoint,uint64_t timeout) noexcept {
+ uint32_t n=0U;emit8(code,n,0xB9U);emit32(code,n,8U);
+ const uint32_t loop=n;
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcSend));
+ mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,5U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0x48U);emit8(code,n,0x85U);emit8(code,n,0xC0U);
+ const uint32_t send_fail=n;emit8(code,n,0x75U);emit8(code,n,0U);
+ emit8(code,n,0xFFU);emit8(code,n,0xC9U);
+ const uint32_t repeat=n;emit8(code,n,0x75U);emit8(code,n,0U);
+ code[repeat+1U]=static_cast<uint8_t>(static_cast<int32_t>(loop)-static_cast<int32_t>(repeat+2U));
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcSendTimed));
+ mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,5U);mov_r10(code,n,timeout);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0x48U);emit8(code,n,0x83U);emit8(code,n,0xF8U);emit8(code,n,0xFCU);
+ const uint32_t timeout_fail=n;emit8(code,n,0x75U);emit8(code,n,0U);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ const uint32_t fail=n;
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,UINT64_MAX);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ code[send_fail+1U]=static_cast<uint8_t>(static_cast<int32_t>(fail)-static_cast<int32_t>(send_fail+2U));
+ code[timeout_fail+1U]=static_cast<uint8_t>(static_cast<int32_t>(fail)-static_cast<int32_t>(timeout_fail+2U));
+ return n;
+}
 uint32_t build_cancel_receiver(uint8_t* code,uint64_t endpoint) noexcept {
  uint32_t n=0U;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcReceive));
  mov_rdi(code,n,endpoint);mov_rsi(code,n,kUserDataAddress);mov_rdx(code,n,ipc::kPayloadBytes);
@@ -314,6 +339,22 @@ bool user_process_ipc_self_test() noexcept {
     !process_reap(timed_receiver,0U,&timed_receiver_exit)||
     !ipc::close_endpoint(timeout_endpoint))return false;
  serial_write("SOSOS: PASS: timed IPC receive timeout and wakeup\n");
+
+ // Fill the mailbox, then verify that a timed sender wakes with timeout.
+ const uint64_t timed_send_endpoint=ipc::create_endpoint();if(timed_send_endpoint==0U)return false;
+ uint8_t timed_sender_code[128]{};
+ const uint32_t timed_sender_size=build_timed_sender(timed_sender_code,timed_send_endpoint,5U);
+ const ProcessHandle timed_sender=process_spawn(timed_sender_code,timed_sender_size,false,false);
+ if(timed_sender==0U)return false;
+ const uint32_t timed_sender_pid=process_id(timed_sender);
+ if(!ipc::grant(timed_send_endpoint,timed_sender_pid,ipc::Send)||
+    !process_write_memory(timed_sender,kUserDataAddress,payload,sizeof(payload)))return false;
+ scheduler_start();
+ int64_t timed_sender_exit=0;
+ if(!process_exit_code(timed_sender,&timed_sender_exit)||timed_sender_exit!=0||
+    !process_reap(timed_sender,0U,&timed_sender_exit)||
+    !ipc::close_endpoint(timed_send_endpoint))return false;
+ serial_write("SOSOS: PASS: timed IPC send backpressure timeout\n");
 
  uint8_t fault_image[2]={0x0FU,0x0BU};
  const ProcessHandle faulted_process=process_spawn(fault_image,sizeof(fault_image),false,false);
