@@ -12,6 +12,7 @@ for marker in \
   'SOSOS: PMM self-test PASS' \
   'SOSOS: PASS: contiguous PMM allocation and all-or-nothing free validation' \
   'SOSOS: PASS: buddy allocator and kernel heap allocation/free' \
+  'SOSOS: PASS: kernel slab allocation, alignment, reclamation, and PMM accounting' \
   'SOSOS: PASS: address-space mapping ownership, unmap, and reclamation' \
   'SOSOS: kernel GDT and TSS installed' \
   'SOSOS: PASS: TSS descriptor and TR validated' \
