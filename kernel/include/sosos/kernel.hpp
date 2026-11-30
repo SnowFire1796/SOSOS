@@ -17,6 +17,7 @@ using ThreadEntry = void (*)() noexcept;
 using ThreadContextEntry = void (*)(uint64_t) noexcept;
 void serial_init() noexcept;
 void serial_write(const char* text) noexcept;
+uint32_t serial_read(char* output,uint32_t capacity) noexcept;
 void serial_write_hex(uint64_t value) noexcept;
 void pmm_init(const BootInfoV1& info) noexcept;
 uint64_t pmm_alloc_page() noexcept;

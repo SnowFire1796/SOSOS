@@ -9,7 +9,7 @@ HEADER = struct.Struct("<8sHHHHIIIIIIIIIIH6s")
 MAGIC = b"SOSOS\0\0\0"
 MAX_IMAGE = 65536
 MAX_TEXT = 16 * 4096
-MAX_RODATA = 8 * 4096
+MAX_RODATA = 12 * 4096
 MAX_DATA_BSS = 8 * 4096
 SHT_NOBITS = 8
 SHF_WRITE = 1
@@ -88,8 +88,8 @@ def package(data: bytes, stack_pages: int = 2) -> bytes:
     _, bss_size = contents(".bss", SHF_ALLOC | SHF_WRITE, SHF_EXECINSTR)
     if len(rodata) > MAX_RODATA or len(initialized) + bss_size > MAX_DATA_BSS:
         raise ValueError("read-only or writable data exceeds SOSOS v1 limits")
-    if stack_pages < 1 or stack_pages > 4:
-        raise ValueError("stack pages must be between 1 and 4")
+    if stack_pages < 1 or stack_pages > 12:
+        raise ValueError("stack pages must be between 1 and 12")
 
     cursor = HEADER.size
     text_offset = cursor

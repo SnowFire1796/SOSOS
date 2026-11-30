@@ -6,11 +6,12 @@
 #include "sosos/user_runtime.hpp"
 #include "sosos/ata_pio.hpp"
 #include "sosos/fat32.hpp"
+#include "sosos/storage_service.hpp"
 #include "sosos/sos_image.hpp"
 
 extern "C" const uint8_t sosos_init_image_start[];
 extern "C" const uint8_t sosos_init_image_end[];
-static uint8_t sosos_disk_init_buffer[65536U];
+
 
 namespace sosos {
 namespace {
@@ -48,6 +49,14 @@ void serial_write(const char* text) noexcept {
         if (*text == '\n') serial_char('\r');
         serial_char(*text++);
     }
+}
+uint32_t serial_read(char* output,uint32_t capacity) noexcept {
+    if(output==nullptr||capacity==0U)return 0U;
+    uint32_t count=0U;
+    while(count<capacity&&(in8(0x3FD)&0x01U)!=0U){
+        output[count++]=static_cast<char>(in8(0x3F8));
+    }
+    return count;
 }
 void serial_write_hex(uint64_t value) noexcept {
     static constexpr char digits[] = "0123456789ABCDEF";
@@ -238,28 +247,29 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     const uint8_t* init_image=sosos_init_image_start;
     uint64_t init_size=reinterpret_cast<uint64_t>(sosos_init_image_end)-
                        reinterpret_cast<uint64_t>(sosos_init_image_start);
-    sosos::storage::ata::Device storage_disk{};
-    if(sosos::storage::ata::identify(1U,&storage_disk)){
-        sosos::storage::fat32::Volume volume;
-        const auto block=sosos::storage::ata::as_block_device(storage_disk);
-        const char init_name[11U]={'I','N','I','T',' ',' ',' ',' ','S','O','S'};
+    uint8_t* disk_init_buffer=nullptr;
+    if(sosos::storage::service::initialize()){
+        disk_init_buffer=static_cast<uint8_t*>(sosos::pmm_heap_allocate(65536U));
         uint32_t loaded_size=0U;
-        if(volume.mount(block,0U)&&volume.read_root_file(init_name,sosos_disk_init_buffer,
-                                                         sizeof(sosos_disk_init_buffer),&loaded_size)&&
+        if(disk_init_buffer!=nullptr&&
+           sosos::storage::service::read_boot_file("/INIT.SOS",disk_init_buffer,
+                                                   65536U,&loaded_size)&&
            loaded_size>=sizeof(sosos::sos_image::Header)){
-            init_image=sosos_disk_init_buffer;
+            init_image=disk_init_buffer;
             init_size=loaded_size;
             sosos::serial_write("SOSOS: PASS: FAT32 INIT.SOS loaded from ATA PIO disk\n");
         }else{
-            sosos::serial_write("SOSOS: WARN: secondary ATA disk found but FAT32 INIT.SOS load failed\\n");
+            if(disk_init_buffer!=nullptr){(void)sosos::pmm_heap_release(disk_init_buffer);disk_init_buffer=nullptr;}
+            sosos::serial_write("SOSOS: WARN: secondary ATA disk found but FAT32 INIT.SOS load failed\n");
         }
     }else{
-        sosos::serial_write("SOSOS: WARN: no secondary ATA disk; using embedded Init image\\n");
+        sosos::serial_write("SOSOS: WARN: no secondary ATA disk; using embedded Init image\n");
     }
     const char* init_argv[1U]={"init"};
     const char* init_env[1U]={"MODE=boot"};
     const sosos::ProcessHandle init_process=sosos::process_spawn_sos(
         init_image,init_size,init_argv,1U,init_env,1U);
+    if(disk_init_buffer!=nullptr)(void)sosos::pmm_heap_release(disk_init_buffer);
     if(init_process==0U){
         sosos::serial_write("SOSOS: FAIL: Ring 3 Init process could not be created\n");
         sosos::halt_forever();

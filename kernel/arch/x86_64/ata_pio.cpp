@@ -13,13 +13,13 @@ bool valid_request(const Device& d,uint64_t lba,uint32_t count) noexcept {return
 void select(const Device& d,uint64_t lba) noexcept {out8(kDrive,static_cast<uint8_t>(0xE0U|(static_cast<uint32_t>(d.drive)<<4U)|((lba>>24U)&0x0FU)));delay400ns();}
 }
 bool identify(uint8_t drive,Device* out) noexcept {
- if(out==nullptr||drive>1U)return false;out->present=false;out->drive=drive;out->sectors=0U;
+ if(out==nullptr||drive>1U)return false;out->present=false;out->flush_supported=false;out->drive=drive;out->sectors=0U;
  out8(kDrive,static_cast<uint8_t>(0xA0U|(static_cast<uint32_t>(drive)<<4U)));delay400ns();out8(kCount,0U);out8(kLba0,0U);out8(kLba1,0U);out8(kLba2,0U);out8(kCommand,0xECU);
  if(in8(kStatus)==0U||!wait_status(true))return false;
  const uint8_t mid=in8(kLba1),high=in8(kLba2);if(mid!=0U||high!=0U)return false;
  uint16_t identify_data[256U];insw(kData,identify_data,256U);
  const uint32_t sectors=static_cast<uint32_t>(identify_data[60U])|(static_cast<uint32_t>(identify_data[61U])<<16U);
- if(sectors==0U)return false;out->present=true;out->sectors=sectors;return true;
+ if(sectors==0U)return false;out->present=true;out->sectors=sectors;out->flush_supported=(identify_data[83U]&0x1000U)!=0U;return true;
 }
 bool read_sectors(void* context,uint64_t lba,uint32_t count,void* output) noexcept {
  if(context==nullptr||output==nullptr)return false;auto& d=*static_cast<Device*>(context);if(!valid_request(d,lba,count))return false;
@@ -31,7 +31,12 @@ bool write_sectors(void* context,uint64_t lba,uint32_t count,const void* input) 
  if(context==nullptr||input==nullptr)return false;auto& d=*static_cast<Device*>(context);if(!valid_request(d,lba,count))return false;
  const auto* bytes=static_cast<const uint8_t*>(input);
  for(uint32_t i=0;i<count;++i){const uint64_t sector=lba+i;select(d,sector);out8(kCount,1U);out8(kLba0,static_cast<uint8_t>(sector));out8(kLba1,static_cast<uint8_t>(sector>>8U));out8(kLba2,static_cast<uint8_t>(sector>>16U));out8(kCommand,0x30U);if(!wait_status(true))return false;outsw(kData,bytes+i*512U,256U);delay400ns();if(!wait_status(false))return false;}
- out8(kCommand,0xE7U);return wait_status(false);
+ return true;
 }
-BlockDevice as_block_device(Device& d) noexcept {return {&d,d.sectors,kSectorBytes,read_sectors,write_sectors};}
+bool flush_cache(void* context) noexcept {
+ if(context==nullptr)return false;auto& d=*static_cast<Device*>(context);
+ if(!d.present)return false;if(!d.flush_supported)return true;
+ select(d,0U);out8(kCommand,0xE7U);return wait_status(false);
+}
+BlockDevice as_block_device(Device& d) noexcept {return {&d,d.sectors,kSectorBytes,read_sectors,write_sectors,flush_cache};}
 }

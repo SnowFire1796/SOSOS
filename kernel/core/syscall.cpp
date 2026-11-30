@@ -4,6 +4,8 @@
 #include "sosos/process.hpp"
 #include "sosos/user_abi.hpp"
 #include "sosos/sos_image.hpp"
+#include "sosos/storage_service.hpp"
+#include "sosos/block_device.hpp"
 
 namespace sosos {
 namespace {
@@ -61,6 +63,18 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         buffer[frame->rdx]='\0';
         serial_write(buffer);
         frame->rax=frame->rdx;
+        return frame;
+    }
+    case user_abi::Syscall::ConsoleRead: {
+        if(frame->rdx==0U||frame->rdx>128U){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        char buffer[128];
+        const uint32_t count=serial_read(buffer,static_cast<uint32_t>(frame->rdx));
+        if(count!=0U&&!process_copy_to_user(frame->rdi,buffer,count)){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        frame->rax=count;
         return frame;
     }
     case user_abi::Syscall::ProcessSpawn: {
@@ -122,6 +136,73 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=child_id==0U?static_cast<uint64_t>(kErrorInvalid):child_id;
         return frame;
     }
+    case user_abi::Syscall::ProcessStatus: {
+        if(!process_is_child(frame->rdi,pid)){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        int64_t exit_code=0;
+        const bool exited=process_is_exited(frame->rdi);
+        if(exited&&!process_exit_code(frame->rdi,&exit_code)){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        if(!process_copy_to_user(frame->rsi,&exit_code,sizeof(exit_code))){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        frame->rax=exited?1U:0U;
+        return frame;
+    }
+    case user_abi::Syscall::ProcessList: {
+        if(frame->rsi>4U||frame->rsi>UINT32_MAX||
+           (frame->rsi!=0U&&!user_abi::is_user_range(frame->rdi,frame->rsi*sizeof(uint32_t)))||
+           !user_abi::is_user_range(frame->rdx,sizeof(uint32_t))){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        uint32_t ids[4U]{},count=0U;
+        if(!process_list_children(pid,ids,static_cast<uint32_t>(frame->rsi),&count)){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        if(count!=0U&&!process_copy_to_user(frame->rdi,ids,count*sizeof(uint32_t))){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        if(!process_copy_to_user(frame->rdx,&count,sizeof(count))){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        frame->rax=count;
+        return frame;
+    }
+    case user_abi::Syscall::ProcessSelfId:
+        frame->rax=pid;return frame;
+    case user_abi::Syscall::StorageGrant:
+        frame->rax=process_grant_storage(frame->rdi,pid)?0U:static_cast<uint64_t>(kErrorDenied);
+        return frame;
+    case user_abi::Syscall::BlockInfo: {
+        if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        storage::service::Info info{};
+        if(!storage::service::info(&info)){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        user_abi::BlockInfo result{};result.sector_count=info.sector_count;result.sector_size=info.sector_size;
+        if(!process_copy_to_user(frame->rdi,&result,sizeof(result))){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        frame->rax=0U;return frame;
+    }
+    case user_abi::Syscall::BlockRead: {
+        if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        if(frame->rdx!=1U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        uint8_t sector[storage::kSectorBytes];
+        if(!storage::service::read_blocks(frame->rdi,1U,sector)){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        if(!process_copy_to_user(frame->rsi,sector,sizeof(sector))){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        frame->rax=0U;return frame;
+    }
+    case user_abi::Syscall::BlockWrite: {
+        if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        if(frame->rdx!=1U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        uint8_t sector[storage::kSectorBytes];
+        if(!process_copy_from_user(sector,frame->rsi,sizeof(sector))){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        frame->rax=storage::service::write_blocks(frame->rdi,1U,sector)?0U:static_cast<uint64_t>(kErrorInvalid);
+        return frame;
+    }
+    case user_abi::Syscall::BlockFlush:
+        if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        frame->rax=storage::service::flush()?0U:static_cast<uint64_t>(kErrorInvalid);
+        return frame;
     case user_abi::Syscall::EndpointCreate: {
         if(frame->rdi>UINT8_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         const uint64_t endpoint=ipc::create_endpoint_for(pid,static_cast<uint8_t>(frame->rdi));

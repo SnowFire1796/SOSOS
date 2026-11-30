@@ -44,8 +44,17 @@ for marker in \
   'SOSOS: PASS: ProcessSpawnSos syscall, child argv/envp, WaitProcess, and ReapProcess' \
   'SOSOS: PASS: FAT32 INIT.SOS loaded from ATA PIO disk' \
   'SOSOS: PASS: Ring 3 console service started' \
+  'SOSOS: PASS: Console denied direct storage access' \
   'SOSOS: PASS: Ring 3 console service started' \
-  'SOSOS: PASS: Ring 3 Init spawned console service, waited, and reaped child' \
+  'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
+  'SOSOS: PASS: parent-scoped ProcessList exposes only direct child PIDs' \
+  'SOSOS: PASS: Ring 3 filesystem service started' \
+  'SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove' \
+  'SOSOS: PASS: VFS longest-prefix /tmp RAMFS mount and file operations' \
+  'SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution' \
+  'SOSOS: PASS: disk-loaded sample application executed' \
+  'SOSOS: PASS: FileSystem crash, reap, restart, and recovery' \
+  'SOSOS: PASS: Ring 3 system manager registered filesystem and console services' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
     echo "FAIL: missing serial marker: $marker" >&2

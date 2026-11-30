@@ -5,12 +5,14 @@ namespace sosos::storage {
 inline constexpr uint32_t kSectorBytes=512U;
 using ReadSectors=bool(*)(void*,uint64_t,uint32_t,void*) noexcept;
 using WriteSectors=bool(*)(void*,uint64_t,uint32_t,const void*) noexcept;
+using FlushDevice=bool(*)(void*) noexcept;
 struct BlockDevice {
  void* context;
  uint64_t sector_count;
  uint32_t sector_size;
  ReadSectors read;
  WriteSectors write;
+ FlushDevice flush=nullptr;
 };
 constexpr bool valid(const BlockDevice& d) noexcept {
  return d.context!=nullptr&&d.sector_count!=0U&&d.sector_size==kSectorBytes&&d.read!=nullptr;
@@ -25,5 +27,6 @@ inline bool read(const BlockDevice& d,uint64_t lba,uint32_t count,void* out) noe
 inline bool write(const BlockDevice& d,uint64_t lba,uint32_t count,const void* in) noexcept {
  return in!=nullptr&&d.write!=nullptr&&range_valid(d,lba,count)&&d.write(d.context,lba,count,in);
 }
+inline bool flush(const BlockDevice& d) noexcept { return valid(d)&&(d.flush==nullptr||d.flush(d.context)); }
 }
 #endif

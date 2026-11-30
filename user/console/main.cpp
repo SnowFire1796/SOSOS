@@ -1,20 +1,175 @@
 #include "sosos/runtime.hpp"
 #include "sosos/service_protocol.hpp"
+#include "sosos/file_client.hpp"
+#include "sosos/shell_runtime.hpp"
+#include "sosos/vfs.hpp"
+#include "sosos/sos_image.hpp"
 #include <stdint.h>
-static uint64_t parse_handle(const char* text) noexcept {
- if(text==nullptr||text[0]=='\0')return 0U;uint64_t value=0U;
- for(uint32_t i=0U;text[i]!='\0';++i){const char c=text[i];if(c<'0'||c>'9')return 0U;const uint64_t digit=static_cast<uint64_t>(c-'0');if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
+namespace {
+void diagnostic(const char* text) noexcept {
+ uint32_t n=0U;while(text[n]!='\0')++n;
+ (void)sosos::user::console_write(text,n);
+}
+uint64_t parse_handle(const char* text) noexcept {
+ if(text==nullptr||text[0]=='\0')return 0U;
+ uint64_t value=0U;
+ for(uint32_t i=0U;text[i]!='\0';++i){
+  const char c=text[i];if(c<'0'||c>'9')return 0U;
+  const uint64_t digit=static_cast<uint64_t>(c-'0');
+  if(value>(UINT64_MAX-digit)/10U)return 0U;
+  value=value*10U+digit;
+ }
  return value;
 }
+struct Context { sosos::user::FileClient* files; };
+uint8_t executable_image[4096U];
+bool print_text(void*,const char* text) noexcept {
+ if(text==nullptr)return false;
+ uint32_t n=0U;while(text[n]!='\0')++n;
+ if(!sosos::user::console_write(text,n).ok())return false;
+ return sosos::user::console_write("\n",1U).ok();
+}
+bool is_directory(void* context,const char* path) noexcept {
+ auto& c=*static_cast<Context*>(context);
+ sosos::service::filesystem::InfoPayload info;
+ return c.files->stat(path,&info)&&info.type==static_cast<uint32_t>(sosos::storage::FileType::Directory);
+}
+bool list_directory(void* context,const char* path) noexcept {
+ auto& c=*static_cast<Context*>(context);
+ sosos::service::filesystem::InfoPayload directory_info;
+ if(!c.files->stat(path,&directory_info)||directory_info.type!=static_cast<uint32_t>(sosos::storage::FileType::Directory))return false;
+ for(uint32_t index=0U;index<32U;++index){
+  sosos::service::filesystem::InfoPayload info;
+  if(!c.files->list(path,index,&info))break;
+  char name[20U];uint32_t n=0U;
+  while(n<sizeof(info.name)&&info.name[n]!='\0'){name[n]=info.name[n];++n;}
+  if(info.type==static_cast<uint32_t>(sosos::storage::FileType::Directory)&&n<sizeof(name)-1U)name[n++]='/';
+  name[n]='\n';++n;name[n]='\0';
+  if(!sosos::user::console_write(name,n).ok())return false;
+ }
+ return true;
+}
+bool cat_file(void* context,const char* path) noexcept {
+ auto& c=*static_cast<Context*>(context);uint32_t handle=0U;
+ if(!c.files->open(path,sosos::storage::ReadAccess,&handle))return false;
+ uint32_t offset=0U;bool ok=true;
+ for(;;){
+  uint8_t bytes[24U];uint32_t count=0U;
+  if(!c.files->read(handle,offset,bytes,sizeof(bytes),&count)){ok=false;break;}
+  if(count==0U)break;
+  if(!sosos::user::console_write(reinterpret_cast<const char*>(bytes),count).ok()){ok=false;break;}
+  offset+=count;
+ }
+ (void)c.files->close(handle);
+ (void)sosos::user::console_write("\n",1U);
+ return ok;
+}
+bool make_directory(void* context,const char* path) noexcept {
+ return static_cast<Context*>(context)->files->create(path,0U);
+}
+bool write_file(void* context,const char* path,const char* text) noexcept {
+ auto& files=*static_cast<Context*>(context)->files;
+ sosos::service::filesystem::InfoPayload info;
+ if(files.stat(path,&info)){
+  if(info.type==static_cast<uint32_t>(sosos::storage::FileType::Directory))return false;
+  if(!files.remove(path))return false;
+ }
+ if(!files.create(path,1U))return false;
+ uint32_t handle=0U;if(!files.open(path,sosos::storage::WriteAccess,&handle))return false;
+ uint32_t length=0U;while(text[length]!='\0')++length;
+ uint32_t offset=0U;bool ok=true;
+ while(offset<length){
+  uint32_t amount=length-offset;if(amount>12U)amount=12U;
+  if(!files.write(handle,offset,reinterpret_cast<const uint8_t*>(text+offset),amount)){ok=false;break;}
+  offset+=amount;
+ }
+ (void)files.close(handle);return ok;
+}
+bool run_program(void* context,const char* path) noexcept {
+ auto& files=*static_cast<Context*>(context)->files;
+ sosos::service::filesystem::InfoPayload info;
+ if(!files.stat(path,&info)||info.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||
+    info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(executable_image)){
+  diagnostic("run: invalid executable or image exceeds 4096 bytes\n");return false;
+ }
+ uint32_t handle=0U;if(!files.open(path,sosos::storage::ReadAccess,&handle))return false;
+ uint32_t offset=0U;bool loaded=true;
+ while(offset<info.size){
+  uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
+  if(!files.read(handle,offset,executable_image+offset,amount,&count)||count!=amount){loaded=false;break;}
+  offset+=count;
+ }
+ const bool closed=files.close(handle);
+ if(!loaded||!closed){diagnostic("run: executable read failed\n");return false;}
+ const char* arguments[1U]={path};
+ const auto child=sosos::user::spawn_sos(executable_image,info.size,arguments,1U,nullptr,0U);
+ if(!child.ok()){diagnostic("run: process creation failed\n");return false;}
+ const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
+ const auto status=sosos::user::reap_process(static_cast<uint64_t>(child.value));
+ if(!waited.ok()||!status.ok()||status.value!=0){diagnostic("run: program exited with an error\n");return false;}
+ return true;
+}
+bool process_list(void*) noexcept {
+ uint32_t ids[4U]{},count=0U;
+ const auto listed=sosos::user::process_list(ids,4U,&count);
+ if(!listed.ok())return false;
+ if(count==0U)return diagnostic("no child processes\n"),true;
+ for(uint32_t i=0U;i<count;++i){
+  char line[24U];uint32_t digits=0U,value=ids[i];char reverse[12U];uint32_t n=0U;
+  do{reverse[n++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&n<sizeof(reverse));
+  line[digits++]='P';line[digits++]='I';line[digits++]='D';line[digits++]=' ';
+  while(n!=0U)line[digits++]=reverse[--n];line[digits++]='\n';
+  if(!sosos::user::console_write(line,digits).ok())return false;
+ }
+ return true;
+}
+}
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
- if(argc<2U)return 20;
- const uint64_t endpoint=parse_handle(argv[1]);if(endpoint==0U)return 21;
+ if(argc<4U){diagnostic("SOSOS: CONSOLE FAIL: argc\n");return 20;}
+ const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),responses=parse_handle(argv[3]);
+ if(manager==0U||requests==0U||responses==0U){diagnostic("SOSOS: CONSOLE FAIL: endpoint parse\n");return 21;}
+ sosos::user_abi::BlockInfo storage_probe{};
+ if(sosos::user::block_info(&storage_probe).value!=-2){
+  diagnostic("SOSOS: FAIL: Console received undelegated storage access\n");return 46;
+ }
+ diagnostic("SOSOS: PASS: Console denied direct storage access\n");
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::Console),
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
- const auto sent=sosos::user::ipc_send(endpoint,&hello,static_cast<uint32_t>(sizeof(hello)));
- if(!sent.ok())return 22;
- static constexpr char message[]="SOSOS: PASS: Ring 3 console service started\n";
- const auto written=sosos::user::console_write(message,static_cast<uint32_t>(sizeof(message)-1U));
- return written.ok()?0:23;
+ bool hello_sent=false;
+ for(uint32_t retry=0U;retry<100000U;++retry){
+  if(sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok()){hello_sent=true;break;}
+  (void)sosos::user::yield();
+ }
+ if(!hello_sent){diagnostic("SOSOS: CONSOLE FAIL: hello send\n");return 22;}
+ static constexpr char started[]="SOSOS: PASS: Ring 3 console service started\n";
+ if(!sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U)).ok())return 23;
+ sosos::user::FileClient files(requests,responses);
+ Context context{&files};
+ const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text};
+ sosos::shell::Session session;
+ for(uint32_t i=0U;i<sizeof(session.cwd);++i)session.cwd[i]='\0';
+ session.cwd[0]='/';
+ char line[128];uint32_t used=0U;line[0]='\0';
+ (void)sosos::user::console_write("SOSOS:/ $ ",10U);
+ for(;;){
+  char input[16U];const auto received=sosos::user::console_read(input,sizeof(input));
+  if(!received.ok()||received.value==0){(void)sosos::user::yield();continue;}
+  for(uint32_t i=0U;i<static_cast<uint32_t>(received.value);++i){
+   const char c=input[i];
+   if(c=='\r'||c=='\n'){
+    (void)sosos::user::console_write("\n",1U);line[used]='\0';
+    if(used!=0U&&sosos::shell::execute(line,&session,operations)!=sosos::shell::Error::None)
+     (void)sosos::user::console_write("command failed\n",15U);
+    used=0U;line[0]='\0';(void)sosos::user::console_write("SOSOS:",6U);
+    uint32_t cwd_length=0U;while(session.cwd[cwd_length]!='\0')++cwd_length;
+    (void)sosos::user::console_write(session.cwd,cwd_length);
+    (void)sosos::user::console_write(" $ ",3U);
+   }else if(c==8||c==127){
+    if(used!=0U){--used;line[used]='\0';(void)sosos::user::console_write("\b \b",3U);}
+   }else if(c>=32&&c<127&&used<sizeof(line)-1U){
+    line[used++]=c;line[used]='\0';(void)sosos::user::console_write(&line[used-1U],1U);
+   }
+  }
+ }
 }

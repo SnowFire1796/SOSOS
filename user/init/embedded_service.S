@@ -2,7 +2,13 @@
 .balign 16
 .global sosos_console_service_start
 .global sosos_console_service_end
+.global sosos_filesystem_service_start
+.global sosos_filesystem_service_end
 sosos_console_service_start:
 .incbin "build/console.sos"
 sosos_console_service_end:
+.balign 16
+sosos_filesystem_service_start:
+.incbin "build/filesystem.sos"
+sosos_filesystem_service_end:
 .section .note.GNU-stack,"",@progbits

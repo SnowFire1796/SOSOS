@@ -18,7 +18,7 @@ struct FileSystemOps {
 struct Mount { bool used;uint16_t generation;char prefix[kVfsPathBytes];void* context;FileSystemOps ops; };
 class Vfs {
 public:
- Vfs() noexcept { for(auto& m:mounts_){m.used=false;m.generation=1U;m.prefix[0]='\0';m.context=nullptr;m.ops={};}for(auto& f:files_){f.used=false;f.generation=1U;f.mount_index=0U;f.access=0U;f.path[0]='\0';} }
+ explicit Vfs(uint16_t generation_seed=1U) noexcept { if(generation_seed==0U)generation_seed=1U;for(auto& m:mounts_){m.used=false;m.generation=generation_seed;m.prefix[0]='\0';m.context=nullptr;m.ops.stat=nullptr;m.ops.read=nullptr;m.ops.write=nullptr;m.ops.list=nullptr;m.ops.create=nullptr;m.ops.remove=nullptr;}for(auto& f:files_){f.used=false;f.generation=generation_seed;f.mount_index=0U;f.access=0U;f.path[0]='\0';} }
  bool mount(const char* prefix,void* context,const FileSystemOps& ops) noexcept {
   if(prefix==nullptr||prefix[0]!='/'||context==nullptr||ops.stat==nullptr||ops.read==nullptr)return false;
   uint32_t n=0U;while(prefix[n]!='\0'){if(n>=kVfsPathBytes-1U)return false;++n;}
@@ -35,7 +35,7 @@ public:
  bool remove(const char* path) const noexcept {const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.remove!=nullptr&&m->ops.remove(m->context,rel);}
  FileHandle open(const char* path,uint8_t access) noexcept {
   if(access==0U||(access&static_cast<uint8_t>(~(ReadAccess|WriteAccess)))!=0U)return 0U;
-  const Mount* m=resolve(path);const char* rel=nullptr;FileInfo info{};
+  const Mount* m=resolve(path);const char* rel=nullptr;FileInfo info;
   if(m==nullptr||!relative(*m,path,&rel)||!m->ops.stat(m->context,rel,&info)||info.type!=static_cast<uint32_t>(FileType::File))return 0U;
   const uint32_t mount_index=static_cast<uint32_t>(m-mounts_);
   if((access&ReadAccess)!=0U&&m->ops.read==nullptr)return 0U;
@@ -59,8 +59,8 @@ public:
  uint32_t mount_count() const noexcept {uint32_t n=0U;for(const auto& m:mounts_)if(m.used)++n;return n;}
 private:
  struct FileSlot { bool used;uint16_t generation;uint8_t mount_index;uint8_t access;char path[kVfsPathBytes]; };
- Mount mounts_[kVfsMountCapacity]{};
- FileSlot files_[kVfsMountCapacity*2U]{};
+ Mount mounts_[kVfsMountCapacity];
+ FileSlot files_[kVfsMountCapacity*2U];
  bool decode(FileHandle handle,uint32_t* index,FileSlot** out) noexcept {const uint32_t slot=handle&0xFFFFU;const uint32_t generation=handle>>16U;if(slot==0U||slot>kVfsMountCapacity*2U||generation==0U)return false;FileSlot& f=files_[slot-1U];if(!f.used||f.generation!=generation)return false;if(index!=nullptr)*index=slot-1U;if(out!=nullptr)*out=&f;return true;}
  bool decode_const(FileHandle handle,const FileSlot** out) const noexcept {const uint32_t slot=handle&0xFFFFU;const uint32_t generation=handle>>16U;if(slot==0U||slot>kVfsMountCapacity*2U||generation==0U)return false;const FileSlot& f=files_[slot-1U];if(!f.used||f.generation!=generation)return false;if(out!=nullptr)*out=&f;return true;}
  static bool equal(const char* a,const char* b) noexcept {uint32_t i=0;while(a[i]!='\0'&&b[i]!='\0'){if(a[i]!=b[i])return false;++i;}return a[i]==b[i];}

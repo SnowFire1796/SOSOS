@@ -32,8 +32,8 @@ inline Builtin identify(const char* name) noexcept {
 }
 inline Error execute(const char* line,Session* session,const Operations& ops) noexcept {
  if(session==nullptr||ops.context==nullptr)return Error::InvalidPath;
- Command command{};const Error parsed=parse(line,&command);if(parsed!=Error::None)return parsed;
- const Builtin command_id=identify(command.argv[0]);char path[kMaxPathBytes]{};
+ Command command;const Error parsed=parse(line,&command);if(parsed!=Error::None)return parsed;
+ const Builtin command_id=identify(command.argv[0]);char path[kMaxPathBytes];
  switch(command_id){
  case Builtin::Help:
   if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
@@ -46,11 +46,12 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
   if(command.argc==1U){for(uint32_t i=0U;i<kMaxPathBytes;++i)path[i]=session->cwd[i];}
   else if(normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
   return ops.list(ops.context,path)?Error::None:Error::NotFound;
- case Builtin::Cd:
+ case Builtin::Cd:{
   if(command.argc!=2U||ops.is_directory==nullptr)return Error::InvalidPath;
   if(normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
   if(!ops.is_directory(ops.context,path))return Error::NotFound;
-  for(uint32_t i=0U;i<kMaxPathBytes;++i)session->cwd[i]=path[i];return Error::None;
+  uint32_t i=0U;while(i<kMaxPathBytes-1U&&path[i]!='\0'){session->cwd[i]=path[i];++i;}session->cwd[i]='\0';for(++i;i<kMaxPathBytes;++i)session->cwd[i]='\0';return Error::None;
+ }
  case Builtin::Cat:
   if(command.argc!=2U||ops.cat==nullptr||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
   return ops.cat(ops.context,path)?Error::None:Error::NotFound;

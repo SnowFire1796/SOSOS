@@ -53,8 +53,8 @@ public:
  }
  uint32_t used_nodes() const noexcept { uint32_t n=0;for(const Node& x:nodes_)if(x.type!=NodeType::Free)++n;return n; }
 private:
- Node nodes_[NodeCapacity]{};mutable FsError last_error_=FsError::None;
- static void clear(Node& n) noexcept { n.type=NodeType::Free;n.parent=0U;n.size=0U;if(n.generation==0U)n.generation=1U;for(uint32_t i=0;i<=NameCapacity;++i)n.name[i]='\0';for(uint32_t i=0;i<FileCapacity;++i)n.data[i]=0U; }
+ Node nodes_[NodeCapacity];mutable FsError last_error_=FsError::None;
+ static void clear(Node& n) noexcept { n.type=NodeType::Free;n.parent=0U;n.generation=1U;n.size=0U;for(uint32_t i=0;i<=NameCapacity;++i)n.name[i]='\0';for(uint32_t i=0;i<FileCapacity;++i)n.data[i]=0U; }
  Handle make_handle(uint32_t i) const noexcept { return (static_cast<uint32_t>(nodes_[i].generation)<<16U)|(i+1U); }
  static bool equal(const char* a,const char* b,uint32_t length) noexcept { for(uint32_t i=0;i<length;++i)if(a[i]!=b[i])return false;return true; }
  int find_child(uint32_t parent,const char* name,uint32_t length) const noexcept {
