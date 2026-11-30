@@ -11,7 +11,7 @@
 
 extern "C" const uint8_t sosos_init_image_start[];
 extern "C" const uint8_t sosos_init_image_end[];
-static uint8_t sosos_disk_init_buffer[65536U];
+
 
 namespace sosos {
 namespace {
@@ -247,15 +247,19 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     const uint8_t* init_image=sosos_init_image_start;
     uint64_t init_size=reinterpret_cast<uint64_t>(sosos_init_image_end)-
                        reinterpret_cast<uint64_t>(sosos_init_image_start);
+    uint8_t* disk_init_buffer=nullptr;
     if(sosos::storage::service::initialize()){
+        disk_init_buffer=static_cast<uint8_t*>(sosos::pmm_heap_allocate(65536U));
         uint32_t loaded_size=0U;
-        if(sosos::storage::service::read_boot_file("/INIT.SOS",sosos_disk_init_buffer,
-                                               sizeof(sosos_disk_init_buffer),&loaded_size)&&
+        if(disk_init_buffer!=nullptr&&
+           sosos::storage::service::read_boot_file("/INIT.SOS",disk_init_buffer,
+                                                   65536U,&loaded_size)&&
            loaded_size>=sizeof(sosos::sos_image::Header)){
-            init_image=sosos_disk_init_buffer;
+            init_image=disk_init_buffer;
             init_size=loaded_size;
             sosos::serial_write("SOSOS: PASS: FAT32 INIT.SOS loaded from ATA PIO disk\n");
         }else{
+            if(disk_init_buffer!=nullptr){(void)sosos::pmm_heap_release(disk_init_buffer);disk_init_buffer=nullptr;}
             sosos::serial_write("SOSOS: WARN: secondary ATA disk found but FAT32 INIT.SOS load failed\n");
         }
     }else{
@@ -265,6 +269,7 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     const char* init_env[1U]={"MODE=boot"};
     const sosos::ProcessHandle init_process=sosos::process_spawn_sos(
         init_image,init_size,init_argv,1U,init_env,1U);
+    if(disk_init_buffer!=nullptr)(void)sosos::pmm_heap_release(disk_init_buffer);
     if(init_process==0U){
         sosos::serial_write("SOSOS: FAIL: Ring 3 Init process could not be created\n");
         sosos::halt_forever();
