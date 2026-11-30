@@ -96,9 +96,12 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::Console),
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
- if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok()){
-  diagnostic("SOSOS: CONSOLE FAIL: hello send\n");return 22;
+ bool hello_sent=false;
+ for(uint32_t retry=0U;retry<100000U;++retry){
+  if(sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok()){hello_sent=true;break;}
+  (void)sosos::user::yield();
  }
+ if(!hello_sent){diagnostic("SOSOS: CONSOLE FAIL: hello send\n");return 22;}
  static constexpr char started[]="SOSOS: PASS: Ring 3 console service started\n";
  if(!sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U)).ok())return 23;
  sosos::user::FileClient files(requests,responses);
