@@ -9,7 +9,6 @@ extern "C" const uint8_t sosos_filesystem_service_start[];
 extern "C" const uint8_t sosos_filesystem_service_end[];
 namespace {
 void write_status(const char* text) noexcept;
-void write_number(int64_t value) noexcept;
 constexpr uint8_t kSendRight=1U;
 constexpr uint8_t kReceiveRight=2U;
 struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;uint16_t service_id; };
@@ -46,9 +45,7 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service capability transfer\n");return false;
  }
  alignas(sosos::service::MessageHeader) uint8_t message[64U];
- write_status("SOSOS: DEBUG: waiting service Hello\n");
  const auto received=sosos::user::syscall(10U,manager_endpoint,reinterpret_cast<uint64_t>(message),sizeof(message),1000U);
- write_status("SOSOS: DEBUG: service Hello receive returned\n");write_number(received.value);
  const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(message);
  if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(*header))||
     !sosos::service::valid(*header)||header->service!=service_id||
@@ -56,14 +53,12 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service Hello handshake\n");return false;
  }
- write_status("SOSOS: DEBUG: service Hello validated\n");
  if(!registry->register_service(service_id,pid,manager_endpoint)||
     !registry->set_state(service_id,pid,sosos::services::RegistryState::Running)){
   (void)registry->unregister_service(service_id,pid);
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service registry insert\n");return false;
  }
- write_status("SOSOS: DEBUG: service registry insert complete\n");
  instance->handle=child.value;instance->pid=pid;instance->manager_endpoint=manager_endpoint;instance->service_id=service_id;
  return true;
 }
@@ -148,10 +143,10 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto fs_status=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
  const auto console_status=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
  const auto denied_status=sosos::user::process_status(0U,&exit_code);
- write_status("SOSOS: DEBUG: ProcessStatus fs=");write_number(fs_status.value);
- write_status("SOSOS: DEBUG: ProcessStatus console=");write_number(console_status.value);
- write_status("SOSOS: DEBUG: ProcessStatus denied=");write_number(denied_status.value);
- if(!fs_status.ok()||fs_status.value!=0||!console_status.ok()||console_status.value!=0||denied_status.value!=-2)return 52;
+ if(!fs_status.ok()||fs_status.value!=0||!console_status.ok()||console_status.value!=0||denied_status.value!=-2){
+  write_status("SOSOS: FAIL: ProcessStatus values fs/console/denied\\n");
+  write_number(fs_status.value);write_number(console_status.value);write_number(denied_status.value);return 52;
+ }
  write_status("SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles\n");
  write_status("SOSOS: PASS: Ring 3 system manager registered filesystem and console services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
