@@ -135,7 +135,7 @@ public:
   if(!write_sector(lba,first)||!insert_directory_entry(parent,name,0x10U,cluster,0U)){
    (void)set_fat_entry(cluster,0U);return false;
   }
-  return true;
+  return sosos::storage::flush(device_);
  }
  bool remove_file(const char* path) noexcept { return remove_entry(path,false); }
  bool remove_directory(const char* path) noexcept { return remove_entry(path,true); }
@@ -269,7 +269,7 @@ public:
   entry[28]=static_cast<uint8_t>(size);entry[29]=static_cast<uint8_t>(size>>8U);entry[30]=static_cast<uint8_t>(size>>16U);entry[31]=static_cast<uint8_t>(size>>24U);
   if(!write_sector(dir_sector,directory)){if(new_first!=0U)(void)free_chain(new_first);return false;}
   if(old_first>=2U&&!free_chain(old_first))return false;
-  return true;
+  return sosos::storage::flush(device_);
  }
  bool write_root_file(const char short_name[11],const void* input,uint32_t size) noexcept {
   if(!mounted_||short_name==nullptr||(size!=0U&&input==nullptr)||device_.write==nullptr)return false;
@@ -364,7 +364,7 @@ private:
  bool create_entry(const char* path,uint8_t attributes) noexcept {
   uint32_t parent=0U;char name[11U];
   if(!resolve_parent(path,&parent,name)||entry_exists(parent,name))return false;
-  return insert_directory_entry(parent,name,attributes,0U,0U);
+  return insert_directory_entry(parent,name,attributes,0U,0U)&&sosos::storage::flush(device_);
  }
  bool remove_entry(const char* path,bool directory_required) noexcept {
   uint32_t first=0U,size=0U,sector=0U,offset=0U,parent=0U;char name[11U];uint8_t attributes=0U;
