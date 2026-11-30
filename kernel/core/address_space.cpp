@@ -332,10 +332,14 @@ bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address
        (entry&vmm::kPhysicalAddressMask)!=slot->mappings[record].physical_address){
         interrupts_restore(enabled);return false;
     }
+    const uint64_t physical=slot->mappings[record].physical_address;
+    // Release must succeed before dropping the only ownership record. With
+    // interrupts masked, the frame cannot be reallocated before the PTE is
+    // cleared and any local translation is invalidated.
+    if(!pmm_free_page(physical)){interrupts_restore(enabled);return false;}
     pt[ti]=0U;
     if(active_slot==static_cast<int32_t>(index))
         __asm__ volatile("invlpg (%0)"::"r"(virtual_address):"memory");
-    const uint64_t physical=slot->mappings[record].physical_address;
     for(uint32_t i=record+1U;i<slot->mapping_count;++i)
         slot->mappings[i-1U]=slot->mappings[i];
     --slot->mapping_count;
@@ -348,9 +352,8 @@ bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address
         for(uint32_t i=0U;i<512U;++i)if((pd[i]&kPresent)!=0U){pd_empty=false;break;}
         if(pd_empty){pdpt[1]=0U;(void)pmm_free_page(pe&vmm::kPhysicalAddressMask);}
     }
-    const bool released=pmm_free_page(physical);
     interrupts_restore(enabled);
-    return released;
+    return true;
 }
 
 bool address_space_protect_page(AddressSpaceHandle handle, uint64_t virtual_address,
