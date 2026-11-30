@@ -18,7 +18,6 @@ struct InterruptGuard {
  for(;;)__asm__ volatile("cli; hlt":::"memory");
 }
 constexpr uint32_t kProcessCapacity=4U;
-constexpr uint64_t kUserStackTop=kUserStackAddress+vmm::kPageSize;
 struct ProcessSlot {
  bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;

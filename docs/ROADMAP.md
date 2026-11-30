@@ -57,7 +57,7 @@ An experimental x86-64 process/IPC path is implemented and exercised by QEMU BIO
 
 Remaining deliverables:
 - ELF loading, relocations, PIE, dynamic linking, and shared-library resolution. The experimental fixed-layout native .sos v1 loader and initial argv/envp stack are now present; they remain x86-64-only and in-memory.
-- Process arguments/environment, executable-loader integration, richer parent/child supervision, and resource ownership beyond the fixed process manager.
+- Richer parent/child supervision and resource ownership beyond the fixed process manager.
 - Queue backpressure policy, per-process memory/CPU quotas, IPC denial-of-service controls, and timed-send/cancellation race hardening.
 - A general capability object model, endpoint ownership, user-space grant creation/management, and object handles. Current Send/Receive/Transfer/Cancel grants remain narrow prototype mechanisms.
 - Minimal service manager and init process, including service restart policy.
@@ -185,7 +185,7 @@ A feature is done only when:
 
 ## Concurrent User Processes & Memory Manager v2
 
-Implemented on the current working branch: context-bearing user-process tasks; guarded per-task kernel stacks; CR3/TSS.RSP0 switching; a bounded process manager; ProcessSpawn/WaitProcess/ReapProcess; blocking/timed IPC send/receive; attenuating capability transfer; Cancel-capability-gated cancellation; endpoint lifecycle and cleanup; address-space unmap/reclamation; buddy-backed PMM and slab-backed kernel heap. QEMU acceptance validates concurrent scheduling, blocking send, timed send and receive, parent/child lifecycle including orphan reparenting, cancellation, capability attenuation, and fault containment. The single-core model, fixed capacities, experimental in-memory .sos v1 loading only (no ELF or filesystem-backed loading), no general capability object service, fixed-size buddy arena, bounded slab metadata/page capacity, page-granular large allocations, per-process quotas, demand paging/COW, and complete fault containment remain explicit limits.
+Implemented in the current mainline: context-bearing user-process tasks; guarded per-task kernel stacks; CR3/TSS.RSP0 switching; a bounded process manager; ProcessSpawn/WaitProcess/ReapProcess; blocking/timed IPC send/receive; attenuating capability transfer; Cancel-capability-gated cancellation; endpoint lifecycle and cleanup; address-space unmap/reclamation; buddy-backed PMM and slab-backed kernel heap. QEMU acceptance validates concurrent scheduling, blocking send, timed send and receive, parent/child lifecycle including orphan reparenting, cancellation, capability attenuation, and fault containment. The single-core model, fixed capacities, experimental in-memory .sos v1 loading only (no ELF or filesystem-backed loading), no general capability object service, fixed-size buddy arena, bounded slab metadata/page capacity, page-granular large allocations, per-process quotas, demand paging/COW, and complete fault containment remain explicit limits.
 
 
 ## Memory Manager v3 — initial allocator integration

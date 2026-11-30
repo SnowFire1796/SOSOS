@@ -74,7 +74,6 @@ bool user_process_sos_self_test() noexcept {
         return false;
     }
     serial_write("SOSOS: PASS: native .sos validation, W^X segments, Ring 3 entry, argv/envp stack, and reap\n");
-    serial_write("SOSOS: PASS: native .sos validation, W^X segments, Ring 3 entry, argv/envp stack, and reap\n");
 
     // Exercise ProcessSpawnSos through the user-visible syscall ABI.
     uint8_t launch_data[512U]{};

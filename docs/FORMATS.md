@@ -11,7 +11,7 @@ The extension alone does not determine the artifact type. A magic value and vers
 
 ## Executable format
 
-The executable format must define:
+The long-term executable format should define:
 - Magic bytes and format version.
 - Target architecture and ABI version.
 - Entry point and loadable segments.
@@ -20,7 +20,7 @@ The executable format must define:
 - Optional debug and symbol metadata.
 - Integrity metadata and optional signature.
 
-The loader must validate every offset, length, alignment, segment overlap, architecture field, and entry point before mapping memory. Writable and executable mappings must not be combined by default.
+The loader must validate every offset, length, alignment, segment overlap, architecture field, and entry point before mapping memory. Writable and executable mappings must not be combined by default. The current v1 subset and its deliberate omissions are specified below.
 
 ## Current native .sos executable prototype (format v1)
 
