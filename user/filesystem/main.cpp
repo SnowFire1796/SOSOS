@@ -6,8 +6,8 @@
 #include <stdint.h>
 namespace {
 uint64_t parse_handle(const char* text) noexcept {
- if(text==nullptr||text[0]=='\\0')return 0U;uint64_t value=0U;
- for(uint32_t i=0U;text[i]!='\\0';++i){const char c=text[i];if(c<'0'||c>'9')return 0U;const uint64_t digit=static_cast<uint64_t>(c-'0');if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
+ if(text==nullptr||text[0]=='\0')return 0U;uint64_t value=0U;
+ for(uint32_t i=0U;text[i]!='\0';++i){const char c=text[i];if(c<'0'||c>'9')return 0U;const uint64_t digit=static_cast<uint64_t>(c-'0');if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
  return value;
 }
 bool reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t status,const void* payload,uint32_t bytes) noexcept {
@@ -22,8 +22,8 @@ bool reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t stat
 template<uint32_t N>
 bool copy_path(char (&destination)[N],const char* source,uint32_t capacity) noexcept {
  if(!sosos::service::filesystem::terminated(source,capacity))return false;
- uint32_t i=0U;while(i<N&&i<capacity&&source[i]!='\\0'){destination[i]=source[i];++i;}
- if(i>=N||i>=capacity)return false;destination[i]='\\0';return true;
+ uint32_t i=0U;while(i<N&&i<capacity&&source[i]!='\0'){destination[i]=source[i];++i;}
+ if(i>=N||i>=capacity)return false;destination[i]='\0';return true;
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
@@ -40,7 +40,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   static_cast<uint16_t>(sosos::service::Service::FileSystem),
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
  if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())return 43;
- static constexpr char started[]="SOSOS: PASS: Ring 3 filesystem service started\\n";
+ static constexpr char started[]="SOSOS: PASS: Ring 3 filesystem service started\n";
  (void)sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U));
  for(;;){
   alignas(8) uint8_t buffer[64U]{};
