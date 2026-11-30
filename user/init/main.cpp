@@ -7,6 +7,7 @@ extern "C" const uint8_t sosos_console_service_end[];
 extern "C" const uint8_t sosos_filesystem_service_start[];
 extern "C" const uint8_t sosos_filesystem_service_end[];
 namespace {
+void write_status(const char* text) noexcept;
 constexpr uint8_t kSendRight=1U;
 constexpr uint8_t kReceiveRight=2U;
 struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;uint16_t service_id; };
@@ -23,7 +24,7 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
                    sosos::services::Registry* registry) noexcept {
  if(instance==nullptr||image==nullptr||image_size==0U||name==nullptr||environment==nullptr||registry==nullptr)return false;
  const auto manager=sosos::user::endpoint_create();
- if(!manager.ok())return false;
+ if(!manager.ok()){write_status("SOSOS: FAIL: manager endpoint create\\n");return false;}
  char manager_text[24],request_text[24],response_text[24];
  (void)decimal(manager_text,static_cast<uint64_t>(manager.value));
  (void)decimal(request_text,request_endpoint);
@@ -31,18 +32,18 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  const char* arguments[4]={name,manager_text,request_text,response_text};
  const char* envp[1]={environment};
  const auto child=sosos::user::spawn_sos(image,image_size,arguments,4U,envp,1U);
- if(!child.ok())return false;
+ if(!child.ok()){write_status("SOSOS: FAIL: service spawn\\n");return false;}
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX){
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
-  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service PID lookup\\n");return false;
  }
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
  if(!sosos::user::ipc_transfer(static_cast<uint64_t>(manager.value),pid,kSendRight).ok()||
     (request_endpoint!=0U&&!sosos::user::ipc_transfer(request_endpoint,pid,request_rights).ok())||
     (response_endpoint!=0U&&!sosos::user::ipc_transfer(response_endpoint,pid,response_rights).ok())){
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
-  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service capability transfer\\n");return false;
  }
  alignas(sosos::service::MessageHeader) uint8_t message[64U];
  const auto received=sosos::user::syscall(10U,static_cast<uint64_t>(manager.value),reinterpret_cast<uint64_t>(message),sizeof(message),1000U);
@@ -51,13 +52,13 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
     !sosos::service::valid(*header)||header->service!=service_id||
     header->operation!=static_cast<uint16_t>(sosos::service::Operation::Hello)){
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
-  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service Hello handshake\\n");return false;
  }
  if(!registry->register_service(service_id,pid,static_cast<uint64_t>(manager.value))||
     !registry->set_state(service_id,pid,sosos::services::RegistryState::Running)){
   (void)registry->unregister_service(service_id,pid);
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
-  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service registry insert\\n");return false;
  }
  instance->handle=child.value;instance->pid=pid;instance->manager_endpoint=static_cast<uint64_t>(manager.value);instance->service_id=service_id;
  return true;
