@@ -14,7 +14,7 @@ uint32_t decimal(char* output,uint64_t value) noexcept {
  char reverse[24];uint32_t count=0U;
  do{reverse[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<24U);
  for(uint32_t i=0U;i<count;++i)output[i]=reverse[count-i-1U];
- output[count]='\\0';return count;
+ output[count]='\0';return count;
 }
 bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image_size,
                    const char* name,const char* environment,uint16_t service_id,
@@ -63,7 +63,7 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  return true;
 }
 void write_status(const char* text) noexcept {
- uint32_t length=0U;while(text[length]!='\\0')++length;
+ uint32_t length=0U;while(text[length]!='\0')++length;
  (void)sosos::user::console_write(text,length);
 }
 void delay(uint32_t iterations) noexcept {for(uint32_t i=0U;i<iterations;++i)(void)sosos::user::yield();}
@@ -89,13 +89,13 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  while(!start_service(&filesystem,sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start),
        "filesystem","SERVICE=filesystem",static_cast<uint16_t>(sosos::service::Service::FileSystem),
        static_cast<uint64_t>(requests.value),kReceiveRight,static_cast<uint64_t>(responses.value),kSendRight,&registry)){
-  if(++fs_restarts>=3U){write_status("SOSOS: FATAL: filesystem service startup retry limit reached\\n");for(;;)delay(10000U);}
+  if(++fs_restarts>=3U){write_status("SOSOS: FATAL: filesystem service startup retry limit reached\n");for(;;)delay(10000U);}
   delay(100000U);
  }
  while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
        "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),
        static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry)){
-  if(++console_restarts>=3U){write_status("SOSOS: FATAL: console service startup retry limit reached\\n");for(;;)delay(10000U);}
+  if(++console_restarts>=3U){write_status("SOSOS: FATAL: console service startup retry limit reached\n");for(;;)delay(10000U);}
   delay(100000U);
  }
  int64_t exit_code=0;
@@ -103,31 +103,31 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto console_status=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
  const auto denied_status=sosos::user::process_status(0U,&exit_code);
  if(!fs_status.ok()||fs_status.value!=0||!console_status.ok()||console_status.value!=0||denied_status.value!=-2)return 52;
- write_status("SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles\\n");
- write_status("SOSOS: PASS: Ring 3 system manager registered filesystem and console services\\n");
- write_status("SOSOS: BOOT TEST COMPLETE\\n");
+ write_status("SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles\n");
+ write_status("SOSOS: PASS: Ring 3 system manager registered filesystem and console services\n");
+ write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
   const auto fs_live=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
   if(fs_live.ok()&&fs_live.value==1){
    reap_service(&filesystem,&registry);
-   if(fs_restarts>=3U){write_status("SOSOS: WARN: filesystem restart budget exhausted\\n");for(;;)delay(10000U);}
-   ++fs_restarts;write_status("SOSOS: WARN: filesystem service exited; restarting\\n");
+   if(fs_restarts>=3U){write_status("SOSOS: WARN: filesystem restart budget exhausted\n");for(;;)delay(10000U);}
+   ++fs_restarts;write_status("SOSOS: WARN: filesystem service exited; restarting\n");
    while(!start_service(&filesystem,sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start),
           "filesystem","SERVICE=filesystem",static_cast<uint16_t>(sosos::service::Service::FileSystem),
           static_cast<uint64_t>(requests.value),kReceiveRight,static_cast<uint64_t>(responses.value),kSendRight,&registry)){
-    if(++fs_restarts>=3U){write_status("SOSOS: WARN: filesystem restart budget exhausted\\n");for(;;)delay(10000U);}
+    if(++fs_restarts>=3U){write_status("SOSOS: WARN: filesystem restart budget exhausted\n");for(;;)delay(10000U);}
     delay(100000U);
    }
   }
   const auto console_live=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
   if(console_live.ok()&&console_live.value==1){
    reap_service(&console,&registry);
-   if(console_restarts>=3U){write_status("SOSOS: WARN: console restart budget exhausted\\n");for(;;)delay(10000U);}
-   ++console_restarts;write_status("SOSOS: WARN: console service exited; restarting\\n");
+   if(console_restarts>=3U){write_status("SOSOS: WARN: console restart budget exhausted\n");for(;;)delay(10000U);}
+   ++console_restarts;write_status("SOSOS: WARN: console service exited; restarting\n");
    while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
           "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),
           static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry)){
-    if(++console_restarts>=3U){write_status("SOSOS: WARN: console restart budget exhausted\\n");for(;;)delay(10000U);}
+    if(++console_restarts>=3U){write_status("SOSOS: WARN: console restart budget exhausted\n");for(;;)delay(10000U);}
     delay(100000U);
    }
   }
