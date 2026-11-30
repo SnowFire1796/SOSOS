@@ -12,7 +12,7 @@ namespace sosos::memory {
 class KernelHeap {
 public:
     bool initialize(BuddyAllocator* allocator) noexcept {
-        if (allocator == nullptr || allocator->free_pages() == 0U) return false;
+        if (allocator_ != nullptr || allocator == nullptr || allocator->free_pages() == 0U) return false;
         allocator_ = allocator;
         for (uint32_t i = 0U; i < kMaximumSlabPages; ++i) slabs_[i].used = false;
         return true;
@@ -41,12 +41,12 @@ public:
                 slab.block_count != (BuddyAllocator::kPageSize - sizeof(SlabHeader)) /
                                     slab.block_size ||
                 slab.free_count > slab.block_count) return false;
-            const auto* header = reinterpret_cast<const SlabHeader*>(page);
-            if (header->magic != kSlabMagic || header->page != slab.page ||
-                header->class_index != slab.class_index) return false;
             const uintptr_t begin = reinterpret_cast<uintptr_t>(page);
             if (user_address < begin ||
                 user_address - begin >= BuddyAllocator::kPageSize) continue;
+            const auto* header = reinterpret_cast<const SlabHeader*>(page);
+            if (header->magic != kSlabMagic || header->page != slab.page ||
+                header->class_index != slab.class_index) return false;
 
             const uintptr_t offset = user_address - begin;
             if (offset < sizeof(SlabHeader)) return false;
