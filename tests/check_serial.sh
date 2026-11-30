@@ -49,6 +49,8 @@ for marker in \
   'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
   'SOSOS: PASS: parent-scoped ProcessList exposes only direct child PIDs' \
   'SOSOS: PASS: Ring 3 filesystem service started' \
+  'SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove' \
+  'SOSOS: PASS: VFS longest-prefix /tmp RAMFS mount and file operations' \
   'SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution' \
   'SOSOS: PASS: disk-loaded sample application executed' \
   'SOSOS: PASS: FileSystem crash, reap, restart, and recovery' \
