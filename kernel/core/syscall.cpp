@@ -213,7 +213,8 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         return frame;
     }
     case user_abi::Syscall::StorageCreate: {
-        if(!process_has_storage_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        if(frame->rsi>2U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        if(!process_has_storage_access(pid){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
         char path[128U];if(!copy_user_path(frame->rdi,path)){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
         frame->rax=storage::service::create(path,static_cast<uint32_t>(frame->rsi))?0U:static_cast<uint64_t>(kErrorInvalid);
         return frame;
