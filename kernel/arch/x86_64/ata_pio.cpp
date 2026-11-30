@@ -10,11 +10,11 @@ void outsw(uint16_t port,const void* buffer,uint32_t words) noexcept {__asm__ vo
 void delay400ns() noexcept {for(uint32_t i=0;i<4U;++i)(void)in8(0x3F6U);}
 bool wait_status(bool require_drq) noexcept {for(uint32_t i=0;i<1000000U;++i){const uint8_t s=in8(kStatus);if(s==0U||s==0xFFU)return false;if((s&kBusy)==0U){if((s&(kFault|kErrorBit))!=0U)return false;if(!require_drq||(s&kDrq)!=0U)return true;}}return false;}
 bool valid_request(const Device& d,uint64_t lba,uint32_t count) noexcept {return d.present&&count>0U&&count<=255U&&lba<d.sectors&&count<=d.sectors-lba&&lba+count<=0x10000000ULL;}
-void select(const Device& d,uint64_t lba) noexcept {out8(kDrive,static_cast<uint8_t>(0xE0U|(d.drive<<4U)|((lba>>24U)&0x0FU)));delay400ns();}
+void select(const Device& d,uint64_t lba) noexcept {out8(kDrive,static_cast<uint8_t>(0xE0U|(static_cast<uint32_t>(d.drive)<<4U)|((lba>>24U)&0x0FU)));delay400ns();}
 }
 bool identify(uint8_t drive,Device* out) noexcept {
  if(out==nullptr||drive>1U)return false;out->present=false;out->drive=drive;out->sectors=0U;
- out8(kDrive,static_cast<uint8_t>(0xA0U|(drive<<4U)));delay400ns();out8(kCount,0U);out8(kLba0,0U);out8(kLba1,0U);out8(kLba2,0U);out8(kCommand,0xECU);
+ out8(kDrive,static_cast<uint8_t>(0xA0U|(static_cast<uint32_t>(drive)<<4U)));delay400ns();out8(kCount,0U);out8(kLba0,0U);out8(kLba1,0U);out8(kLba2,0U);out8(kCommand,0xECU);
  if(in8(kStatus)==0U||!wait_status(true))return false;
  const uint8_t mid=in8(kLba1),high=in8(kLba2);if(mid!=0U||high!=0U)return false;
  uint16_t identify_data[256U];insw(kData,identify_data,256U);
