@@ -62,7 +62,7 @@ public:
         auto* header = reinterpret_cast<Header*>(base);
         if (header->magic != kMagic ||
             header->check != (kMagic ^ header->page ^ header->order ^
-                              reinterpret_cast<uint64_t>(user)) ||
+                              static_cast<uint64_t>(user_address)) ||
             allocator_->page_address(header->page) != base) return false;
         const uint32_t page = header->page;
         const uint8_t order = header->order;
