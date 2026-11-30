@@ -2,6 +2,7 @@
 #include "sosos/service_protocol.hpp"
 #include "sosos/service_registry.hpp"
 #include "sosos/file_client.hpp"
+#include "sosos/sos_image.hpp"
 #include <stdint.h>
 extern "C" const uint8_t sosos_console_service_start[];
 extern "C" const uint8_t sosos_console_service_end[];
@@ -161,9 +162,9 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  }
  write_status("SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove\n");
  if(!disk_sos_smoke_test(static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value))){
-  write_status("SOSOS: FAIL: FAT32 disk .sos load and execution\\n");return 55;
+  write_status("SOSOS: FAIL: FAT32 disk .sos load and execution\n");return 55;
  }
- write_status("SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution\\n");
+ write_status("SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution\n");
  while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
        "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),static_cast<uint64_t>(manager.value),
        static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry)){
