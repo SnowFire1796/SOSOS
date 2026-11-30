@@ -11,7 +11,7 @@ sosos_enter_user:
  pushq %r13
  pushq %r14
  pushq %r15
- subq $32,%rsp
+ subq $40,%rsp
  movq %rdi,8(%rsp)
  movq %rsi,16(%rsp)
  movq %rsp,%rdi
@@ -27,7 +27,7 @@ sosos_enter_user:
  pushq %r11
  iretq
 .Luser_enter_failed:
- addq $32,%rsp
+ addq $40,%rsp
  popq %r15
  popq %r14
  popq %r13
