@@ -26,6 +26,12 @@ $(BUILD_DIR)/user_entry.o: kernel/arch/x86_64/user_entry.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/user_crt0.o: user/crt0.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
+$(BUILD_DIR)/sample.o: user/sample/main.cpp user/include/sosos/runtime.hpp kernel/include/sosos/user_abi.hpp | $(BUILD_DIR)
+	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
+$(BUILD_DIR)/sample.elf: $(BUILD_DIR)/sample.o $(BUILD_DIR)/user_crt0.o user/linker/x86_64.ld
+	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/sample.o $(BUILD_DIR)/user_crt0.o -o $@
+$(BUILD_DIR)/sample.sos: $(BUILD_DIR)/sample.elf tools/mk_sos.py
+	python3 tools/mk_sos.py $< $@
 $(BUILD_DIR)/console.o: user/console/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/file_client.hpp user/include/sosos/file_service_protocol.hpp user/include/sosos/shell_runtime.hpp kernel/include/sosos/vfs.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/console.elf: $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o user/linker/x86_64.ld
@@ -66,7 +72,7 @@ $(BUILD_DIR)/stage2.bin: boot/bios/stage2.S boot/bios/stage2.ld $(BUILD_DIR)/lay
 	$(OBJCOPY) -O binary $(BUILD_DIR)/stage2.elf $@
 $(BUILD_DIR)/sosos.img: $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin tools/mkimage.py
 	python3 tools/mkimage.py $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin $@
-$(BUILD_DIR)/storage.img: $(BUILD_DIR)/init.sos $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos tools/mkfat32.py
+$(BUILD_DIR)/storage.img: $(BUILD_DIR)/init.sos $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos $(BUILD_DIR)/sample.sos tools/mkfat32.py
 	python3 tools/mkfat32.py $@ --file INIT.SOS=$(BUILD_DIR)/init.sos --file CONSOLE.SOS=$(BUILD_DIR)/console.sos
 verify: $(BUILD_DIR)/sosos.img
 	sh tests/check_image.sh $(BUILD_DIR)/sosos.img $(READELF)
