@@ -37,9 +37,8 @@ sosos_enter_user:
  xorl %eax,%eax
  ret
 sosos_user_exit_stub:
- # IRETQ to the same CPL pops RIP/CS/RFLAGS only; skip the residual
- # user RSP/SS words before restoring the saved kernel call frame.
- addq $16,%rsp
+ # The exit frame supplies the saved kernel RSP; skip the local area
+ # and restore the callee-saved registers from the original call frame.
  addq $40,%rsp
  popq %r15
  popq %r14
