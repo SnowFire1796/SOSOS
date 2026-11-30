@@ -18,7 +18,7 @@
 - PIT-tick timed send/receive, returning -4 on timeout.
 - Cancel-capability-gated waiter cancellation, returning -5 to the cancelled task.
 - Bounded 64-byte messages, eight-entry queues, four sender and four receiver waiters per endpoint.
-- QEMU acceptance for concurrent process scheduling, blocking-send backpressure, parent/child spawn-wait-reap, capability attenuation, cancellation, timed receive, endpoint lifecycle, and user-fault containment.
+- QEMU acceptance for concurrent process scheduling, blocking-send backpressure, parent/child spawn-wait-reap, orphan reparenting, capability attenuation, cancellation, timed send/receive, endpoint lifecycle, and user-fault containment.
 
 ## Current architectural limits
 
