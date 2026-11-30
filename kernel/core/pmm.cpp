@@ -15,7 +15,7 @@ constexpr uint64_t kPageCount = kMaxPhysical / memory::kPageSize;
 constexpr uint64_t kBitmapBytes = kPageCount / 8U;
 constexpr uint64_t kFirstAllocatablePage = 256U;
 constexpr uint64_t kBuddyArenaPages = 1024U;
-constexpr uint64_t kBuddyArenaAlignmentPages = 256U;
+constexpr uint64_t kBuddyArenaAlignmentPages = kBuddyArenaPages;
 constexpr uint64_t kBuddyPhysicalLimit = 0x40000000ULL;
 constexpr uint8_t kBuddyMaximumOrder = 10U;
 memory::BuddyAllocator buddy;
@@ -95,7 +95,7 @@ void pmm_init(const BootInfoV1& info) noexcept {
     reserve_range(0x90000U, 0x3000U);
 
     // Keep allocator metadata outside the buddy arena. The arena itself is a
-    // 4 MiB, 1 MiB-aligned region below the current identity-map ceiling.
+    // 4 MiB region aligned to its full size, preserving the maximum buddy order.
     const uint64_t state_page = pmm_alloc_page_below(kBuddyPhysicalLimit);
     const uint64_t arena = pmm_alloc_contiguous_pages(
         kBuddyArenaPages, kBuddyArenaAlignmentPages, kBuddyPhysicalLimit);
