@@ -148,6 +148,17 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_number(fs_status.value);write_number(console_status.value);write_number(denied_status.value);return 52;
  }
  write_status("SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles\n");
+ uint32_t child_ids[4U]{},child_count=0U;
+ const auto listed=sosos::user::process_list(child_ids,4U,&child_count);
+ bool found_filesystem=false,found_console=false;
+ for(uint32_t i=0U;i<child_count;++i){
+  if(child_ids[i]==filesystem.pid)found_filesystem=true;
+  if(child_ids[i]==console.pid)found_console=true;
+ }
+ if(!listed.ok()||child_count!=2U||!found_filesystem||!found_console){
+  write_status("SOSOS: FAIL: parent-scoped ProcessList validation\\n");return 54;
+ }
+ write_status("SOSOS: PASS: parent-scoped ProcessList exposes only direct child PIDs\\n");
  write_status("SOSOS: PASS: Ring 3 system manager registered filesystem and console services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
