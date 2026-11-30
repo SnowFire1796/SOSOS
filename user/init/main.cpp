@@ -20,7 +20,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  if(!child.ok())return 12;
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX)return 13;
- const auto delegated=sosos::user::ipc_transfer(static_cast<uint64_t>(endpoint.value),static_cast<uint32_t>(child_id.value),sosos::ipc::Send);
+ const auto delegated=sosos::user::ipc_transfer(static_cast<uint64_t>(endpoint.value),static_cast<uint32_t>(child_id.value),static_cast<uint8_t>(1U));
  if(!delegated.ok())return 14;
  alignas(sosos::service::MessageHeader) uint8_t message[64U]{};
  const auto received=sosos::user::syscall(10U,static_cast<uint64_t>(endpoint.value),reinterpret_cast<uint64_t>(message),sizeof(message),1000U);
