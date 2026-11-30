@@ -180,6 +180,58 @@ public:
   }
   return false;
  }
+ bool stat_path(const char* path,DirectoryEntry* output) const noexcept {
+  if(output==nullptr||path==nullptr)return false;
+  if(path[0]=='/'&&path[1]=='\\0'){
+   for(uint32_t i=0U;i<11U;++i)output->short_name[i]=' ';
+   output->attributes=0x10U;output->first_cluster=geometry_.root_cluster;output->size=0U;return mounted_;
+  }
+  uint32_t first=0U,size=0U;uint8_t attributes=0U;char name[11U];
+  if(find_path_entry(path,&first,&size,nullptr,nullptr,name,&attributes)){
+   for(uint32_t i=0U;i<11U;++i)output->short_name[i]=name[i];
+   output->attributes=attributes;output->first_cluster=first;output->size=size;return true;
+  }
+  uint32_t directory=0U;if(!resolve_directory(path,&directory))return false;
+  uint32_t parent=0U;char component[11U];
+  if(!resolve_parent(path,&parent,component))return false;
+  for(uint32_t i=0U;i<11U;++i)output->short_name[i]=component[i];
+  output->attributes=0x10U;output->first_cluster=directory;output->size=0U;return true;
+ }
+ bool read_file_range(const char* path,uint32_t offset,void* output,uint32_t capacity,uint32_t* bytes_read) const noexcept {
+  if(bytes_read==nullptr||(capacity!=0U&&output==nullptr))return false;
+  uint32_t cluster=0U,size=0U;
+  if(!find_path_entry(path,&cluster,&size,nullptr,nullptr,nullptr)||offset>size)return false;
+  *bytes_read=0U;uint32_t remaining=size-offset;if(remaining>capacity)remaining=capacity;
+  if(remaining==0U)return true;
+  const uint32_t cluster_bytes=geometry_.sectors_per_cluster*kSectorBytes;
+  uint32_t skip=offset/cluster_bytes,within=offset%cluster_bytes;
+  for(uint32_t visited=0U;visited<geometry_.cluster_count&&skip!=0U;++visited){
+   if(!next(cluster,&cluster))return false;--skip;
+  }
+  auto* destination=static_cast<uint8_t*>(output);
+  while(remaining!=0U){
+   uint32_t lba=0U;if(!cluster_lba(geometry_,cluster,&lba))return false;
+   uint32_t sector_index=within/kSectorBytes,sector_offset=within%kSectorBytes;
+   while(sector_index<geometry_.sectors_per_cluster&&remaining!=0U){
+    uint8_t sector[kSectorBytes];if(!read_sector(device_,geometry_,lba+sector_index,sector))return false;
+    uint32_t amount=kSectorBytes-sector_offset;if(amount>remaining)amount=remaining;
+    for(uint32_t i=0U;i<amount;++i)destination[*bytes_read+i]=sector[sector_offset+i];
+    *bytes_read+=amount;remaining-=amount;++sector_index;sector_offset=0U;
+   }
+   if(remaining!=0U&&!next(cluster,&cluster))return false;
+   within=0U;
+  }
+  return true;
+ }
+ bool write_file_at(const char* path,uint32_t offset,const void* input,uint32_t length) noexcept {
+  if(length!=0U&&input==nullptr)return false;
+  uint8_t content[4096U];uint32_t size=0U;
+  if(!read_file(path,content,sizeof(content),&size)||offset>size||length>sizeof(content)-offset)return false;
+  const auto* source=static_cast<const uint8_t*>(input);
+  for(uint32_t i=0U;i<length;++i)content[offset+i]=source[i];
+  const uint32_t new_size=offset+length>size?offset+length:size;
+  return write_file(path,content,new_size);
+ }
  bool write_file(const char* path,const void* input,uint32_t size) noexcept {
   if(!mounted_||(size!=0U&&input==nullptr)||device_.write==nullptr)return false;
   uint32_t old_first=0U,old_size=0U,dir_sector=0U,dir_offset=0U;
@@ -365,7 +417,7 @@ private:
   return false;
  }
  bool find_path_entry(const char* path,uint32_t* first,uint32_t* size,uint32_t* entry_sector,
-                      uint32_t* entry_offset,char output_name[11U]) const noexcept {
+                      uint32_t* entry_offset,char output_name[11U],uint8_t* output_attributes=nullptr) const noexcept {
   if(!mounted_||path==nullptr||path[0]!='/'||first==nullptr||size==nullptr)return false;
   uint32_t pos=1U,directory=geometry_.root_cluster;
   while(path[pos]!='\0'){
@@ -380,6 +432,7 @@ private:
    if(final){
     if((attributes&0x10U)!=0U)return false;
     if(output_name!=nullptr)for(uint32_t i=0U;i<11U;++i)output_name[i]=name[i];
+    if(output_attributes!=nullptr)*output_attributes=attributes;
     *first=found;*size=found_size;return true;
    }
    if((attributes&0x10U)==0U)return false;
