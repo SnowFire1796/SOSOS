@@ -13,17 +13,6 @@ constexpr int64_t kErrorDenied = -2;
 constexpr int64_t kErrorFault = -3;
 constexpr int64_t kErrorTimeout = -4;
 constexpr int64_t kErrorCancelled = -5;
-bool copy_user_path(uint64_t source,char output[128U]) noexcept {
-    if(source==0U)return false;
-    for(uint32_t i=0U;i<128U;++i){
-        if(source>user_abi::kUserAddressMax-i)return false;
-        char value='\0';
-        if(!process_copy_from_user(&value,source+i,1U))return false;
-        output[i]=value;
-        if(value=='\0')return i!=0U&&output[0]=='/';
-    }
-    return false;
-}
 bool copy_user_string_vector(uint64_t source,uint64_t count,
                              char storage[8U][128U],
                              const char* output[8U]) noexcept {
