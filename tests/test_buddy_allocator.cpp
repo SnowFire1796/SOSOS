@@ -10,6 +10,8 @@ static uint8_t states[128U];
 
 int main() {
     using sosos::memory::BuddyAllocator;
+    BuddyAllocator overlapping;
+    assert(!overlapping.initialize(backing + 128U, backing, 0U, 128U, 7U));
     BuddyAllocator allocator;
     assert(allocator.initialize(states, backing, 0U, 128U, 7U));
     assert(allocator.add_free_range(0U, 128U));
@@ -206,5 +208,5 @@ int main() {
     }
     assert(stress.free_pages() == 256U);
 
-    std::cout << "PASS: buddy split/coalesce, fragmentation, exhaustion, metadata fault injection, randomized stress, aligned arena, slab classes/capacity fallback, and kernel heap ownership\n";
+    std::cout << "PASS: buddy split/coalesce, fragmentation, exhaustion, metadata fault injection, randomized stress, aligned arena, slab classes/capacity fallback, non-overlapping metadata, and kernel heap ownership\n";
 }
