@@ -116,6 +116,12 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     }
     case user_abi::Syscall::WaitProcess:
         return process_wait_dispatch(frame->rdi,frame);
+    case user_abi::Syscall::ProcessGetId: {
+        if(!process_is_child(frame->rdi,pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        const uint32_t child_id=process_id(frame->rdi);
+        frame->rax=child_id==0U?static_cast<uint64_t>(kErrorInvalid):child_id;
+        return frame;
+    }
     case user_abi::Syscall::EndpointCreate: {
         if(frame->rdi>UINT8_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         const uint64_t endpoint=ipc::create_endpoint_for(pid,static_cast<uint8_t>(frame->rdi));
