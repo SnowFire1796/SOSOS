@@ -65,9 +65,80 @@ int main() {
     assert(p != nullptr);
     std::memset(p, 0xA5, 7000U);
     assert(!heap.release(nullptr));
+    assert(!heap.release(static_cast<uint8_t*>(p) + 1U));
+    auto* heap_header = static_cast<uint64_t*>(p) - 3;
+    const uint64_t saved_magic = heap_header[0];
+    heap_header[0] = 0U;
+    assert(!heap.release(p));
+    heap_header[0] = saved_magic;
     assert(heap.release(p));
     assert(!heap.release(p));
     assert(heap_allocator.free_pages() == 128U);
 
-    std::cout << "PASS: buddy split/coalesce, fragmentation, exhaustion, and kernel heap ownership\n";
+    // Hostile metadata fault injection: a corrupted tail marker must not
+    // release the block. Restore it and verify the valid free still succeeds.
+    BuddyAllocator injected;
+    uint8_t injected_states[16U]{};
+    alignas(4096) uint8_t injected_backing[16U * 4096U]{};
+    assert(injected.initialize(injected_states, injected_backing, 0U, 16U, 4U));
+    assert(injected.add_free_range(0U, 16U));
+    const uint32_t block = injected.allocate(2U);
+    assert(block == 0U);
+    injected_states[1U] = 0U;
+    assert(!injected.release(block, 2U));
+    injected_states[1U] = 0xC0U;
+    assert(injected.release(block, 2U));
+
+    // Invalid ranges and partial overlap are rejected atomically.
+    assert(!injected.add_free_range(15U, 2U));
+    assert(!injected.add_free_range(0U, 1U));
+    assert(!injected.add_free_range(0U, 0U));
+    assert(injected.page_address(16U) == nullptr);
+    assert(injected.allocate(5U) == BuddyAllocator::kInvalidPage);
+
+    // Deterministic randomized allocation/free model. Every allocated page is
+    // unique, free-page accounting matches the reference bitmap, and all
+    // allocations are returned at the end.
+    BuddyAllocator stress;
+    uint8_t stress_states[256U]{};
+    alignas(4096) uint8_t stress_backing[256U * 4096U]{};
+    assert(stress.initialize(stress_states, stress_backing, 0U, 256U, 8U));
+    assert(stress.add_free_range(0U, 256U));
+    struct Allocation { uint32_t page; uint8_t order; bool live; };
+    Allocation allocations[512U]{};
+    uint32_t random = 0xC001D00DU;
+    uint32_t live_pages = 0U;
+    for (uint32_t step = 0U; step < 12000U; ++step) {
+        random ^= random << 13U; random ^= random >> 17U; random ^= random << 5U;
+        const uint32_t slot = (random >> 8U) % 512U;
+        if (allocations[slot].live) {
+            assert(stress.release(allocations[slot].page, allocations[slot].order));
+            live_pages -= 1U << allocations[slot].order;
+            allocations[slot].live = false;
+        } else {
+            const uint8_t order = static_cast<uint8_t>((random >> 4U) % 5U);
+            const uint32_t page = stress.allocate(order);
+            if (page != BuddyAllocator::kInvalidPage) {
+                assert((page & ((1U << order) - 1U)) == 0U);
+                for (const auto& existing : allocations) {
+                    if (!existing.live) continue;
+                    const uint32_t a_end = page + (1U << order);
+                    const uint32_t b_end = existing.page + (1U << existing.order);
+                    assert(a_end <= existing.page || b_end <= page);
+                }
+                allocations[slot] = {page, order, true};
+                live_pages += 1U << order;
+            }
+        }
+        assert(stress.free_pages() + live_pages == 256U);
+    }
+    for (auto& allocation : allocations) {
+        if (allocation.live) {
+            assert(stress.release(allocation.page, allocation.order));
+            allocation.live = false;
+        }
+    }
+    assert(stress.free_pages() == 256U);
+
+    std::cout << "PASS: buddy split/coalesce, fragmentation, exhaustion, metadata fault injection, randomized stress, and kernel heap ownership\\n";
 }
