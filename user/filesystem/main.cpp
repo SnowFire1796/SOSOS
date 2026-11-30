@@ -15,8 +15,8 @@ bool block_write(void*,uint64_t lba,uint32_t count,const void* input) noexcept {
 }
 bool block_flush(void*) noexcept { return sosos::user::block_flush().ok(); }
 uint64_t parse_handle(const char* text) noexcept {
- if(text==nullptr||text[0]=='\\0')return 0U;uint64_t value=0U;
- for(uint32_t i=0U;text[i]!='\\0';++i){const char c=text[i];if(c<'0'||c>'9')return 0U;const uint64_t digit=static_cast<uint64_t>(c-'0');if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
+ if(text==nullptr||text[0]=='\0')return 0U;uint64_t value=0U;
+ for(uint32_t i=0U;text[i]!='\0';++i){const char c=text[i];if(c<'0'||c>'9')return 0U;const uint64_t digit=static_cast<uint64_t>(c-'0');if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
  return value;
 }
 bool reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t status,const void* payload,uint32_t bytes) noexcept {
@@ -31,14 +31,14 @@ bool reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t stat
 template<uint32_t N>
 bool copy_path(char (&destination)[N],const char* source,uint32_t capacity) noexcept {
  if(!sosos::service::filesystem::terminated(source,capacity))return false;
- uint32_t i=0U;while(i<N&&i<capacity&&source[i]!='\\0'){destination[i]=source[i];++i;}
- if(i>=N||i>=capacity)return false;destination[i]='\\0';for(++i;i<N;++i)destination[i]='\\0';return true;
+ uint32_t i=0U;while(i<N&&i<capacity&&source[i]!='\0'){destination[i]=source[i];++i;}
+ if(i>=N||i>=capacity)return false;destination[i]='\0';for(++i;i<N;++i)destination[i]='\0';return true;
 }
 void copy_info(sosos::service::filesystem::InfoPayload* output,const sosos::storage::FileInfo& input) noexcept {
- output->type=input.type;output->size=input.size;for(uint32_t i=0U;i<sizeof(output->name);++i)output->name[i]='\\0';
+ output->type=input.type;output->size=input.size;for(uint32_t i=0U;i<sizeof(output->name);++i)output->name[i]='\0';
 }
 void format_short_name(const char short_name[11U],char output[16U]) noexcept {
- for(uint32_t i=0U;i<16U;++i)output[i]='\\0';
+ for(uint32_t i=0U;i<16U;++i)output[i]='\0';
  uint32_t n=0U;for(uint32_t i=0U;i<8U&&short_name[i]!=' ';++i)output[n++]=short_name[i];
  uint32_t ext=0U;for(uint32_t i=8U;i<11U&&short_name[i]!=' ';++i)++ext;
  if(ext!=0U){output[n++]='.';for(uint32_t i=0U;i<ext;++i)output[n++]=short_name[8U+i];}
@@ -61,7 +61,7 @@ bool fat_list(void* context,const char* path,uint32_t index,char* name,uint32_t 
  sosos::storage::fat32::Volume::DirectoryEntry entry{};
  if(!static_cast<sosos::storage::fat32::Volume*>(context)->list_directory(path,index,&entry))return false;
  char formatted[16U];format_short_name(entry.short_name,formatted);
- uint32_t n=0U;while(n<sizeof(formatted)&&formatted[n]!='\\0')++n;if(n+1U>capacity)return false;
+ uint32_t n=0U;while(n<sizeof(formatted)&&formatted[n]!='\0')++n;if(n+1U>capacity)return false;
  for(uint32_t i=0U;i<=n;++i)name[i]=formatted[i];
  output->type=(entry.attributes&0x10U)!=0U?1U:2U;output->size=entry.size;output->opaque=entry.first_cluster;return true;
 }
@@ -118,8 +118,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   if(sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok()){hello_sent=true;break;}
   (void)sosos::user::yield();
  }
- if(!hello_sent){static constexpr char failure[]="SOSOS: FS FAIL: Hello send\\n";(void)sosos::user::console_write(failure,sizeof(failure)-1U);return 44;}
- static constexpr char started[]="SOSOS: PASS: Ring 3 filesystem service started\\n";
+ if(!hello_sent){static constexpr char failure[]="SOSOS: FS FAIL: Hello send\n";(void)sosos::user::console_write(failure,sizeof(failure)-1U);return 44;}
+ static constexpr char started[]="SOSOS: PASS: Ring 3 filesystem service started\n";
  (void)sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U));
  for(;;){
   alignas(8) uint8_t buffer[64U];
