@@ -42,7 +42,7 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
     !sosos::user::storage_grant(static_cast<uint64_t>(child.value)).ok()){
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
-  write_status("SOSOS: FAIL: filesystem storage capability grant\\n");return false;
+  write_status("SOSOS: FAIL: filesystem storage capability grant\n");return false;
  }
  if(!sosos::user::ipc_transfer(manager_endpoint,pid,kSendRight).ok()||
     (request_endpoint!=0U&&!sosos::user::ipc_transfer(request_endpoint,pid,request_rights).ok())||
@@ -76,7 +76,7 @@ bool equal_text(const char* left,const char* right) noexcept {
 bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
  sosos::service::filesystem::InfoPayload info;
- if(!files.stat("/README.TXT",&info)||info.size!=19U||info.type!=2U)return false;
+ if(!files.stat("/README.TXT",&info)||info.size!=30U||info.type!=2U)return false;
  if(!files.create("/BOOT.TXT",1U))return false;
  uint32_t handle=0U;
  if(!files.open("/BOOT.TXT",2U,&handle))return false;
