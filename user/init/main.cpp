@@ -63,7 +63,7 @@ void write_status(const char* text) noexcept {
 }
 extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noexcept {
  ConsoleInstance console{};
- sosos::services::Registry registry{};
+ sosos::services::Registry registry;
  uint32_t restart_count=0U;
  while(!start_console(&console,&registry)){
   if(++restart_count>=3U){write_status("SOSOS: FATAL: console service startup retry limit reached\n");for(;;)(void)sosos::user::yield();}
