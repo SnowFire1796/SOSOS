@@ -26,7 +26,7 @@ $(BUILD_DIR)/user_entry.o: kernel/arch/x86_64/user_entry.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/user_crt0.o: user/crt0.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
-$(BUILD_DIR)/console.o: user/console/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/console.o: user/console/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/file_client.hpp user/include/sosos/file_service_protocol.hpp user/include/sosos/shell_runtime.hpp kernel/include/sosos/vfs.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/console.elf: $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o -o $@
