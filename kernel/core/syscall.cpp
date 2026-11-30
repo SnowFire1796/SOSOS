@@ -5,6 +5,7 @@
 #include "sosos/user_abi.hpp"
 #include "sosos/sos_image.hpp"
 #include "sosos/storage_service.hpp"
+#include "sosos/block_device.hpp"
 
 namespace sosos {
 namespace {
