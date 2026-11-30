@@ -7,8 +7,8 @@ namespace {
 struct OpenSlot { bool used;uint16_t generation;uint8_t access;char path[24U]; };
 OpenSlot open_files[8U];
 uint64_t parse_handle(const char* text) noexcept {
- if(text==nullptr||text[0]=='\\0')return 0U;uint64_t value=0U;
- for(uint32_t i=0U;text[i]!='\\0';++i){const char c=text[i];if(c<'0'||c>'9')return 0U;const uint64_t digit=static_cast<uint64_t>(c-'0');if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
+ if(text==nullptr||text[0]=='\0')return 0U;uint64_t value=0U;
+ for(uint32_t i=0U;text[i]!='\0';++i){const char c=text[i];if(c<'0'||c>'9')return 0U;const uint64_t digit=static_cast<uint64_t>(c-'0');if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
  return value;
 }
 bool reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t status,const void* payload,uint32_t bytes) noexcept {
@@ -23,8 +23,8 @@ bool reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t stat
 template<uint32_t N>
 bool copy_path(char (&destination)[N],const char* source,uint32_t capacity) noexcept {
  if(!sosos::service::filesystem::terminated(source,capacity))return false;
- uint32_t i=0U;while(i<N&&i<capacity&&source[i]!='\\0'){destination[i]=source[i];++i;}
- if(i>=N||i>=capacity)return false;destination[i]='\\0';return true;
+ uint32_t i=0U;while(i<N&&i<capacity&&source[i]!='\0'){destination[i]=source[i];++i;}
+ if(i>=N||i>=capacity)return false;destination[i]='\0';return true;
 }
 uint32_t make_handle(uint32_t index,uint16_t generation) noexcept {
  return (static_cast<uint32_t>(generation)<<16U)|(index+1U);
@@ -44,7 +44,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(argc<4U)return 40;
  const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),responses=parse_handle(argv[3]);
  if(manager==0U||requests==0U||responses==0U)return 41;
- for(auto& slot:open_files){slot.used=false;slot.generation=1U;slot.access=0U;slot.path[0]='\\0';}
+ for(auto& slot:open_files){slot.used=false;slot.generation=1U;slot.access=0U;slot.path[0]='\0';}
  sosos::user_abi::StorageInfo welcome_info{};
  if(!sosos::user::storage_stat("/README.TXT",&welcome_info)){
   if(!sosos::user::storage_create("/README.TXT",1U))return 42;
@@ -65,7 +65,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   (void)sosos::user::yield();
  }
  if(!hello_sent)return 44;
- static constexpr char started[]="SOSOS: PASS: Ring 3 filesystem service started\\n";
+ static constexpr char started[]="SOSOS: PASS: Ring 3 filesystem service started\n";
  (void)sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U));
  for(;;){
   alignas(8) uint8_t buffer[64U];
@@ -118,7 +118,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    if(header->payload_bytes!=sizeof(uint32_t))break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::HandleRequest*>(buffer);
    OpenSlot* slot=decode(request->handle);if(slot==nullptr)break;
-   slot->used=false;slot->access=0U;slot->path[0]='\\0';++slot->generation;if(slot->generation==0U)slot->generation=1U;
+   slot->used=false;slot->access=0U;slot->path[0]='\0';++slot->generation;if(slot->generation==0U)slot->generation=1U;
    status=0;break;
   }
   case sosos::service::Operation::Read:{
