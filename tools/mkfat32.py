@@ -90,4 +90,7 @@ def main() -> int:
     print(f"created {args.output} ({len(image)} bytes)")
     return 0
 if __name__=="__main__":
-    raise SystemExit(main())
+    raise SystemExit(main())    fat_size = math.ceil((total_sectors + 2) * 4 / SECTOR)
+    first_data = RESERVED + FATS * fat_size
+    clusters = (total_sectors - first_data) // SECTORS_PER_CLUSTER
+
