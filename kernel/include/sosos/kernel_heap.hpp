@@ -165,7 +165,15 @@ private:
         }
 
         uint8_t* base = allocator_->page_address(selected->page);
-        if (base == nullptr) return nullptr;
+        if (base == nullptr ||
+            selected->block_size != kSlabSizes[class_index] ||
+            selected->block_count !=
+                (BuddyAllocator::kPageSize - sizeof(SlabHeader)) / selected->block_size ||
+            selected->free_count == 0U || selected->free_count > selected->block_count)
+            return nullptr;
+        const auto* header = reinterpret_cast<const SlabHeader*>(base);
+        if (header->magic != kSlabMagic || header->page != selected->page ||
+            header->class_index != class_index) return nullptr;
         for (uint32_t slot = 0U; slot < selected->block_count; ++slot) {
             const uint32_t word = slot / 64U;
             const uint32_t bit = slot % 64U;
