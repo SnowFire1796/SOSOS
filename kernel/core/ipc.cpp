@@ -22,6 +22,11 @@ uint64_t create_endpoint() noexcept{
  InterruptGuard guard;
  for(uint32_t i=0U;i<kEndpointCapacity;++i)if(!endpoints[i].used){Endpoint& e=endpoints[i];if(e.generation==0U)e.generation=1U;e.used=true;e.mailbox.reset();for(uint32_t j=0U;j<kWaiterCapacity;++j){e.waiters[j]=0U;e.send_waiters[j]=0U;e.receive_deadlines[j]=0U;e.send_deadlines[j]=0U;}e.handle=(static_cast<uint64_t>(e.generation)<<32U)|(static_cast<uint64_t>(i)+1ULL);return e.handle;}return 0U;
 }
+uint64_t create_endpoint_for(uint32_t pid,uint8_t rights) noexcept {
+ if(pid==0U||rights==0U||(rights&static_cast<uint8_t>(~(Send|Receive|Transfer|Cancel)))!=0U)return 0U;
+ const uint64_t endpoint=create_endpoint();if(endpoint==0U)return 0U;
+ if(!grant(endpoint,pid,rights)){(void)close_endpoint(endpoint);return 0U;}return endpoint;
+}
 bool grant(uint64_t h,uint32_t pid,uint8_t rights) noexcept{
  InterruptGuard guard;
  if(find_endpoint(h)==nullptr||pid==0U||!process_exists(pid)||(rights&static_cast<uint8_t>(~(Send|Receive|Transfer|Cancel)))!=0U||rights==0U)return false;
