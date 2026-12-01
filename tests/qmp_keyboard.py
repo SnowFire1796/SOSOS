@@ -40,7 +40,7 @@ def command(execute, arguments=None):
 
 command("qmp_capabilities")
 for key in ("h", "e", "l", "p", "ret"):
-    command("input-send-event", {"events": [
+    command("input-send-event", {"device": "usb-kbd", "events": [
         {"type": "key", "data": {"key": {"type": "qcode", "data": key}, "down": True}}
     ]})
     time.sleep(0.15)
@@ -48,7 +48,7 @@ for key in ("h", "e", "l", "p", "ret"):
         {"type": "key", "data": {"key": {"type": "qcode", "data": key}, "down": False}}
     ]})
     time.sleep(0.15)
-command("input-send-event", {"events": [
+command("input-send-event", {"device": "usb-mouse", "events": [
     {"type": "rel", "data": {"axis": "x", "value": 18}},
     {"type": "rel", "data": {"axis": "y", "value": -9}},
 ]})
