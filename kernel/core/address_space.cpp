@@ -16,10 +16,9 @@ struct InterruptGuard {
         if (restore) __asm__ volatile("sti" : : : "memory");
     }
 };
-constexpr uint32_t kSpaceCapacity = 8U;
-constexpr uint32_t kMappingCapacity = 64U;
 constexpr uint64_t kDirectMapLimit = 512ULL * 1024ULL * 1024ULL * 1024ULL;
 constexpr uint16_t kUserPdptIndex = 64U;
+constexpr uint32_t kNoActiveSpace = UINT32_MAX;
 constexpr uint64_t kPresent = vmm::kPresent;
 constexpr uint64_t kWritable = vmm::kWritable;
 constexpr uint64_t kUser = vmm::kUser;
@@ -31,12 +30,50 @@ struct SpaceSlot {
     uint64_t root;
     uint64_t pdpt;
     uint32_t mapping_count;
-    MappingRecord mappings[kMappingCapacity];
+    uint32_t mapping_capacity;
+    MappingRecord* mappings;
 };
-SpaceSlot spaces[kSpaceCapacity]{};
+SpaceSlot* spaces = nullptr;
+uint32_t space_capacity = 0U;
 uint64_t kernel_root = 0U;
 uint64_t kernel_pdpt_entries[512]{};
-int32_t active_slot = -1;
+uint32_t active_slot = kNoActiveSpace;
+
+bool ensure_space_capacity(uint32_t required) noexcept {
+    if (required <= space_capacity) return true;
+    uint32_t next_capacity = space_capacity == 0U ? 8U : space_capacity;
+    while (next_capacity < required) {
+        if (next_capacity > UINT32_MAX / 2U) { next_capacity = required; break; }
+        next_capacity *= 2U;
+    }
+    if (next_capacity > UINT32_MAX / sizeof(SpaceSlot)) return false;
+    auto* next = static_cast<SpaceSlot*>(
+        pmm_heap_allocate(static_cast<uint64_t>(next_capacity) * sizeof(SpaceSlot)));
+    if (next == nullptr) return false;
+    for (uint32_t i = 0U; i < next_capacity; ++i)
+        next[i] = i < space_capacity ? spaces[i] : SpaceSlot{};
+    if (spaces != nullptr && !pmm_heap_release(spaces)) {
+        (void)pmm_heap_release(next); return false;
+    }
+    spaces = next; space_capacity = next_capacity; return true;
+}
+bool ensure_mapping_capacity(SpaceSlot& slot, uint32_t required) noexcept {
+    if (required <= slot.mapping_capacity) return true;
+    uint32_t next_capacity = slot.mapping_capacity == 0U ? 16U : slot.mapping_capacity;
+    while (next_capacity < required) {
+        if (next_capacity > UINT32_MAX / 2U) { next_capacity = required; break; }
+        next_capacity *= 2U;
+    }
+    if (next_capacity > UINT32_MAX / sizeof(MappingRecord)) return false;
+    auto* next = static_cast<MappingRecord*>(
+        pmm_heap_allocate(static_cast<uint64_t>(next_capacity) * sizeof(MappingRecord)));
+    if (next == nullptr) return false;
+    for (uint32_t i = 0U; i < slot.mapping_count; ++i) next[i] = slot.mappings[i];
+    if (slot.mappings != nullptr && !pmm_heap_release(slot.mappings)) {
+        (void)pmm_heap_release(next); return false;
+    }
+    slot.mappings = next; slot.mapping_capacity = next_capacity; return true;
+}
 
 uint64_t read_cr3() noexcept {
     uint64_t value;
@@ -72,8 +109,8 @@ uint64_t allocate_table() noexcept {
 bool decode(AddressSpaceHandle handle, uint32_t* index, SpaceSlot** slot) noexcept {
     const uint32_t encoded = static_cast<uint32_t>(handle);
     const uint32_t generation = static_cast<uint32_t>(handle >> 32U);
-    if (handle == 0U || encoded == 0U || encoded > kSpaceCapacity || generation == 0U ||
-        index == nullptr || slot == nullptr) return false;
+    if (handle == 0U || encoded == 0U || encoded > space_capacity || generation == 0U ||
+        index == nullptr || slot == nullptr || spaces == nullptr) return false;
     const uint32_t i = encoded - 1U;
     if (!spaces[i].used || spaces[i].generation != generation) return false;
     *index = i; *slot = &spaces[i]; return true;
@@ -125,7 +162,8 @@ bool walk_leaf(SpaceSlot& space, uint64_t address, bool create,
 }
 bool translate(SpaceSlot& space, uint64_t address, uint64_t* physical,
                uint64_t* permissions) noexcept {
-    if (physical == nullptr || space.mapping_count > kMappingCapacity ||
+    if (physical == nullptr || space.mapping_count > space.mapping_capacity ||
+        (space.mapping_count != 0U && space.mappings == nullptr) ||
         !user_abi::is_user_address(address) ||
         address >= vmm::kLowCanonicalLimit || vmm::pdpt_index(address) != kUserPdptIndex) return false;
     uint64_t* pdpt = table(space.pdpt);
@@ -144,7 +182,7 @@ bool translate(SpaceSlot& space, uint64_t address, uint64_t* physical,
     const uint64_t frame = entry & vmm::kPhysicalAddressMask;
     const uint64_t page_address = address & ~(vmm::kPageSize - 1U);
     uint32_t ownership_matches = 0U;
-    for (uint32_t i = 0U; i < space.mapping_count && i < kMappingCapacity; ++i) {
+    for (uint32_t i = 0U; i < space.mapping_count; ++i) {
         if (space.mappings[i].virtual_address == page_address &&
             space.mappings[i].physical_address == frame) ++ownership_matches;
     }
@@ -177,8 +215,9 @@ bool copy_user(SpaceSlot& space, uint64_t user_address, void* kernel_buffer,
     return true;
 }
 bool validate_space_ownership(SpaceSlot& space) noexcept {
-    if (space.mapping_count > kMappingCapacity || space.root == space.pdpt ||
-        !pmm_page_is_allocated(space.root) ||
+    if (space.mapping_count > space.mapping_capacity ||
+        (space.mapping_count != 0U && space.mappings == nullptr) ||
+        space.root == space.pdpt || !pmm_page_is_allocated(space.root) ||
         !pmm_page_is_allocated(space.pdpt)) return false;
     uint64_t* root = table(space.root);
     uint64_t* pdpt = table(space.pdpt);
@@ -200,7 +239,6 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
     uint64_t* pd = table(pd_physical);
     if (pd == nullptr) return false;
 
-    bool seen[kMappingCapacity]{};
     uint32_t leaf_count = 0U;
     for (uint32_t di = 0U; di < 512U; ++di) {
         const uint64_t pd_entry = pd[di];
@@ -245,26 +283,21 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
                     return false;
             }
 
-            uint32_t record = kMappingCapacity;
+            uint32_t record = UINT32_MAX;
             for (uint32_t i = 0U; i < space.mapping_count; ++i) {
                 if (space.mappings[i].virtual_address == virtual_address &&
                     space.mappings[i].physical_address == physical) {
-                    if (record != kMappingCapacity) return false;
+                    if (record != UINT32_MAX) return false;
                     record = i;
                 }
                 if (space.mappings[i].physical_address == physical &&
-                    (space.mappings[i].virtual_address != virtual_address ||
-                     space.mappings[i].physical_address != physical)) return false;
+                    space.mappings[i].virtual_address != virtual_address) return false;
             }
-            if (record == kMappingCapacity || seen[record]) return false;
-            seen[record] = true;
+            if (record == UINT32_MAX) return false;
             ++leaf_count;
         }
     }
-    if (leaf_count != space.mapping_count) return false;
-    for (uint32_t i = 0U; i < space.mapping_count; ++i)
-        if (!seen[i]) return false;
-    return true;
+    return leaf_count == space.mapping_count;
 }
 
 void free_space_tables(SpaceSlot& space) noexcept {
@@ -303,11 +336,16 @@ AddressSpaceHandle address_space_create() noexcept {
     InterruptGuard guard;
     if (kernel_root == 0U && !address_space_init()) return 0U;
     const bool enabled = interrupts_disable();
-    uint32_t index = kSpaceCapacity;
-    for (uint32_t i = 0U; i < kSpaceCapacity; ++i) {
-        if (!spaces[i].used) { index = i; break; }
+    if (!ensure_space_capacity(space_capacity == 0U ? 8U : space_capacity)) {
+        interrupts_restore(enabled); return 0U;
     }
-    if (index == kSpaceCapacity) { interrupts_restore(enabled); return 0U; }
+    uint32_t index = 0U;
+    while (index < space_capacity && spaces[index].used) ++index;
+    if (index == space_capacity) {
+        if (space_capacity == UINT32_MAX || !ensure_space_capacity(space_capacity + 1U)) {
+            interrupts_restore(enabled); return 0U;
+        }
+    }
     SpaceSlot& slot = spaces[index];
     if (slot.generation == 0U) slot.generation = 1U;
     const uint64_t root_frame = allocate_table();
@@ -333,14 +371,15 @@ bool address_space_destroy(AddressSpaceHandle handle) noexcept {
     InterruptGuard guard;
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
     if (!decode(handle, &index, &slot) || !validate_space_ownership(*slot)) return false;
-    if (active_slot == static_cast<int32_t>(index) && !address_space_activate_kernel()) return false;
+    if (active_slot == index && !address_space_activate_kernel()) return false;
     const bool enabled = interrupts_disable();
-    for (uint32_t i = 0U; i < slot->mapping_count; ++i) {
-        (void)pmm_free_page(slot->mappings[i].physical_address);
-    }
+    for (uint32_t i = 0U; i < slot->mapping_count; ++i)
+        if (!pmm_free_page(slot->mappings[i].physical_address)) return false;
     free_space_tables(*slot);
     (void)pmm_free_page(slot->pdpt);
     (void)pmm_free_page(slot->root);
+    if (slot->mappings != nullptr && !pmm_heap_release(slot->mappings)) return false;
+    slot->mappings = nullptr; slot->mapping_capacity = 0U;
     slot->root = 0U; slot->pdpt = 0U; slot->mapping_count = 0U; slot->used = false;
     ++slot->generation;
     if (slot->generation == 0U) slot->generation = 1U;
@@ -353,13 +392,13 @@ bool address_space_activate(AddressSpaceHandle handle) noexcept {
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
     if (!decode(handle, &index, &slot)) return false;
     write_cr3(slot->root);
-    active_slot = static_cast<int32_t>(index);
+    active_slot = index;
     return true;
 }
 bool address_space_activate_kernel() noexcept {
     InterruptGuard guard;
     if (kernel_root == 0U) return false;
-    write_cr3(kernel_root); active_slot = -1; return true;
+    write_cr3(kernel_root); active_slot = kNoActiveSpace; return true;
 }
 uint64_t address_space_kernel_root() noexcept { return kernel_root; }
 bool address_space_sync_kernel_mappings(AddressSpaceHandle handle) noexcept {
@@ -370,7 +409,7 @@ bool address_space_sync_kernel_mappings(AddressSpaceHandle handle) noexcept {
  uint64_t* kernel_pdpt=table(root[0]&vmm::kPhysicalAddressMask);
  uint64_t* target=table(slot->pdpt);if(kernel_pdpt==nullptr||target==nullptr)return false;
  for(uint32_t i=0U;i<512U;++i)if(i!=kUserPdptIndex)target[i]=kernel_pdpt[i]&~kUser;
- if(active_slot==static_cast<int32_t>(index))write_cr3(slot->root);
+ if(active_slot==index)write_cr3(slot->root);
  return true;
 }
 
@@ -380,7 +419,8 @@ bool address_space_allocate_page(AddressSpaceHandle handle, uint64_t virtual_add
     uint32_t index = 0U; SpaceSlot* slot = nullptr;
     if (!decode(handle, &index, &slot) || !validate_space_ownership(*slot) ||
         !valid_user_page(virtual_address, permissions) ||
-        slot->mapping_count >= kMappingCapacity) return false;
+        slot->mapping_count == UINT32_MAX ||
+        !ensure_mapping_capacity(*slot, slot->mapping_count + 1U)) return false;
     const bool enabled = interrupts_disable();
     uint64_t* leaf = nullptr;
     bool ok = walk_leaf(*slot, virtual_address, true, &leaf) && (*leaf & kPresent) == 0U;
@@ -439,7 +479,7 @@ bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address
     // cleared and any local translation is invalidated.
     if(!pmm_free_page(physical)){interrupts_restore(enabled);return false;}
     pt[ti]=0U;
-    if(active_slot==static_cast<int32_t>(index))
+    if(active_slot==index)
         __asm__ volatile("invlpg (%0)"::"r"(virtual_address):"memory");
     for(uint32_t i=record+1U;i<slot->mapping_count;++i)
         slot->mappings[i-1U]=slot->mappings[i];
@@ -471,7 +511,7 @@ bool address_space_protect_page(AddressSpaceHandle handle, uint64_t virtual_addr
     if (!walk_leaf(*slot, virtual_address, false, &leaf) || (*leaf & kPresent) == 0U) { interrupts_restore(enabled); return false; }
     *leaf = (*leaf & vmm::kPhysicalAddressMask) | vmm::make_page_entry(0U, permissions);
     *leaf = (*leaf & vmm::kPhysicalAddressMask) | kPresent | permissions;
-    if (active_slot == static_cast<int32_t>(index)) {
+    if (active_slot == index) {
         __asm__ volatile("invlpg (%0)" : : "r"(virtual_address) : "memory");
     }
     interrupts_restore(enabled);
