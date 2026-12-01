@@ -591,4 +591,3 @@ uint64_t process_current_exit_code() noexcept {
 }
 
 }
-}
