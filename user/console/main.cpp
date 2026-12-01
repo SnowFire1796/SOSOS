@@ -161,7 +161,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  for(;;){
   char input[16U];uint32_t input_count=0U;
   sosos::input::KeyEvent event{};
-  const auto event_result=sosos::user::ipc_receive_timed(events,&event,sizeof(event),0U);
+  const auto event_result=sosos::user::ipc_receive_timed(events,&event,static_cast<uint32_t>(sizeof(event)),0U);
   if(event_result.ok()&&event_result.value==static_cast<int64_t>(sizeof(event))&&sosos::input::valid(event)){
    input[0]=static_cast<char>(event.ascii);input_count=1U;
   }else{
