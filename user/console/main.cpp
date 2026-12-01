@@ -4,6 +4,7 @@
 #include "sosos/shell_runtime.hpp"
 #include "sosos/vfs.hpp"
 #include "sosos/sos_image.hpp"
+#include "sosos/input_protocol.hpp"
 #include <stdint.h>
 namespace {
 void diagnostic(const char* text) noexcept {
@@ -125,14 +126,24 @@ bool process_list(void*) noexcept {
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
- if(argc<4U){diagnostic("SOSOS: CONSOLE FAIL: argc\n");return 20;}
- const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),responses=parse_handle(argv[3]);
- if(manager==0U||requests==0U||responses==0U){diagnostic("SOSOS: CONSOLE FAIL: endpoint parse\n");return 21;}
+ if(argc<5U){diagnostic("SOSOS: CONSOLE FAIL: argc\n");return 20;}
+ const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),responses=parse_handle(argv[3]),events=parse_handle(argv[4]);
+ if(manager==0U||requests==0U||responses==0U||events==0U){diagnostic("SOSOS: CONSOLE FAIL: endpoint parse\n");return 21;}
  sosos::user_abi::BlockInfo storage_probe{};
  if(sosos::user::block_info(&storage_probe).value!=-2){
   diagnostic("SOSOS: FAIL: Console received undelegated storage access\n");return 46;
  }
  diagnostic("SOSOS: PASS: Console denied direct storage access\n");
+ uint8_t denied_scancode=0U;
+ if(sosos::user::keyboard_read(&denied_scancode,1U).value!=-2){
+  diagnostic("SOSOS: FAIL: Console received direct keyboard access\n");return 47;
+ }
+ diagnostic("SOSOS: PASS: Console denied direct keyboard access\n");
+ sosos::user_abi::MouseReport denied_mouse{};
+ if(sosos::user::mouse_read(&denied_mouse).value!=-2){
+  diagnostic("SOSOS: FAIL: Console received direct mouse access\n");return 48;
+ }
+ diagnostic("SOSOS: PASS: Console denied direct mouse access\n");
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::Console),
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
@@ -153,9 +164,17 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  char line[128];uint32_t used=0U;line[0]='\0';
  (void)sosos::user::console_write("SOSOS:/ $ ",10U);
  for(;;){
-  char input[16U];const auto received=sosos::user::console_read(input,sizeof(input));
-  if(!received.ok()||received.value==0){(void)sosos::user::yield();continue;}
-  for(uint32_t i=0U;i<static_cast<uint32_t>(received.value);++i){
+  char input[16U];uint32_t input_count=0U;
+  sosos::input::InputEvent event{};
+  const auto event_result=sosos::user::ipc_receive_timed(events,&event,static_cast<uint32_t>(sizeof(event)),0U);
+  if(event_result.ok()&&event_result.value==static_cast<int64_t>(sizeof(event))&&sosos::input::valid(event)){
+   if(event.type==sosos::input::EventType::Key){input[0]=static_cast<char>(event.ascii);input_count=1U;}
+  }else{
+   const auto serial=sosos::user::console_read(input,sizeof(input));
+   if(serial.ok()&&serial.value>0)input_count=static_cast<uint32_t>(serial.value);
+  }
+  if(input_count==0U){(void)sosos::user::yield();continue;}
+  for(uint32_t i=0U;i<input_count;++i){
    const char c=input[i];
    if(c=='\r'||c=='\n'){
     (void)sosos::user::console_write("\n",1U);line[used]='\0';

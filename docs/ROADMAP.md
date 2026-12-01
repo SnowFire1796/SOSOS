@@ -56,20 +56,22 @@ Exit criteria:
 An experimental x86-64 process/IPC path is implemented and exercised by QEMU BIOS acceptance: separate address-space roots, CPL3 entry, page-table-checked user copies, preemptively scheduled tasks, ProcessSpawn/WaitProcess/ReapProcess, blocking and timed IPC send/receive, Cancel-capability-gated cancellation, attenuating endpoint-right transfer, endpoint close/revocation, process cleanup, and synchronous CPL3 exception containment. This remains a bounded prototype.
 
 Remaining deliverables:
-- ELF loading, relocations, PIE, dynamic linking, and shared-library resolution. The experimental fixed-layout native .sos v1 loader and initial argv/envp stack are now present; they remain x86-64-only and in-memory.
+- ELF loading, relocations, PIE, dynamic linking, and shared-library resolution. The fixed-layout native .sos v1 loader and argv/envp/auxv stack are present; Ring 3 Init can load a disk-backed image through FileSystem IPC and spawn it. The executable ABI remains x86-64-only and fixed-layout.
 - Richer parent/child supervision and resource ownership beyond the fixed process manager.
 - Queue backpressure policy, per-process memory/CPU quotas, IPC denial-of-service controls, and timed-send/cancellation race hardening.
 - A general capability object model, endpoint ownership, user-space grant creation/management, and object handles. Current Send/Receive/Transfer/Cancel grants remain narrow prototype mechanisms.
-- Minimal service manager and init process, including service restart policy.
+- General service discovery, dependency ordering, resource ownership, health policy, and restart coordination beyond the bounded Init/FileSystem/Input/Console prototype.
 - Resource limits, audit events, broader fault recovery, SMP-safe synchronization, and remote TLB shootdown.
 
 Exit criteria:
 - QEMU tests demonstrate that unprivileged processes cannot access the tested supervisor and peer-private pages through the current mapping/copy paths.
 - Unauthorized endpoint Send/Receive operations, revoked grants, closed endpoints, and stale endpoint generations are rejected in the current adversarial test path.
 - Concurrent user-process tasks are preemptively scheduled, a receiver blocks and wakes on send, and terminated test processes are reaped safely.
-- A service can fail and restart without requiring a kernel reboot, where its dependencies permit; this remains unimplemented.
+- M18 QEMU acceptance demonstrates FileSystem user-fault containment, reap, and bounded restart without a kernel reboot. Dependency-aware recovery across arbitrary services and shared resources remains future work.
 
 ## Phase 4 — User-space drivers and core services
+
+The M18 storage/VFS/Console foundation and the M19 PS/2 input path are implemented and QEMU-verified on the x86-64 BIOS target. IRQ1 is handled by a narrow kernel bridge that queues raw Set-1 bytes; a parent-delegated capability exposes bounded reads only to the Ring 3 Input service, which decodes key events and sends them to Console over IPC. This is not yet a general driver-hosting or interrupt-delivery framework.
 
 Deliverables:
 - Driver-hosting model and device discovery.
@@ -182,6 +184,8 @@ A feature is done only when:
 - **Phase 2:** Bitmap PMM, a fixed 4 MiB buddy-managed arena, a bounded small-object slab heap (32–2048-byte classes) with page-granular large allocations, validated bootstrap page tables, dynamic 4 KiB mapping/protection, 2 MiB splitting, NX/W^X policy, controlled page-fault recovery, IDT/PIC/PIT, preemptive round-robin kernel-thread scheduling, a loaded x86-64 TSS, dedicated IST routing, PMM-backed guarded thread stacks, and scheduler-integrated TSS.RSP0 are implemented and covered by the BIOS/QEMU acceptance path. The thread manager has generation-tagged handles, dynamic create/terminate/suspend/resume, stale-handle rejection, and deferred stack reclamation. The core single-CPU bring-up is established; UEFI, APIC, SMP, and guarded IST stacks remain open.
 - **Phase 3:** A bounded x86-64 process/IPC implementation and an experimental fixed-layout native `.sos` v1 loader are present. The loader validates a packed 64-byte header, x86-64 machine and ABI identifiers, segment bounds and overlap, and stack limits; maps text/rodata/data+BSS with W^X permissions; builds an aligned argc/argv/envp/auxv initial stack; and enters Ring 3 at the declared text-relative entry point. Host format tests and a QEMU BIOS self-test exercise malformed-header rejection, segment permissions, entry, argument/environment delivery, exit, and reap. The image is supplied from memory; there is no filesystem-backed loader, relocation, PIE, ELF, dynamic linker, or shared-library support. QEMU covers concurrent processes, process spawn/wait/reap, blocking send/receive, attenuating capability transfer, authorized cancellation, timed receive, endpoint close/revocation, stale-generation rejection, and user-fault containment. Fixed capacities, a broader executable ecosystem, general capability object management, per-process memory/CPU quotas, service management, and SMP support remain incomplete.
 
+
+- **Phase 4:** M18 provides Ring 3 FileSystem/Console services, FAT32/RAMFS VFS routing, delegated block I/O, and bounded service supervision. M19 adds the PS/2 IRQ1 bridge, 128-byte raw-scancode queue, PCI UHCI USB 1.1 host, bounded USB hub enumeration, HID boot keyboard/mouse reports, parent-delegated input capability, Ring 3 Input service, typed keyboard/mouse IPC events, Console serial fallback, and QMP-driven keyboard and mouse acceptance. EHCI/xHCI, hot-plug, arbitrary HID reports, alternate layouts, generic interrupt delivery, and clock/logging/configuration services remain open.
 
 ## Concurrent User Processes & Memory Manager v2
 

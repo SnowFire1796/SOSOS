@@ -8,7 +8,7 @@ struct InterruptGuard {
  InterruptGuard() noexcept { uint64_t f; __asm__ volatile("pushfq; popq %0; cli":"=r"(f)::"memory"); restore=(f&(1ULL<<9U))!=0U; }
  ~InterruptGuard() noexcept { if(restore)__asm__ volatile("sti":::"memory"); }
 };
-constexpr uint32_t kEndpointCapacity=4U,kGrantCapacity=16U,kWaiterCapacity=4U,kPerProcessGrantLimit=3U;
+constexpr uint32_t kEndpointCapacity=5U,kGrantCapacity=16U,kWaiterCapacity=4U,kPerProcessGrantLimit=4U;
 struct Endpoint{bool used;uint32_t generation;uint32_t owner_pid;uint64_t handle;Mailbox<8U> mailbox;uint32_t waiters[kWaiterCapacity];uint32_t send_waiters[kWaiterCapacity];uint64_t receive_deadlines[kWaiterCapacity];uint64_t send_deadlines[kWaiterCapacity];};
 struct Grant{bool used;uint64_t endpoint;uint32_t process_id;uint8_t rights;};
 Endpoint endpoints[kEndpointCapacity]{};Grant grants[kGrantCapacity]{};uint64_t test_endpoint=0U;
@@ -118,10 +118,11 @@ void tick() noexcept{
   }
  }
 }
-bool revoke(uint64_t h,uint32_t pid) noexcept{
+bool revoke(uint64_t h,uint32_t actor,uint32_t target) noexcept{
  InterruptGuard guard;
- bool removed=false;for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h&&grants[i].process_id==pid){grants[i].used=false;removed=true;}
- Endpoint* e=find_endpoint(h);if(e!=nullptr)for(uint32_t i=0U;i<kWaiterCapacity;++i){if(e->waiters[i]==pid){e->waiters[i]=0U;e->receive_deadlines[i]=0U;(void)process_wake_by_id(pid);}if(e->send_waiters[i]==pid){e->send_waiters[i]=0U;e->send_deadlines[i]=0U;(void)process_wake_by_id(pid);}}return removed;
+ if(actor==0U||target==0U||actor==target||!permits(rights_for(h,actor),Transfer))return false;
+ bool removed=false;for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h&&grants[i].process_id==target){grants[i].used=false;removed=true;}
+ Endpoint* e=find_endpoint(h);if(e!=nullptr)for(uint32_t i=0U;i<kWaiterCapacity;++i){if(e->waiters[i]==target){e->waiters[i]=0U;e->receive_deadlines[i]=0U;(void)process_wake_by_id(target);}if(e->send_waiters[i]==target){e->send_waiters[i]=0U;e->send_deadlines[i]=0U;(void)process_wake_by_id(target);}}return removed;
 }
 bool close_endpoint(uint64_t h) noexcept{
  InterruptGuard guard;

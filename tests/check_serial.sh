@@ -17,6 +17,10 @@ for marker in \
   'SOSOS: kernel GDT and TSS installed' \
   'SOSOS: PASS: TSS descriptor and TR validated' \
   'SOSOS: IDT initialized' \
+  'SOSOS: PASS: PS/2 keyboard controller and IRQ1 input path initialized' \
+  'SOSOS: PASS: PCI UHCI USB host controller initialized' \
+  'SOSOS: PASS: USB HID boot keyboard enumerated' \
+  'SOSOS: PASS: USB HID boot mouse enumerated' \
   'SOSOS: PASS: IDT IST assignments validated' \
   'SOSOS: PASS: per-thread kernel stacks, guard pages, and TSS.RSP0' \
   'SOSOS: PASS: dynamic thread create/suspend/resume/terminate' \
@@ -36,6 +40,7 @@ for marker in \
   'SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess' \
   'SOSOS: PASS: orphaned child reparented and kernel reaped' \
   'SOSOS: PASS: attenuated capability transfer and per-process grant quota' \
+  'SOSOS: PASS: transfer-authorized IPC grant revocation and denial' \
   'SOSOS: PASS: capability-authorized IPC wait cancellation' \
   'SOSOS: PASS: timed IPC receive timeout and wakeup' \
   'SOSOS: PASS: timed IPC send backpressure timeout' \
@@ -45,7 +50,11 @@ for marker in \
   'SOSOS: PASS: FAT32 INIT.SOS loaded from ATA PIO disk' \
   'SOSOS: PASS: Ring 3 console service started' \
   'SOSOS: PASS: Console denied direct storage access' \
-  'SOSOS: PASS: Ring 3 console service started' \
+  'SOSOS: PASS: Console denied direct keyboard access' \
+  'SOSOS: PASS: Console denied direct mouse access' \
+  'SOSOS: PASS: Ring 3 input service started with delegated keyboard capability' \
+  'SOSOS: PASS: Ring 3 input service forwarded USB mouse report' \
+  'SOSOS: PASS: temporary manager capability revoked after Hello' \
   'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
   'SOSOS: PASS: parent-scoped ProcessList exposes only direct child PIDs' \
   'SOSOS: PASS: Ring 3 filesystem service started' \
@@ -54,7 +63,8 @@ for marker in \
   'SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution' \
   'SOSOS: PASS: disk-loaded sample application executed' \
   'SOSOS: PASS: FileSystem crash, reap, restart, and recovery' \
-  'SOSOS: PASS: Ring 3 system manager registered filesystem and console services' \
+  'SOSOS: PASS: Ring 3 system manager registered filesystem, input, and console services' \
+  'help ls cd cat mkdir write run ps' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
     echo "FAIL: missing serial marker: $marker" >&2
@@ -66,4 +76,4 @@ for marker in \
     exit 1
   }
 done
-echo 'PASS: QEMU BIOS boot, buddy/heap, address spaces, process lifecycle, IPC timeout/cancellation, capabilities, native .sos loading, and fault containment markers observed'
+echo 'PASS: QEMU BIOS boot, process/IPC/security, storage services, PS/2 and USB HID keyboard/mouse, Ring 3 input IPC, and native .sos loading markers observed'

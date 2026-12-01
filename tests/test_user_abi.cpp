@@ -68,6 +68,10 @@ int main() {
         !is_known_syscall(static_cast<uint64_t>(Syscall::BlockWrite)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::BlockFlush)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::ProcessSelfId)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::InputGrant)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::KeyboardRead)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::IpcRevoke)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::MouseRead)) ||
         is_known_syscall(kSyscallCount)) {
         return EXIT_FAILURE;
     }

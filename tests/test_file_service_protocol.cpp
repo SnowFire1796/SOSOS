@@ -5,6 +5,9 @@ int main(){
  using namespace sosos::service::filesystem;
  const auto header=make_header(Operation::Stat,42U,kPathBytes);
  assert(valid(header));
+ const MessageHeader input_hello{kProtocolVersion,static_cast<uint16_t>(Service::Input),
+  static_cast<uint16_t>(Operation::Hello),1U,0U,0};
+ assert(valid(input_hello));
  assert(header.service==static_cast<uint16_t>(Service::FileSystem));
  assert(header.operation==static_cast<uint16_t>(Operation::Stat));
  assert(header.request_id==42U&&header.payload_bytes==kPathBytes);

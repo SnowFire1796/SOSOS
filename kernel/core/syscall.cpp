@@ -6,6 +6,8 @@
 #include "sosos/sos_image.hpp"
 #include "sosos/storage_service.hpp"
 #include "sosos/block_device.hpp"
+#include "sosos/keyboard.hpp"
+#include "sosos/usb_uhci.hpp"
 
 namespace sosos {
 namespace {
@@ -172,6 +174,34 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     }
     case user_abi::Syscall::ProcessSelfId:
         frame->rax=pid;return frame;
+    case user_abi::Syscall::InputGrant:
+        frame->rax=process_grant_input(frame->rdi,pid)?0U:static_cast<uint64_t>(kErrorDenied);
+        return frame;
+    case user_abi::Syscall::KeyboardRead: {
+        if(!process_has_input_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        if(frame->rsi==0U||frame->rsi>32U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        uint8_t bytes[32U];
+        uint32_t count=0U;
+        if(usb_uhci_keyboard_present()){
+            uint8_t legacy_bytes[32U];
+            (void)keyboard_read_scancodes(legacy_bytes,static_cast<uint32_t>(sizeof(legacy_bytes)));
+            count=usb_keyboard_read_scancodes(bytes,static_cast<uint32_t>(frame->rsi));
+        }else{
+            count=keyboard_read_scancodes(bytes,static_cast<uint32_t>(frame->rsi));
+        }
+        if(count!=0U&&!process_copy_to_user(frame->rdi,bytes,count)){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        frame->rax=count;return frame;
+    }
+    case user_abi::Syscall::MouseRead: {
+        if(!process_has_input_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        UsbMouseReport report{};
+        if(!usb_mouse_read_report(&report)){frame->rax=0U;return frame;}
+        user_abi::MouseReport result{report.buttons,report.delta_x,report.delta_y,0U};
+        if(!process_copy_to_user(frame->rdi,&result,sizeof(result))){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        frame->rax=1U;return frame;
+    }
     case user_abi::Syscall::StorageGrant:
         frame->rax=process_grant_storage(frame->rdi,pid)?0U:static_cast<uint64_t>(kErrorDenied);
         return frame;
@@ -212,6 +242,11 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     case user_abi::Syscall::IpcCancel:
         if(frame->rsi>UINT32_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         frame->rax=ipc::cancel_wait(frame->rdi,pid,static_cast<uint32_t>(frame->rsi))?0U:
+                  static_cast<uint64_t>(kErrorDenied);
+        return frame;
+    case user_abi::Syscall::IpcRevoke:
+        if(frame->rsi>UINT32_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        frame->rax=ipc::revoke(frame->rdi,pid,static_cast<uint32_t>(frame->rsi))?0U:
                   static_cast<uint64_t>(kErrorDenied);
         return frame;
     case user_abi::Syscall::IpcTransfer:

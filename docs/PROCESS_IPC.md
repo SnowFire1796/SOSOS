@@ -9,7 +9,7 @@
 - User code is read-only/executable; writable user pages are NX. User-copy routines validate user-range bounds, Present/User bits at each page-table level, and Write permission for copy-to-user.
 - Address-space mappings are recorded in a fixed table. Individual pages can be unmapped; empty page-table levels are reclaimed and the physical frame is returned to the PMM.
 - Each process has a generation-tagged handle, process ID, private address space, exit status, parent ID, bounded waiter list, and one scheduler task.
-- ProcessSpawn retains the bounded raw-image path used by early bring-up tests. ProcessSpawnSos validates the native x86-64 .sos v1 header, maps text/rodata/data+BSS with W^X permissions, creates the initial argc/argv/envp/auxv stack, and starts at the declared text-relative entry point. The current loader consumes an in-memory image; it is not connected to a filesystem.
+- ProcessSpawn retains the bounded raw-image path used by early bring-up tests. ProcessSpawnSos validates the native x86-64 .sos v1 header, maps text/rodata/data+BSS with W^X permissions, creates the initial argc/argv/envp/auxv stack, and starts at the declared text-relative entry point. Init can load a disk-backed .sos image through the Ring 3 FileSystem service and pass the image to ProcessSpawnSos; the loader remains fixed-layout and x86-64-only.
 - WaitProcess is restricted to a child of the caller. It blocks the caller until the child exits and returns the exit code. ReapProcess releases the completed child and returns its exit code.
 - If a parent is destroyed while a child remains alive, the child is reparented to kernel PID 0. User processes cannot inherit the destroyed parent's wait/reap authority; kernel code is responsible for reaping such orphans.
 - A task is marked finished before its parent is woken. Process completion is tracked independently of scheduler thread-slot reclamation, so the parent can safely reap after the scheduler recycles the task slot.
@@ -34,6 +34,18 @@ The syscall gate is INT 0x80. The current ABI includes:
 | 10 | IpcReceiveTimed | Timed receive; R10 supplies a PIT-tick timeout |
 | 11 | IpcCancel | Cancel a target process's waiter; requires the endpoint Cancel right |
 | 12 | ProcessSpawnSos | Spawn a native .sos v1 image; RDI=image, RSI=size, RDX=argv vector, R10=argc, R8=envp vector, R9=envc |
+| 13 | EndpointCreate | Create a generation-tagged endpoint owned by the caller with initial rights |
+| 14 | ProcessGetId | Return the PID of a direct child |
+| 15 | ProcessStatus | Query a direct child's exit state and exit code |
+| 16 | ConsoleRead | Poll COM1 for bounded serial input |
+| 17 | ProcessList | List direct child PIDs only |
+| 18 | StorageGrant | Parent delegates block-storage access to a direct child |
+| 19–22 | BlockInfo / BlockRead / BlockWrite / BlockFlush | Capability-checked one-sector block I/O |
+| 23 | ProcessSelfId | Return the current process ID |
+| 24 | InputGrant | Parent delegates raw keyboard access to a direct child |
+| 25 | KeyboardRead | Read up to 32 queued Set-1 scancode bytes with InputRead authority |
+| 26 | IpcRevoke | Revoke a target's endpoint grant; caller must hold Transfer |
+| 27 | MouseRead | Read one UHCI USB HID boot-mouse report; requires delegated input capability |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled.
 
@@ -41,18 +53,18 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 
 - Endpoints use generation-tagged handles and bounded queues of eight messages. Each message has a 64-byte payload limit.
 - The kernel derives the sender process ID from scheduler/process state; a user-supplied process ID is never accepted as authority.
-- Rights are Send, Receive, Transfer, and Cancel. The grant table is kernel-managed and currently has eight records, with a per-process grant quota of three.
+- Rights are Send, Receive, Transfer, and Cancel. The kernel-managed grant table has 16 records globally, with a per-process grant quota of four.
 - Transfer is attenuating: the recipient can receive only a subset of rights already held by the delegating process. A recipient without Transfer cannot delegate onward.
 - Cancel allows a process holding that endpoint right to cancel a target process's blocked send or receive waiter. The target is woken and its syscall returns -5.
 - Send and Receive have blocking and timed variants. Timed calls use PIT ticks in R10 and return -4 on expiry.
 - Closing an endpoint invalidates its generation and wakes all registered waiters. Revoking a process grant also wakes its waiters; the resumed operation then fails authorization.
-- Process exit removes grants and waiter registrations. Endpoint creation and initial grants are still kernel-managed; there is no general user-facing capability creation or object-handle service.
+- Process exit removes grants and waiter registrations. EndpointCreate lets a process create an endpoint and select its initial rights. Initial grants to other processes remain parent/kernel mediated; there is no general capability-object or object-handle service.
 
 ## Fixed capacities and limitations
 
 - Process table: 4 records; address-space table: 8 roots; scheduler thread table: 16; 64 user mapping records per address space.
 - Mapping records: 64 per address space.
-- IPC endpoints: 4; grants: 8 globally and at most 3 per process; sender waiters: 4 and receiver waiters: 4 per endpoint.
+- IPC endpoints: 5; grants: 16 globally and at most 4 per process; sender waiters: 4 and receiver waiters: 4 per endpoint.
 - Message queue: 8 messages per endpoint, maximum payload 64 bytes.
 - The Memory Manager uses a fixed 4 MiB buddy arena and a bounded slab-backed kernel heap (32–2048-byte classes) with page-granular large allocations. The slab metadata is capped at 64 pages; the arena does not grow dynamically.
 - No per-process memory/CPU quotas, demand paging, COW, or shared-memory IPC.
@@ -69,15 +81,17 @@ The BIOS/QEMU test suite exercises:
 4. Filling the eight-message queue, blocking the ninth sender operation, and waking it when the receiver consumes a message.
 5. A user parent spawning a child, blocking in WaitProcess, observing its exit code, and reaping it.
 6. Attenuated Send-right transfer and rejection of onward delegation without Transfer.
-7. Cancellation of a blocked receiver by a separate process holding the endpoint Cancel right.
-8. PIT-tick timeout of a blocked receive and the -4 return path.
-9. Filling the mailbox and verifying timed-send backpressure timeout with the -4 return path.
-10. A parent exiting before its child, followed by kernel reparenting and orphan reaping.
-11. Grant revocation, endpoint closure, stale-generation rejection, endpoint generation reuse, and process cleanup.
-12. User UD2 fault containment with expected exit status -14.
-13. Native .sos v1 validation, RX/R/NX/RW/NX segment mappings, Ring 3 entry, initial argv/envp stack, and child cleanup.
-14. ProcessSpawnSos syscall from a Ring 3 parent, including user argv/envp vectors, blocking WaitProcess, and ReapProcess.
+7. Transfer-authorized grant revocation, rejection of unauthorized revocation, and failure of sends after revocation.
+8. Cancellation of a blocked receiver by a separate process holding the endpoint Cancel right.
+9. PIT-tick timeout of a blocked receive and the -4 return path.
+10. Filling the mailbox and verifying timed-send backpressure timeout with the -4 return path.
+11. A parent exiting before its child, followed by kernel reparenting and orphan reaping.
+12. Endpoint closure, stale-generation rejection, endpoint generation reuse, and process cleanup.
+13. User UD2 fault containment with expected exit status -14.
+14. Native .sos v1 validation, RX/R/NX/RW/NX segment mappings, Ring 3 entry, initial argv/envp/auxv stack, and child cleanup.
+15. ProcessSpawnSos syscall from a Ring 3 parent, including user argv/envp vectors, blocking WaitProcess, and ReapProcess.
+16. PCI UHCI discovery, bounded USB hub enumeration, QEMU USB HID boot keyboard/mouse enumeration, and QMP keyboard plus mouse input reaching the Ring 3 Input service and Console shell.
 
 Host tests additionally cover malformed messages, mailbox bounds, buddy split/coalesce, fragmentation/exhaustion, all slab classes, metadata-cap fallback, heap alignment/ownership, and double-free rejection. Address-space teardown validates page-table and mapped-frame ownership before release.
 
-Passing these tests proves only the exercised paths. It does not establish a complete capability system, production security, a general executable ecosystem, filesystem-backed loading, relocation/dynamic linking, or SMP correctness.
+Passing these tests proves only the exercised paths. It does not establish a complete capability system, production security, a general executable ecosystem, relocation/dynamic linking, or SMP correctness.

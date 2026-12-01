@@ -2,6 +2,7 @@
 .code64
 .global isr_default
 .global isr_timer
+.global isr_keyboard
 .global isr_syscall
 .global isr_exception_table
 .extern interrupt_dispatch
@@ -11,6 +12,9 @@ isr_default:
  jmp irq_common
 isr_timer:
  pushq $32
+ jmp irq_common
+isr_keyboard:
+ pushq $33
  jmp irq_common
 isr_syscall:
  pushq $128

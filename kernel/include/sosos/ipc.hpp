@@ -55,7 +55,7 @@ bool register_sender_wait(uint64_t endpoint,uint32_t process_id,uint64_t timeout
 bool transfer(uint64_t endpoint,uint32_t from_process,uint32_t to_process,uint8_t rights) noexcept;
 bool cancel_wait(uint64_t endpoint,uint32_t actor_process,uint32_t target_process) noexcept;
 void tick() noexcept;
-bool revoke(uint64_t endpoint, uint32_t process_id) noexcept;
+bool revoke(uint64_t endpoint,uint32_t actor_process,uint32_t target_process) noexcept;
 bool close_endpoint(uint64_t endpoint) noexcept;
 void process_cleanup(uint32_t process_id) noexcept;
 bool initialize_test_channel(uint32_t sender_pid, uint32_t receiver_pid,
