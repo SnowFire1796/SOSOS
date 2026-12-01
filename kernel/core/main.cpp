@@ -229,12 +229,41 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     const sosos::AddressSpaceHandle as_probe=sosos::address_space_create();
     uint64_t as_frame=0U,as_translated=0U;
     const uint64_t as_permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
-    if(as_probe==0U||!sosos::address_space_allocate_page(as_probe,sosos::kUserCodeAddress,as_permissions,&as_frame)||
-       !sosos::address_space_translate(as_probe,sosos::kUserCodeAddress,&as_translated)||
-       as_translated!=as_frame||!sosos::address_space_unmap_page(as_probe,sosos::kUserCodeAddress)||
-       sosos::address_space_translate(as_probe,0x40000000ULL,&as_translated)||
-       !sosos::address_space_destroy(as_probe)||sosos::pmm_free_pages()!=as_free_before){
-        sosos::serial_write("SOSOS: FAIL: address-space mapping ownership/unmap test\n");
+    if(as_probe==0U){
+        sosos::serial_write("SOSOS: FAIL: address-space create self-test\\n");
+        sosos::halt_forever();
+    }
+    if(!sosos::address_space_allocate_page(as_probe,sosos::kUserCodeAddress,as_permissions,&as_frame)){
+        sosos::serial_write("SOSOS: FAIL: address-space allocate self-test\\n");
+        sosos::halt_forever();
+    }
+    if(!sosos::address_space_translate(as_probe,sosos::kUserCodeAddress,&as_translated)||
+       as_translated!=as_frame){
+        sosos::serial_write("SOSOS: FAIL: address-space translate self-test frame=");
+        sosos::serial_write_hex(as_frame);
+        sosos::serial_write(" translated=");
+        sosos::serial_write_hex(as_translated);
+        sosos::serial_write("\\n");
+        sosos::halt_forever();
+    }
+    if(!sosos::address_space_unmap_page(as_probe,sosos::kUserCodeAddress)){
+        sosos::serial_write("SOSOS: FAIL: address-space unmap self-test\\n");
+        sosos::halt_forever();
+    }
+    if(sosos::address_space_translate(as_probe,sosos::kUserCodeAddress,&as_translated)){
+        sosos::serial_write("SOSOS: FAIL: address-space stale translation self-test\\n");
+        sosos::halt_forever();
+    }
+    if(!sosos::address_space_destroy(as_probe)){
+        sosos::serial_write("SOSOS: FAIL: address-space destroy self-test\\n");
+        sosos::halt_forever();
+    }
+    if(sosos::pmm_free_pages()!=as_free_before){
+        sosos::serial_write("SOSOS: FAIL: address-space resource reclamation before=");
+        sosos::serial_write_hex(as_free_before);
+        sosos::serial_write(" after=");
+        sosos::serial_write_hex(sosos::pmm_free_pages());
+        sosos::serial_write("\\n");
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PASS: address-space mapping ownership, unmap, and reclamation\n");
