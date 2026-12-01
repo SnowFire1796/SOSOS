@@ -43,6 +43,8 @@ The Ring 3 Input service owns scancode decoding and converts supported keys into
 
 - Host tests cover letters, digits, shifted symbols, Shift make/break, Caps Lock, extended-key filtering, Enter, Backspace, Tab, and malformed key events.
 - Static ABI tests include the new syscall IDs.
+- Kernel runtime tests verify that a process without Transfer cannot revoke another process's grant, a Transfer-capable holder can revoke it, and the revoked process can no longer send.
+- Init revokes each service's temporary manager-endpoint Send grant after its Hello handshake; QEMU requires the revocation marker.
 - User ELF checks include the Input service and retain the general-purpose-register-only constraint.
 - QEMU acceptance boots the complete M18 environment, waits for the boot-complete marker, injects help followed by Enter through QMP, and requires the shell's help output in the serial log.
 - Existing storage, process, IPC, capability, fault-containment, and service-supervision regression markers remain required.
