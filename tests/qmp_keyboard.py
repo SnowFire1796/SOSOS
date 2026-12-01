@@ -57,6 +57,7 @@ for key in ("h", "e", "l", "p"):
         time.sleep(0.05)
     if not current_prompt_input().endswith(prefix):
         raise SystemExit(f"FAIL: USB keyboard did not deliver key sequence {prefix!r}")
+    time.sleep(0.3)
 
 command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 250})
 deadline = time.monotonic() + 3.0
