@@ -27,7 +27,7 @@ bool wait_output_full() noexcept {
 bool keyboard_init() noexcept {
  __atomic_store_n(&head,0U,__ATOMIC_RELAXED);
  __atomic_store_n(&tail,0U,__ATOMIC_RELAXED);
- __atomic_store_n(&dropped,0ULL,__ATOMIC_RELAXED);
+ __atomic_store_n(&dropped,static_cast<uint64_t>(0U),__ATOMIC_RELAXED);
  for(uint32_t i=0U;i<100000U&&(in8(0x64U)&0x01U)!=0U;++i)(void)in8(0x60U);
  if(!wait_input_clear())return false;
  out8(0x64U,0x20U);
@@ -49,7 +49,7 @@ void keyboard_interrupt() noexcept {
  const uint32_t current=__atomic_load_n(&head,__ATOMIC_RELAXED);
  const uint32_t consumed=__atomic_load_n(&tail,__ATOMIC_ACQUIRE);
  if(current-consumed>=kQueueCapacity){
-  __atomic_add_fetch(&dropped,1ULL,__ATOMIC_RELAXED);
+  __atomic_add_fetch(&dropped,static_cast<uint64_t>(1U),__ATOMIC_RELAXED);
   return;
  }
  queue[current&kQueueMask]=value;
