@@ -85,8 +85,8 @@ void frame_schedule_control() noexcept {
  for(uint32_t i=0U;i<kFrameCount;++i)frame_list[i]=physical(&control_queue_head)|kQueueHead;
 }
 void frame_schedule_interrupt() noexcept {
- keyboard_control_queue_head.horizontal=mouse_endpoint.present?(physical(&mouse_queue_head)|kQueueHead):kTerminate;
- mouse_queue_head.horizontal=kTerminate;
+ keyboard_control_control_control_queue_head.horizontal=mouse_endpoint.present?(physical(&mouse_queue_head)|kQueueHead):kTerminate;
+ mouse_control_control_queue_head.horizontal=kTerminate;
  const uint32_t first=keyboard_endpoint.present?physical(&keyboard_queue_head):physical(&mouse_queue_head);
  for(uint32_t i=0U;i<kFrameCount;++i)frame_list[i]=first|kQueueHead;
 }
@@ -97,8 +97,8 @@ uint32_t make_token(uint8_t pid,uint8_t address,uint8_t endpoint,bool toggle,uin
 }
 bool run_td_chain(uint32_t count) noexcept {
  if(count==0U||count>kMaxTd)return false;
- queue_head.horizontal=kTerminate;
- control_queue_head.element=physical(&transfer_descriptors[0]);
+ control_control_queue_head.horizontal=kTerminate;
+ control_control_control_queue_head.element=physical(&transfer_descriptors[0]);
  frame_schedule_control();
  for(uint32_t spin=0U;spin<12000000U;++spin){
   bool active=false;
@@ -110,7 +110,7 @@ bool run_td_chain(uint32_t count) noexcept {
  }
  for(uint32_t i=0U;i<count;++i)
   if((transfer_descriptors[i].status&kTdErrorMask)!=0U)return false;
- queue_head.element=kTerminate;
+ control_control_queue_head.element=kTerminate;
  return true;
 }
 bool control_transfer(uint8_t address,uint8_t max_packet,bool slow,
@@ -270,7 +270,7 @@ bool start_controller() noexcept {
  out16(static_cast<uint16_t>(io_base+kUhciFrameNumber),0U);
  out32(static_cast<uint16_t>(io_base+kUhciFrameBase),physical(frame_list));
  out8(static_cast<uint16_t>(io_base+kUhciSof),0x40U);
- queue_head.horizontal=kTerminate;queue_head.element=kTerminate;
+ control_control_queue_head.horizontal=kTerminate;control_control_queue_head.element=kTerminate;
  frame_schedule_control();
  out16(static_cast<uint16_t>(io_base+kUhciCommand),0x00C1U);
  delay(500000U);
@@ -281,7 +281,7 @@ uint32_t poll_endpoint(HidEndpoint& endpoint,QueueHead& qh,Td& td,uint8_t* dma,u
  if(endpoint.pending){
   if((td.status&kTdActive)!=0U)return 0U;
   const uint32_t status=td.status;
-  endpoint.pending=false;queue_head.element=kTerminate;
+  endpoint.pending=false;control_control_queue_head.element=kTerminate;
   if((status&kTdErrorMask)!=0U)return 0U;
   uint32_t actual=(status&0x7FFU)+1U;if(actual>endpoint.packet)actual=endpoint.packet;
   if(actual>capacity)actual=capacity;
@@ -295,7 +295,7 @@ uint32_t poll_endpoint(HidEndpoint& endpoint,QueueHead& qh,Td& td,uint8_t* dma,u
  td.link=kTerminate;td.status=0x19800000U|(endpoint.slow?(1U<<26U):0U);
  td.token=make_token(kPidIn,endpoint.device,static_cast<uint8_t>(endpoint.address&0x0FU),true,endpoint.packet);
  td.buffer=physical(transfer_data);
- queue_head.horizontal=kTerminate;queue_head.element=physical(&td);
+ control_control_queue_head.horizontal=kTerminate;control_control_queue_head.element=physical(&td);
  frame_schedule_interrupt(interval);
  endpoint.pending=true;
  return 0U;
