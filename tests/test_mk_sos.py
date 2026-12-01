@@ -40,6 +40,49 @@ def make_elf(rodata_size=2):
     return bytes(body)
 
 
+def make_elf_large_model():
+    section_specs = [
+        (".text", 1, 6, 0x400000, b"\x90\xC3"),
+        (".ltext", 1, 6, 0x400010, b"\xCC\x90"),
+        (".rodata", 1, 2, 0x401000, b"R"),
+        (".lrodata", 1, 2, 0x401010, b"Q"),
+        (".data", 1, 3, 0x402000, b"D"),
+        (".ldata", 1, 3, 0x402008, b"A"),
+        (".bss", 8, 3, 0x402009, b""),
+        (".lbss", 8, 3, 0x40200D, b""),
+    ]
+    names = b"\0" + b"".join(name.encode() + b"\0" for name, *_ in section_specs) + b".shstrtab\0"
+    name_offsets = {}
+    cursor = 1
+    for name, *_ in section_specs:
+        name_offsets[name] = cursor
+        cursor += len(name) + 1
+    shstr_name_offset = cursor
+
+    body = bytearray(64)
+    body[:16] = b"\x7fELF" + bytes([2, 1, 1, 0]) + bytes(8)
+    file_sections = []
+    for name, kind, flags, address, payload in section_specs:
+        if kind == 8:
+            file_sections.append((name_offsets[name], kind, flags, address, 0, len(payload) or (4 if name == ".bss" else 3), 0, 0, 1, 0))
+            continue
+        offset = len(body)
+        body.extend(payload)
+        file_sections.append((name_offsets[name], kind, flags, address, offset, len(payload), 0, 0, 1, 0))
+    names_offset = len(body)
+    body.extend(names)
+    shoff = (len(body) + 7) & ~7
+    body.extend(bytes(shoff - len(body)))
+    sections = [(0, 0, 0, 0, 0, 0, 0, 0, 0, 0)]
+    sections.extend(file_sections)
+    sections.append((shstr_name_offset, 3, 0, 0, names_offset, len(names), 0, 0, 1, 0))
+    struct.pack_into("<HHIQQQIHHHHHH", body, 16, 2, 62, 1, 0x400010,
+                     0, shoff, 0, 64, 0, 0, 64, len(sections), len(sections) - 1)
+    for section in sections:
+        body.extend(struct.pack("<IIQQQQIIQQ", *section))
+    return bytes(body)
+
+
 class SosPackTests(unittest.TestCase):
     def test_packs_expected_header_and_segments(self):
         image = MODULE.package(make_elf())
@@ -53,6 +96,20 @@ class SosPackTests(unittest.TestCase):
         self.assertEqual(fields[11], 2)
         self.assertEqual(fields[14], 4)
         self.assertEqual(fields[15], 2)
+
+    def test_collects_large_model_text_rodata_data_and_bss_sections(self):
+        image = MODULE.package(make_elf_large_model())
+        fields = MODULE.HEADER.unpack_from(image)
+        self.assertEqual(fields[7], 0x10)
+        self.assertEqual(fields[9], 0x12)
+        self.assertEqual(image[64:66], b"\x90\xC3")
+        self.assertEqual(image[64 + 0x10:64 + 0x12], b"\xCC\x90")
+        self.assertEqual(fields[11], 0x11)
+        rodata_start = fields[10]
+        self.assertEqual(image[rodata_start:rodata_start + 1], b"R")
+        self.assertEqual(image[rodata_start + 0x10:rodata_start + 0x11], b"Q")
+        self.assertEqual(fields[13], 9)
+        self.assertEqual(fields[14], 7)
 
     def test_rodata_limit_matches_kernel_abi(self):
         image = MODULE.package(make_elf(40 * 1024))
