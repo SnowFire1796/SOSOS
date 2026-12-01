@@ -25,8 +25,6 @@ alignas(16) QueueHead frame_roots[kFrameCount]{};
 alignas(16) QueueHead frame_keyboards[kFrameCount]{};
 alignas(16) QueueHead frame_mice[kFrameCount]{};
 alignas(16) QueueHead control_queue_head{};
-alignas(16) QueueHead keyboard_queue_head{};
-alignas(16) QueueHead mouse_queue_head{};
 alignas(16) Td transfer_descriptors[kMaxTd]{};
 alignas(16) Td keyboard_td{};
 alignas(16) Td mouse_td{};
