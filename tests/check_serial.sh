@@ -37,6 +37,7 @@ for marker in \
   'SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess' \
   'SOSOS: PASS: orphaned child reparented and kernel reaped' \
   'SOSOS: PASS: attenuated capability transfer and per-process grant quota' \
+  'SOSOS: PASS: transfer-authorized IPC grant revocation and denial' \
   'SOSOS: PASS: capability-authorized IPC wait cancellation' \
   'SOSOS: PASS: timed IPC receive timeout and wakeup' \
   'SOSOS: PASS: timed IPC send backpressure timeout' \
