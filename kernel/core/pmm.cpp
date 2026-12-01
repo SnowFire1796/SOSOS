@@ -110,7 +110,7 @@ void pmm_init(const BootInfoV1& info) noexcept {
     const auto* entries = reinterpret_cast<const E820Entry*>(info.memory_map_address);
     bitmap_storage_base = find_bitmap_storage(entries, info.memory_map_count);
     if (bitmap_storage_base == 0U) {
-        serial_write("SOSOS: ERROR: no contiguous usable range for PMM metadata\\n");
+        serial_write("SOSOS: ERROR: no contiguous usable range for PMM metadata\n");
         return;
     }
     bitmap = reinterpret_cast<uint8_t*>(bitmap_storage_base);
