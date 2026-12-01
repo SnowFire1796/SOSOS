@@ -41,6 +41,14 @@ int main() {
         {0x100000U, 0x3F00000U, 1U, 1U},
         {0xF0000000U, 0x10000000U, 2U, 1U}
     };
+    E820Entry maximum_map[boot::kMaxE820Entries]{};
+    for (uint32_t i = 0U; i < boot::kMaxE820Entries; ++i)
+        maximum_map[i] = {0x100000ULL + static_cast<uint64_t>(i) * 0x2000ULL,
+                          0x1000U, 1U, 1U};
+    good.memory_map_count = boot::kMaxE820Entries;
+    if (!boot::valid_boot_info(&good, boot::kBootInfoAddress)) return 22;
+    if (!boot::valid_e820_entries(maximum_map, boot::kMaxE820Entries)) return 23;
+    good.memory_map_count = 2U;
     if (!boot::valid_e820_entries(valid_map, 2U)) return 15;
     if (boot::valid_e820_entries(nullptr, 2U)) return 16;
     if (boot::valid_e820_entries(valid_map, 0U)) return 17;
