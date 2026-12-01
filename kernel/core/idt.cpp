@@ -22,21 +22,22 @@ void idt_init() noexcept {
  for(uint16_t i=0U;i<256U;++i) set_gate(static_cast<uint8_t>(i),isr_default);
  for(uint8_t i=0U;i<32U;++i) set_gate(i,isr_exception_table[i]);
  set_gate(8U,isr_exception_table[8],1U); set_gate(2U,isr_exception_table[2],2U);
- set_gate(18U,isr_exception_table[18],3U); set_gate(32U,isr_timer);
+ set_gate(18U,isr_exception_table[18],3U); set_gate(32U,isr_timer); set_gate(33U,isr_keyboard);
  set_gate(128U,isr_syscall,0U,0xEEU);
  const Idtr idtr{static_cast<uint16_t>(sizeof(idt)-1U),reinterpret_cast<uint64_t>(idt)};
  __asm__ volatile("lidt %0"::"m"(idtr));
  out8(0x20,0x11); out8(0xA0,0x11); out8(0x21,0x20); out8(0xA1,0x28);
  out8(0x21,0x04); out8(0xA1,0x02); out8(0x21,0x01); out8(0xA1,0x01);
- out8(0x21,0xFE); out8(0xA1,0xFF);
+ out8(0x21,0xF8); out8(0xA1,0xFF);
 }
 bool idt_self_test() noexcept {
  return idt[8].selector==kKernelCodeSelector&&idt[8].ist==1U&&
  idt[2].selector==kKernelCodeSelector&&idt[2].ist==2U&&
  idt[18].selector==kKernelCodeSelector&&idt[18].ist==3U&&
  idt[32].selector==kKernelCodeSelector&&idt[32].ist==0U&&
+  idt[33].selector==kKernelCodeSelector&&idt[33].ist==0U&&
  idt[128].selector==kKernelCodeSelector&&idt[128].attributes==0xEEU&&
  idt[8].attributes==0x8EU&&idt[2].attributes==0x8EU&&
- idt[18].attributes==0x8EU&&idt[32].attributes==0x8EU;
+ idt[18].attributes==0x8EU&&idt[32].attributes==0x8EU&&idt[33].attributes==0x8EU;
 }
 }
