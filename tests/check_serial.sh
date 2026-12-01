@@ -18,6 +18,9 @@ for marker in \
   'SOSOS: PASS: TSS descriptor and TR validated' \
   'SOSOS: IDT initialized' \
   'SOSOS: PASS: PS/2 keyboard controller and IRQ1 input path initialized' \
+  'SOSOS: PASS: PCI UHCI USB host controller initialized' \
+  'SOSOS: PASS: USB HID boot keyboard enumerated' \
+  'SOSOS: PASS: USB HID boot mouse enumerated' \
   'SOSOS: PASS: IDT IST assignments validated' \
   'SOSOS: PASS: per-thread kernel stacks, guard pages, and TSS.RSP0' \
   'SOSOS: PASS: dynamic thread create/suspend/resume/terminate' \
@@ -48,6 +51,7 @@ for marker in \
   'SOSOS: PASS: Ring 3 console service started' \
   'SOSOS: PASS: Console denied direct storage access' \
   'SOSOS: PASS: Console denied direct keyboard access' \
+  'SOSOS: PASS: Console denied direct mouse access' \
   'SOSOS: PASS: Ring 3 input service started with delegated keyboard capability' \
   'SOSOS: PASS: temporary manager capability revoked after Hello' \
   'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
