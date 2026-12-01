@@ -55,6 +55,7 @@ for marker in \
   'SOSOS: PASS: disk-loaded sample application executed' \
   'SOSOS: PASS: FileSystem crash, reap, restart, and recovery' \
   'SOSOS: PASS: Ring 3 system manager registered filesystem and console services' \
+  'help ls cd cat mkdir write run ps' \\
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
     echo "FAIL: missing serial marker: $marker" >&2
@@ -66,4 +67,4 @@ for marker in \
     exit 1
   }
 done
-echo 'PASS: QEMU BIOS boot, buddy/heap, address spaces, process lifecycle, IPC timeout/cancellation, capabilities, native .sos loading, and fault containment markers observed'
+echo 'PASS: QEMU BIOS boot, process/IPC/security, storage services, PS/2 IRQ1, Ring 3 keyboard input, and native .sos loading markers observed'
