@@ -82,7 +82,7 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 - User mappings are restricted to the 1–2 GiB window; there is no general virtual-memory layout, demand paging, COW, or shared-memory IPC.
 - ProcessSpawn is a legacy raw-image path. ProcessSpawnSos loads the fixed-layout x86-64 .sos v1 format, creates argv/envp and a minimal auxiliary vector, and starts at its declared entry point. Init can load a disk-backed .sos image through FileSystem IPC. There is no ELF, relocation, PIE, dynamic linker, or shared-library support.
 - FAT32 is 8.3-only with bounded directory chains and limited write semantics. /tmp is a small volatile RAMFS. No journaling or power-loss recovery is provided.
-- Keyboard support includes PS/2 IRQ1 and UHCI USB HID boot keyboards, normalized to a small US Set-1 ASCII subset. UHCI USB HID boot-mouse reports are transported over IPC, but the Console has no pointer UI. EHCI/xHCI, hubs, hot-plug, arbitrary HID reports, alternate layouts, Unicode, focus/window input, and generic interrupt delivery are not implemented.
+- Keyboard support includes PS/2 IRQ1 and UHCI USB HID boot keyboards, normalized to a small US Set-1 ASCII subset. UHCI USB HID boot-mouse reports are transported over IPC, but the Console has no pointer UI. EHCI/xHCI, hot-plug, arbitrary HID reports, alternate layouts, Unicode, focus/window input, and generic interrupt delivery are not implemented. UHCI hub traversal is bounded to eight ports and one nested hub level.
 - Synchronous CPL3 exceptions are contained in the tested path. Kernel faults, NMI, double fault, and machine check remain fatal.
 - Single-core only: interrupt masking is not an SMP lock, TLB invalidation is local, and there is no remote shootdown or per-CPU syscall stack.
 
