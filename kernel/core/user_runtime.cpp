@@ -324,15 +324,17 @@ bool user_process_ipc_self_test() noexcept {
  if(!ipc::send(endpoint2,cap_target_pid,delegated)||
     ipc::transfer(endpoint2,cap_target_pid,cap_source_pid,ipc::Receive))return false;
  if(!ipc::close_endpoint(endpoint2))return false;
- const uint64_t quota_a=ipc::create_endpoint(),quota_b=ipc::create_endpoint(),quota_c=ipc::create_endpoint(),quota_d=ipc::create_endpoint();
- if(quota_a==0U||quota_b==0U||quota_c==0U||quota_d==0U||
+ const uint64_t quota_a=ipc::create_endpoint(),quota_b=ipc::create_endpoint(),quota_c=ipc::create_endpoint(),quota_d=ipc::create_endpoint(),quota_e=ipc::create_endpoint();
+ if(quota_a==0U||quota_b==0U||quota_c==0U||quota_d==0U||quota_e==0U||
     !ipc::grant(quota_a,cap_target_pid,ipc::Send)||
     !ipc::grant(quota_b,cap_target_pid,ipc::Send)||
     !ipc::grant(quota_c,cap_target_pid,ipc::Send)||
-    ipc::grant(quota_d,cap_target_pid,ipc::Send))return false;
+    !ipc::grant(quota_d,cap_target_pid,ipc::Send)||
+    ipc::grant(quota_e,cap_target_pid,ipc::Send))return false;
  if(!process_destroy(cap_source)||!process_destroy(cap_target)||
     !ipc::close_endpoint(quota_a)||!ipc::close_endpoint(quota_b)||
-    !ipc::close_endpoint(quota_c)||!ipc::close_endpoint(quota_d))return false;
+    !ipc::close_endpoint(quota_c)||!ipc::close_endpoint(quota_d)||
+    !ipc::close_endpoint(quota_e))return false;
  serial_write("SOSOS: PASS: attenuated capability transfer and per-process grant quota\n");
 
 
