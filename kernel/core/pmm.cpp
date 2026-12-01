@@ -55,7 +55,7 @@ uint64_t find_bitmap_storage(const E820Entry* entries, uint32_t count) noexcept 
         const E820Entry& usable = entries[i];
         if (usable.type != 1U || (usable.attributes & 1U) == 0U ||
             usable.base >= kMaxPhysical) continue;
-        uint64_t candidate = usable.base < 0x200000ULL ? 0x200000ULL : usable.base;
+        uint64_t candidate = usable.base < 0x400000ULL ? 0x400000ULL : usable.base;
         if ((candidate & (memory::kPageSize - 1U)) != 0U) {
             candidate = (candidate + memory::kPageSize - 1U) &
                         ~(memory::kPageSize - 1U);
@@ -134,7 +134,7 @@ void pmm_init(const BootInfoV1& info) noexcept {
     reserve_range(info.memory_map_address,
                   static_cast<uint64_t>(info.memory_map_count) * sizeof(E820Entry));
     reserve_range(0x8000U, 0x88000U);
-    reserve_range(0x90000U, 0x43000U);
+    reserve_range(0x90000U, 0x2000U);\n    reserve_range(0x200000U, 0x200000U);
     reserve_range(bitmap_storage_base, kBitmapBytes * 2U);
 
     // Keep allocator metadata outside the buddy arena. The arena itself is a
