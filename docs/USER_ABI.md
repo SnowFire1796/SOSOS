@@ -59,9 +59,10 @@
 | 21 | BlockWrite | RDI=LBA, RSI=512-byte input buffer, RDX=1 sector; requires storage capability |
 | 22 | BlockFlush | Flushes the storage device; requires storage capability |
 | 23 | ProcessSelfId | Returns the current process ID |
-| 24 | InputGrant | RDI=direct-child handle; delegates raw keyboard-read capability |
-| 25 | KeyboardRead | RDI=output buffer, RSI=capacity (1–32); returns queued raw Set-1 scancode bytes only to an authorized process |
+| 24 | InputGrant | RDI=direct-child handle; delegates normalized keyboard and mouse-report access |
+| 25 | KeyboardRead | RDI=output buffer, RSI=capacity (1–32); returns queued PS/2 or USB HID boot-keyboard scancodes only to an authorized process |
 | 26 | IpcRevoke | RDI=endpoint, RSI=target PID; requires Transfer and revokes that process's grant on the endpoint |
+| 27 | MouseRead | RDI=writable MouseReport pointer; returns 1 with one USB HID boot-mouse report, 0 when no report is ready; requires input capability |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled. Other syscalls may return subsystem-specific errors.
 
@@ -72,7 +73,7 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 - Rights are Send, Receive, Transfer, and Cancel. Transfer is attenuating. IpcRevoke requires Transfer and removes the target's grant; a target blocked on that endpoint is woken and its resumed operation fails authorization.
 - EndpointCreate grants the caller the requested initial rights. Initial grants to another process remain kernel/parent mediated; there is no general capability-object framework.
 - Init launches Ring 3 FileSystem, Input, and Console services. A service receives a temporary Send grant on the manager endpoint for its Hello handshake; Init revokes that grant immediately after registration.
-- FileSystem exposes bounded FAT32/VFS operations over IPC. The Input service decodes Set-1 scancodes and publishes validated versioned ASCII key events. Console receives the event endpoint, not raw keyboard authority, and keeps COM1 as fallback.
+- FileSystem exposes bounded FAT32/VFS operations over IPC. The Input service decodes normalized Set-1 scancodes and publishes validated versioned keyboard/mouse events. Console receives the event endpoint, not hardware input authority, and keeps COM1 as fallback.
 
 ## Scope and limitations
 
@@ -81,7 +82,7 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 - User mappings are restricted to the 1–2 GiB window; there is no general virtual-memory layout, demand paging, COW, or shared-memory IPC.
 - ProcessSpawn is a legacy raw-image path. ProcessSpawnSos loads the fixed-layout x86-64 .sos v1 format, creates argv/envp and a minimal auxiliary vector, and starts at its declared entry point. Init can load a disk-backed .sos image through FileSystem IPC. There is no ELF, relocation, PIE, dynamic linker, or shared-library support.
 - FAT32 is 8.3-only with bounded directory chains and limited write semantics. /tmp is a small volatile RAMFS. No journaling or power-loss recovery is provided.
-- Keyboard support is limited to PS/2 IRQ1 and a small US Set-1 ASCII subset. There is no USB HID, mouse, alternate layout, Unicode, focus/window system, or generic interrupt delivery.
+- Keyboard support includes PS/2 IRQ1 and UHCI USB HID boot keyboards, normalized to a small US Set-1 ASCII subset. UHCI USB HID boot-mouse reports are transported over IPC, but the Console has no pointer UI. EHCI/xHCI, hubs, hot-plug, arbitrary HID reports, alternate layouts, Unicode, focus/window input, and generic interrupt delivery are not implemented.
 - Synchronous CPL3 exceptions are contained in the tested path. Kernel faults, NMI, double fault, and machine check remain fatal.
 - Single-core only: interrupt masking is not an SMP lock, TLB invalidation is local, and there is no remote shootdown or per-CPU syscall stack.
 
