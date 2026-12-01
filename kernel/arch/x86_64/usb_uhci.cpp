@@ -232,30 +232,57 @@ void decode_keyboard_report(const uint8_t* report) noexcept {
 }
 void usb_log(const char* message) noexcept {serial_write("SOSOS: USB: ");serial_write(message);serial_write("\n");}
 void usb_log_value(const char* label,uint32_t value) noexcept {serial_write("SOSOS: USB: ");serial_write(label);serial_write_hex(value);serial_write("\n");}
-bool enumerate_port(uint8_t port_number) noexcept {
- const uint16_t port=static_cast<uint16_t>(io_base+kUhciPort1+static_cast<uint16_t>(port_number)*2U);
- uint16_t status=in16(port);if((status&1U)==0U)return false;
- usb_log(port_number==0U?"root port 1 connected":"root port 2 connected");
- out16(port,0x0200U);if(!wait_frames(50U)){usb_log("port reset timed out");return false;}out16(port,0U);if(!wait_frames(10U)){usb_log("port recovery timed out");return false;}
- status=in16(port);
- if((status&1U)==0U){usb_log("device disconnected during reset");return false;}
- out16(port,0x0004U);if(!wait_frames(10U)){usb_log("port enable timed out");return false;}
- status=in16(port);if((status&0x0004U)==0U){usb_log("port did not enable");return false;}
- low_speed=(status&0x0100U)!=0U;
+bool enumerate_device(uint8_t address,bool slow,uint8_t depth) noexcept;
+bool hub_port_status(uint8_t address,uint8_t packet,bool slow,uint8_t port,uint16_t* status) noexcept {
+ if(status==nullptr)return false;uint8_t data[4U]{};
+ if(!control_transfer(address,packet,slow,0xA3U,0U,0U,port,data,4U))return false;
+ *status=static_cast<uint16_t>(data[0U]|(static_cast<uint16_t>(data[1U])<<8U));return true;
+}
+bool hub_port_feature(uint8_t address,uint8_t packet,bool slow,uint8_t request,uint16_t feature,uint8_t port) noexcept {
+ return control_transfer(address,packet,slow,0x23U,request,feature,port,nullptr,0U);
+}
+bool enumerate_hub(uint8_t address,uint8_t packet,bool slow,uint8_t depth) noexcept {
+ if(depth>=2U){usb_log("hub nesting limit reached");return false;}
+ uint8_t descriptor[9U]{};
+ if(!control_transfer(address,packet,slow,0xA0U,6U,0x2900U,0U,descriptor,sizeof(descriptor))||descriptor[0U]<7U||descriptor[1U]!=0x29U){
+  usb_log("hub descriptor request failed");return false;
+ }
+ uint8_t ports=descriptor[2U];if(ports==0U)return false;if(ports>8U)ports=8U;
+ usb_log_value("hub downstream ports = ",ports);
+ for(uint8_t port=1U;port<=ports;++port)
+  if(!hub_port_feature(address,packet,slow,3U,8U,port)){usb_log("hub port power request failed");return false;}
+ if(!wait_frames(100U)){usb_log("hub power-good delay timed out");return false;}
+ for(uint8_t port=1U;port<=ports;++port){
+  uint16_t status=0U;if(!hub_port_status(address,packet,slow,port,&status)){usb_log("hub port status request failed");continue;}
+  if((status&1U)==0U)continue;
+  usb_log_value("hub connected port = ",port);
+  if(!hub_port_feature(address,packet,slow,3U,4U,port)){usb_log("hub port reset request failed");continue;}
+  if(!wait_frames(50U)){usb_log("hub port reset timed out");continue;}
+  (void)hub_port_feature(address,packet,slow,1U,20U,port);
+  if(!hub_port_status(address,packet,slow,port,&status)){usb_log("hub port status after reset failed");continue;}
+  if((status&2U)==0U){usb_log("hub child port did not enable");continue;}
+  const bool child_low=(status&0x0200U)!=0U;
+  const bool child_high=(status&0x0400U)!=0U;
+  if(child_high){usb_log("high-speed hub child is unsupported by UHCI");continue;}
+  (void)enumerate_device(0U,child_low,static_cast<uint8_t>(depth+1U));
+ }
+ return true;
+}
+bool enumerate_device(uint8_t address,bool slow,uint8_t depth) noexcept {
  uint8_t first[8U]{};
- if(!get_descriptor(0U,8U,low_speed,1U,0U,first,8U)){usb_log("device descriptor request failed");return false;}
+ if(!get_descriptor(address,8U,slow,1U,0U,first,8U)){usb_log("device descriptor request failed");return false;}
  const uint8_t packet=first[7U];if(packet!=8U&&packet!=16U&&packet!=32U&&packet!=64U)return false;
- const uint8_t address=device_address++;
- if(!set_address(address,low_speed)){usb_log("SET_ADDRESS failed");return false;}
+ const uint8_t assigned=device_address++;
+ if(!set_address(assigned,slow)){usb_log("SET_ADDRESS failed");return false;}
  if(!wait_frames(2U))return false;
  uint8_t device_desc[18U]{};
- if(!get_descriptor(address,packet,low_speed,1U,0U,device_desc,18U)){usb_log("full device descriptor failed");return false;}
+ if(!get_descriptor(assigned,packet,slow,1U,0U,device_desc,18U)){usb_log("full device descriptor failed");return false;}
  uint8_t config_head[9U]{};
- if(!get_descriptor(address,packet,low_speed,2U,0U,config_head,9U)){usb_log("configuration header failed");return false;}
+ if(!get_descriptor(assigned,packet,slow,2U,0U,config_head,9U)){usb_log("configuration header failed");return false;}
  const uint16_t total=static_cast<uint16_t>(config_head[2U]|(static_cast<uint16_t>(config_head[3U])<<8U));
  if(total<9U||total>kMaxControlData){usb_log("configuration descriptor exceeds bounded parser");return false;}
  uint8_t config[kMaxControlData]{};
- if(!get_descriptor(address,packet,low_speed,2U,0U,config,total)){usb_log("configuration descriptor body failed");return false;}
+ if(!get_descriptor(assigned,packet,slow,2U,0U,config,total)){usb_log("configuration descriptor body failed");return false;}
  const uint8_t configuration=config[5U];
  uint8_t interface_number=0U,interface_class=0U,interface_subclass=0U,interface_protocol=0U;
  bool have_interface=false;
@@ -273,25 +300,42 @@ bool enumerate_port(uint8_t port_number) noexcept {
   }else if(type==5U&&length>=7U){
    usb_log_value("endpoint address/attributes/packet = ",(static_cast<uint32_t>(config[offset+2U])<<16U)|(static_cast<uint32_t>(config[offset+3U])<<8U)|config[offset+4U]);
    if(have_interface&&(config[offset+2U]&0x80U)!=0U&&(config[offset+3U]&3U)==3U){
-   found_address=config[offset+2U];found_packet=static_cast<uint8_t>(config[offset+4U]);
-   found_interval=config[offset+6U];found_protocol=interface_protocol;found_subclass=interface_subclass;found_interface=interface_number;
-   break;
+    found_address=config[offset+2U];found_packet=static_cast<uint8_t>(config[offset+4U]);
+    found_interval=config[offset+6U];found_protocol=interface_protocol;found_subclass=interface_subclass;found_interface=interface_number;
+    break;
    }
   }
   offset=static_cast<uint16_t>(offset+length);
  }
+ if(device_desc[4U]==9U){
+  if(!control_transfer(assigned,packet,slow,0x00U,9U,configuration,0U,nullptr,0U)){usb_log("hub SET_CONFIGURATION failed");return false;}
+  usb_log("USB hub configured");
+  return enumerate_hub(assigned,packet,slow,depth);
+ }
  if(found_address==0U||found_packet==0U){usb_log("no HID boot keyboard/mouse interrupt-IN endpoint");return false;}
- if(!control_transfer(address,packet,low_speed,0x00U,9U,configuration,0U,nullptr,0U)){usb_log("SET_CONFIGURATION failed");return false;}
- if(found_subclass==1U&&!control_transfer(address,packet,low_speed,0x21U,0x0BU,0U,found_interface,nullptr,0U)){usb_log("HID SET_PROTOCOL failed");return false;}
- (void)control_transfer(address,packet,low_speed,0x21U,0x0AU,0U,found_interface,nullptr,0U);
+ if(!control_transfer(assigned,packet,slow,0x00U,9U,configuration,0U,nullptr,0U)){usb_log("SET_CONFIGURATION failed");return false;}
+ if(found_subclass==1U&&!control_transfer(assigned,packet,slow,0x21U,0x0BU,0U,found_interface,nullptr,0U)){usb_log("HID SET_PROTOCOL failed");return false;}
+ (void)control_transfer(assigned,packet,slow,0x21U,0x0AU,0U,found_interface,nullptr,0U);
  HidEndpoint* target=found_protocol==1U?&keyboard_endpoint:&mouse_endpoint;
  if(target->present)return false;
- target->present=true;target->slow=low_speed;target->address=found_address;target->packet=found_packet;
+ target->present=true;target->slow=slow;target->address=found_address;target->packet=found_packet;
  target->interval=found_interval==0U?1U:found_interval;
- target->device=address;target->interface_number=found_interface;
+ target->device=assigned;target->interface_number=found_interface;
  target->pending=false;target->last_frame=0U;
  usb_log(found_protocol==1U?"boot keyboard interface ready":(found_subclass==1U?"boot mouse interface ready":"generic HID mouse interface ready"));
  return true;
+}
+bool enumerate_port(uint8_t port_number) noexcept {
+ const uint16_t port=static_cast<uint16_t>(io_base+kUhciPort1+static_cast<uint16_t>(port_number)*2U);
+ uint16_t status=in16(port);if((status&1U)==0U)return false;
+ usb_log(port_number==0U?"root port 1 connected":"root port 2 connected");
+ out16(port,0x0200U);if(!wait_frames(50U)){usb_log("root port reset timed out");return false;}
+ out16(port,0U);if(!wait_frames(10U)){usb_log("root port recovery timed out");return false;}
+ status=in16(port);if((status&1U)==0U){usb_log("device disconnected during reset");return false;}
+ out16(port,0x0004U);if(!wait_frames(10U)){usb_log("root port enable timed out");return false;}
+ status=in16(port);if((status&0x0004U)==0U){usb_log("root port did not enable");return false;}
+ const bool slow=(status&0x0100U)!=0U;
+ return enumerate_device(0U,slow,0U);
 }
 bool start_controller() noexcept {
  out16(static_cast<uint16_t>(io_base+kUhciCommand),0x0002U);delay(500000U);
