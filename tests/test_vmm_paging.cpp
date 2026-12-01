@@ -1,4 +1,5 @@
 #include "sosos/vmm_paging.hpp"
+#include "sosos/user_abi.hpp"
 #include <cstdlib>
 #include <iostream>
 
@@ -10,6 +11,7 @@ int main() {
         valid_virtual_address(0xFFFF800000000000ULL)) return 1;
     if (pml4_index(0x0000007FFFFFFFFFULL) != 0U ||
         pdpt_index(0x40000000ULL) != 1U ||
+        pdpt_index(sosos::user_abi::kUserAddressMin) != 64U ||
         pd_index(0x12345000ULL) != 0x91U ||
         pt_index(0x12345ABCULL) != 0x145U) return 2;
 
