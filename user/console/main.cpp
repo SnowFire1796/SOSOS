@@ -177,7 +177,6 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   for(uint32_t i=0U;i<input_count;++i){
    const char c=input[i];
    if(c=='\r'||c=='\n'){
-    diagnostic("SOSOS: CONSOLE: Enter event received\\n");
     (void)sosos::user::console_write("\n",1U);line[used]='\0';
     if(used!=0U&&sosos::shell::execute(line,&session,operations)!=sosos::shell::Error::None)
      (void)sosos::user::console_write("command failed\n",15U);
