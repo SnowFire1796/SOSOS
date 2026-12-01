@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import json
-import os
 import socket
 import sys
 import time
@@ -10,13 +9,14 @@ deadline = time.monotonic() + 20.0
 while time.monotonic() < deadline:
     try:
         with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-            if "SOSOS: BOOT TEST COMPLETE" in stream.read():
+            log = stream.read()
+            if "SOSOS: PASS: USB HID boot keyboard enumerated" in log and "SOSOS: BOOT TEST COMPLETE" in log:
                 break
     except FileNotFoundError:
         pass
     time.sleep(0.1)
 else:
-    raise SystemExit("FAIL: SOSOS did not reach the input-ready boot marker")
+    raise SystemExit("FAIL: SOSOS did not enumerate the USB keyboard and reach the input-ready marker")
 
 client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 client.settimeout(3.0)
@@ -39,9 +39,17 @@ def command(execute, arguments=None):
             raise RuntimeError(response["error"])
 
 command("qmp_capabilities")
-for key in ("h", "e", "l", "p", "ret"):
-    command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 60})
+
+def usb_key(qcode):
+    event = {"type": "key", "data": {"key": {"type": "qcode", "data": qcode}, "down": True}}
+    command("input-send-event", {"device": "usb-kbd", "events": [event]})
+    time.sleep(0.06)
+    event["data"]["down"] = False
+    command("input-send-event", {"device": "usb-kbd", "events": [event]})
     time.sleep(0.12)
+
+for key in ("h", "e", "l", "l", "p", "ret"):
+    usb_key(key)
 time.sleep(0.8)
 client.close()
-print("PASS: QMP injected help<Enter> through the emulated PS/2 keyboard")
+print("PASS: QMP injected help<Enter> through the emulated USB HID keyboard")
