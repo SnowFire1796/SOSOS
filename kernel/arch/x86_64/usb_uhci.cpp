@@ -257,26 +257,27 @@ bool enumerate_port(uint8_t port_number) noexcept {
  const uint8_t configuration=config[5U];
  uint8_t interface_number=0U,interface_class=0U,interface_subclass=0U,interface_protocol=0U;
  bool have_interface=false;
- uint8_t found_address=0U,found_packet=0U,found_interval=1U,found_protocol=0U,found_interface=0U;
+ uint8_t found_address=0U,found_packet=0U,found_interval=1U,found_protocol=0U,found_subclass=0U,found_interface=0U;
  for(uint16_t offset=0U;offset+2U<=total;){
   const uint8_t length=config[offset],type=config[offset+1U];
   if(length<2U||static_cast<uint32_t>(offset)+length>total)break;
   if(type==4U&&length>=9U){
    interface_number=config[offset+2U];interface_class=config[offset+5U];
    interface_subclass=config[offset+6U];interface_protocol=config[offset+7U];
-   have_interface=interface_class==3U&&interface_subclass==1U&&
-    (interface_protocol==1U||interface_protocol==2U);
+   have_interface=interface_class==3U&&
+    ((interface_subclass==1U&&(interface_protocol==1U||interface_protocol==2U))||
+     (interface_subclass==0U&&interface_protocol==0U));
   }else if(type==5U&&length>=7U&&have_interface&&
            (config[offset+2U]&0x80U)!=0U&&(config[offset+3U]&3U)==3U){
    found_address=config[offset+2U];found_packet=static_cast<uint8_t>(config[offset+4U]);
-   found_interval=config[offset+6U];found_protocol=interface_protocol;found_interface=interface_number;
+   found_interval=config[offset+6U];found_protocol=interface_protocol;found_subclass=interface_subclass;found_interface=interface_number;
    break;
   }
   offset=static_cast<uint16_t>(offset+length);
  }
  if(found_address==0U||found_packet==0U){usb_log("no HID boot keyboard/mouse interrupt-IN endpoint");return false;}
  if(!control_transfer(address,packet,low_speed,0x00U,9U,configuration,0U,nullptr,0U)){usb_log("SET_CONFIGURATION failed");return false;}
- if(!control_transfer(address,packet,low_speed,0x21U,0x0BU,0U,found_interface,nullptr,0U)){usb_log("HID SET_PROTOCOL failed");return false;}
+ if(found_subclass==1U&&!control_transfer(address,packet,low_speed,0x21U,0x0BU,0U,found_interface,nullptr,0U)){usb_log("HID SET_PROTOCOL failed");return false;}
  (void)control_transfer(address,packet,low_speed,0x21U,0x0AU,0U,found_interface,nullptr,0U);
  HidEndpoint* target=found_protocol==1U?&keyboard_endpoint:&mouse_endpoint;
  if(target->present)return false;
@@ -284,7 +285,7 @@ bool enumerate_port(uint8_t port_number) noexcept {
  target->interval=found_interval==0U?1U:found_interval;
  target->device=address;target->interface_number=found_interface;
  target->pending=false;target->last_frame=0U;
- usb_log(found_protocol==1U?"boot keyboard interface ready":"boot mouse interface ready");
+ usb_log(found_protocol==1U?"boot keyboard interface ready":(found_subclass==1U?"boot mouse interface ready":"generic HID mouse interface ready"));
  return true;
 }
 bool start_controller() noexcept {
