@@ -8,6 +8,7 @@
 #include "sosos/fat32.hpp"
 #include "sosos/storage_service.hpp"
 #include "sosos/sos_image.hpp"
+#include "sosos/usb_uhci.hpp"
 
 extern "C" const uint8_t sosos_init_image_start[];
 extern "C" const uint8_t sosos_init_image_end[];
@@ -185,6 +186,14 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PASS: dynamic VMM map/unmap, W^X, NX and page-fault recovery\n");
+
+    if(sosos::usb_uhci_init()){
+        sosos::serial_write("SOSOS: PASS: PCI UHCI USB host controller initialized\n");
+        if(sosos::usb_uhci_keyboard_present())sosos::serial_write("SOSOS: PASS: USB HID boot keyboard enumerated\n");
+        if(sosos::usb_uhci_mouse_present())sosos::serial_write("SOSOS: PASS: USB HID boot mouse enumerated\n");
+    }else{
+        sosos::serial_write("SOSOS: USB UHCI controller unavailable; PS/2 input remains enabled\n");
+    }
 
     sosos::pit_init(100U);
     sosos::serial_write("SOSOS: IDT + PIC + PIT initialized\n");
