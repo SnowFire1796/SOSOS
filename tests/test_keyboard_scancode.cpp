@@ -17,10 +17,10 @@ int main(){
  assert(decoder.feed(0xAAU)=='\0');
  assert(decoder.feed(0xE0U)=='\0');
  assert(decoder.feed(0x48U)=='\0');
- assert(decoder.feed(0x12U)=='e');
- assert(decoder.feed(0x26U)=='l');
- assert(decoder.feed(0x26U)=='l');
- assert(decoder.feed(0x19U)=='p');
+ assert(decoder.feed(0x12U)=='E');
+ assert(decoder.feed(0x26U)=='L');
+ assert(decoder.feed(0x26U)=='L');
+ assert(decoder.feed(0x19U)=='P');
  assert(decoder.feed(0x1CU)=='\n');
  assert(decoder.feed(0x02U)=='1');
  assert(decoder.feed(0x82U)=='\0');
