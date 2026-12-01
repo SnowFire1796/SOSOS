@@ -319,10 +319,22 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     }
     sosos::scheduler_start();
     int64_t init_status=-1;
-    if(!sosos::process_is_exited(init_process)||
-       !sosos::process_exit_code(init_process,&init_status)||init_status!=0||
-       !sosos::process_reap(init_process,0U,&init_status)||init_status!=0){
-        sosos::serial_write("SOSOS: FAIL: Init service startup, child supervision, or reap failed\n");
+    if(!sosos::process_is_exited(init_process)){
+        sosos::serial_write("SOSOS: FAIL: Init process did not exit after boot test\n");
+        sosos::halt_forever();
+    }
+    if(!sosos::process_exit_code(init_process,&init_status)){
+        sosos::serial_write("SOSOS: FAIL: Init process exit status unavailable\n");
+        sosos::halt_forever();
+    }
+    if(init_status!=0){
+        sosos::serial_write("SOSOS: FAIL: Init process exit code=");
+        sosos::serial_write_hex(static_cast<uint64_t>(init_status));
+        sosos::serial_write("\n");
+        sosos::halt_forever();
+    }
+    if(!sosos::process_reap(init_process,0U,&init_status)||init_status!=0){
+        sosos::serial_write("SOSOS: FAIL: Init process reap failed\n");
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PASS: Ring 3 Init spawned input and console services, waited, and reaped children\n");
