@@ -18,7 +18,7 @@ struct InterruptGuard {
 };
 constexpr uint32_t kSpaceCapacity = 8U;
 constexpr uint32_t kMappingCapacity = 64U;
-constexpr uint64_t kDirectMapLimit = 0x40000000ULL;
+constexpr uint64_t kDirectMapLimit = 64ULL * 1024ULL * 1024ULL * 1024ULL;
 constexpr uint64_t kPresent = vmm::kPresent;
 constexpr uint64_t kWritable = vmm::kWritable;
 constexpr uint64_t kUser = vmm::kUser;
