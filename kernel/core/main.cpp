@@ -267,6 +267,28 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PASS: address-space mapping ownership, unmap, and reclamation\n");
+    {
+        sosos::AddressSpaceHandle stress_spaces[10U]{};
+        bool stress_ok=true;
+        for(uint32_t i=0U;i<10U&&stress_ok;++i){
+            stress_spaces[i]=sosos::address_space_create();
+            if(stress_spaces[i]==0U){stress_ok=false;break;}
+            for(uint32_t page=0U;page<70U;++page){
+                const uint64_t address=sosos::kUserCodeAddress+0x100000ULL+
+                    static_cast<uint64_t>(page)*sosos::vmm::kPageSize;
+                if(!sosos::address_space_allocate_page(stress_spaces[i],address,as_permissions)){
+                    stress_ok=false;break;
+                }
+            }
+        }
+        for(uint32_t i=0U;i<10U;++i)
+            if(stress_spaces[i]!=0U&&!sosos::address_space_destroy(stress_spaces[i]))stress_ok=false;
+        if(!stress_ok){
+            sosos::serial_write("SOSOS: FAIL: growable address-space/mapping stress\n");
+            sosos::halt_forever();
+        }
+    }
+    sosos::serial_write("SOSOS: PASS: growable address-space slots and mapping records\n");
     if (!sosos::user_process_ipc_self_test()) {
         sosos::serial_write("SOSOS: FAIL: Ring 3, syscall, isolation, or IPC self-test\n");
         sosos::halt_forever();
