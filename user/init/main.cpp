@@ -97,7 +97,7 @@ bool equal_text(const char* left,const char* right) noexcept {
  return left[i]==right[i];
 }
 bool fs_test_fail(const char* stage) noexcept {
- write_status("SOSOS: FS TEST FAIL: ");write_status(stage);write_status("\\n");return false;
+ write_status("SOSOS: FS TEST FAIL: ");write_status(stage);write_status("\n");return false;
 }
 bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
