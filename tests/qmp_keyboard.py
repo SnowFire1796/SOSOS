@@ -44,7 +44,7 @@ for key in ("h", "e", "l", "p", "ret"):
         {"type": "key", "data": {"key": {"type": "qcode", "data": key}, "down": True}}
     ]})
     time.sleep(0.15)
-    command("input-send-event", {"events": [
+    command("input-send-event", {"device": "usb-kbd", "events": [
         {"type": "key", "data": {"key": {"type": "qcode", "data": key}, "down": False}}
     ]})
     time.sleep(0.15)
