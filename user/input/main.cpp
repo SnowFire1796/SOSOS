@@ -36,6 +36,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(!registered)return 22;
  diagnostic("SOSOS: PASS: Ring 3 input service started with delegated keyboard capability\n");
  sosos::input::Set1Decoder decoder;
+ bool mouse_report_logged=false;
  for(;;){
   uint8_t scan_codes[16U]{};
   const auto read=sosos::user::keyboard_read(scan_codes,static_cast<uint32_t>(sizeof(scan_codes)));
@@ -55,6 +56,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   sosos::user_abi::MouseReport mouse{};
   const auto mouse_result=sosos::user::mouse_read(&mouse);
   if(mouse_result.ok()&&mouse_result.value==1){
+   if(!mouse_report_logged){diagnostic("SOSOS: PASS: Ring 3 input service forwarded USB mouse report\n");mouse_report_logged=true;}
    const sosos::input::InputEvent event{sosos::input::kEventVersion,
     sosos::input::EventType::Mouse,0U,mouse.buttons,0U,
     static_cast<int16_t>(mouse.delta_x),static_cast<int16_t>(mouse.delta_y)};
