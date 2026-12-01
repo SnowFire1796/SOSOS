@@ -96,42 +96,56 @@ bool equal_text(const char* left,const char* right) noexcept {
  while(left[i]!='\0'&&right[i]!='\0'){if(left[i]!=right[i])return false;++i;}
  return left[i]==right[i];
 }
+bool fs_test_fail(const char* stage) noexcept {
+ write_status("SOSOS: FS TEST FAIL: ");write_status(stage);write_status("\\n");return false;
+}
 bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
  sosos::service::filesystem::InfoPayload info;
- if(files.list("/tmp",0U,&info))return false;
- if(!files.stat("/SAMPLE.SOS",&info)||info.size<sizeof(sosos::sos_image::Header)||info.type!=2U)return false;
- if(!files.create("/BOOT.TXT",1U))return false;
+ if(files.list("/tmp",0U,&info))return fs_test_fail("empty /tmp listing");
+ write_status("SOSOS: FS TEST: empty /tmp verified\n");
+ if(!files.stat("/SAMPLE.SOS",&info)||info.size<sizeof(sosos::sos_image::Header)||info.type!=2U)return fs_test_fail("stat SAMPLE.SOS");
+ write_status("SOSOS: FS TEST: SAMPLE.SOS stat verified\n");
+ if(!files.create("/BOOT.TXT",1U))return fs_test_fail("create /BOOT.TXT");
+ write_status("SOSOS: FS TEST: persistent file create verified\n");
  uint32_t handle=0U;
- if(!files.open("/BOOT.TXT",2U,&handle))return false;
+ if(!files.open("/BOOT.TXT",2U,&handle))return fs_test_fail("open /BOOT.TXT write");
  static constexpr uint8_t expected[3U]={'O','K','\n'};
- if(!files.write(handle,0U,expected,sizeof(expected))||!files.close(handle))return false;
- if(!files.open("/BOOT.TXT",1U,&handle))return false;
+ if(!files.write(handle,0U,expected,sizeof(expected)))return fs_test_fail("write /BOOT.TXT");
+ if(!files.close(handle))return fs_test_fail("close /BOOT.TXT after write");
+ write_status("SOSOS: FS TEST: persistent write verified\n");
+ if(!files.open("/BOOT.TXT",1U,&handle))return fs_test_fail("open /BOOT.TXT read");
  uint8_t actual[3U];uint32_t count=0U;
  const bool read_ok=files.read(handle,0U,actual,sizeof(actual),&count);
  const bool close_ok=files.close(handle);
- if(!read_ok||!close_ok||count!=sizeof(expected))return false;
- for(uint32_t i=0U;i<sizeof(expected);++i)if(actual[i]!=expected[i])return false;
- if(!files.create("/BOOTDIR",0U))return false;
+ if(!read_ok||!close_ok||count!=sizeof(expected))return fs_test_fail("read /BOOT.TXT");
+ for(uint32_t i=0U;i<sizeof(expected);++i)if(actual[i]!=expected[i])return fs_test_fail("compare /BOOT.TXT");
+ write_status("SOSOS: FS TEST: persistent read verified\n");
+ if(!files.create("/BOOTDIR",0U))return fs_test_fail("create /BOOTDIR");
  bool listed=false;
  for(uint32_t i=0U;i<8U;++i){
   sosos::service::filesystem::InfoPayload entry;
   if(!files.list("/",i,&entry))break;
   if(equal_text(entry.name,"BOOTDIR")&&entry.type==1U){listed=true;break;}
  }
- if(!listed||!files.remove("/BOOT.TXT")||!files.remove("/BOOTDIR"))return false;
- if(!files.create("/tmp/BOOT.TXT",1U)||!files.open("/tmp/BOOT.TXT",2U,&handle))return false;
+ if(!listed)return fs_test_fail("list /BOOTDIR");
+ if(!files.remove("/BOOT.TXT"))return fs_test_fail("remove /BOOT.TXT");
+ if(!files.remove("/BOOTDIR"))return fs_test_fail("remove /BOOTDIR");
+ write_status("SOSOS: FS TEST: persistent list/remove verified\n");
+ if(!files.create("/tmp/BOOT.TXT",1U))return fs_test_fail("create /tmp/BOOT.TXT");
+ if(!files.open("/tmp/BOOT.TXT",2U,&handle))return fs_test_fail("open /tmp/BOOT.TXT write");
  static constexpr uint8_t ram_data[3U]={'R','A','M'};
- if(!files.write(handle,0U,ram_data,sizeof(ram_data))||!files.close(handle))return false;
- if(!files.open("/tmp/BOOT.TXT",1U,&handle))return false;
+ if(!files.write(handle,0U,ram_data,sizeof(ram_data)))return fs_test_fail("write /tmp/BOOT.TXT");
+ if(!files.close(handle))return fs_test_fail("close /tmp/BOOT.TXT after write");
+ if(!files.open("/tmp/BOOT.TXT",1U,&handle))return fs_test_fail("open /tmp/BOOT.TXT read");
  uint8_t ram_read[3U]{};count=0U;
  const bool ram_ok=files.read(handle,0U,ram_read,sizeof(ram_read),&count);
  const bool ram_close=files.close(handle);
- if(!ram_ok||!ram_close||count!=sizeof(ram_data))return false;
- for(uint32_t i=0U;i<sizeof(ram_data);++i)if(ram_read[i]!=ram_data[i])return false;
+ if(!ram_ok||!ram_close||count!=sizeof(ram_data))return fs_test_fail("read /tmp/BOOT.TXT");
+ for(uint32_t i=0U;i<sizeof(ram_data);++i)if(ram_read[i]!=ram_data[i])return fs_test_fail("compare /tmp/BOOT.TXT");
  sosos::service::filesystem::InfoPayload ram_entry;
- if(!files.list("/tmp",0U,&ram_entry)||!equal_text(ram_entry.name,"BOOT.TXT")||ram_entry.type!=2U)return false;
- if(!files.remove("/tmp/BOOT.TXT"))return false;
+ if(!files.list("/tmp",0U,&ram_entry)||!equal_text(ram_entry.name,"BOOT.TXT")||ram_entry.type!=2U)return fs_test_fail("list /tmp/BOOT.TXT");
+ if(!files.remove("/tmp/BOOT.TXT"))return fs_test_fail("remove /tmp/BOOT.TXT");
  return true;
 }
 bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
