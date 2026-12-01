@@ -45,6 +45,7 @@ The syscall gate is INT 0x80. The current ABI includes:
 | 24 | InputGrant | Parent delegates raw keyboard access to a direct child |
 | 25 | KeyboardRead | Read up to 32 queued Set-1 scancode bytes with InputRead authority |
 | 26 | IpcRevoke | Revoke a target's endpoint grant; caller must hold Transfer |
+| 27 | MouseRead | Read one UHCI USB HID boot-mouse report; requires delegated input capability |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled.
 
@@ -89,6 +90,7 @@ The BIOS/QEMU test suite exercises:
 13. User UD2 fault containment with expected exit status -14.
 14. Native .sos v1 validation, RX/R/NX/RW/NX segment mappings, Ring 3 entry, initial argv/envp/auxv stack, and child cleanup.
 15. ProcessSpawnSos syscall from a Ring 3 parent, including user argv/envp vectors, blocking WaitProcess, and ReapProcess.
+16. PCI UHCI discovery, QEMU USB HID boot keyboard/mouse enumeration, and USB keyboard QMP input reaching the Ring 3 Console shell.
 
 Host tests additionally cover malformed messages, mailbox bounds, buddy split/coalesce, fragmentation/exhaustion, all slab classes, metadata-cap fallback, heap alignment/ownership, and double-free rejection. Address-space teardown validates page-table and mapped-frame ownership before release.
 
