@@ -42,11 +42,12 @@ command("qmp_capabilities")
 def current_prompt_input():
     with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
         log = stream.read()
-    marker = "SOSOS:/ $ "
+    marker = "SOSOS: BOOT TEST COMPLETE"
     position = log.rfind(marker)
     if position < 0:
         return ""
-    return log[position + len(marker):].split("\n", 1)[0]
+    tail = log[position + len(marker):].lstrip("\r\n")
+    return tail.split("\n", 1)[0].rstrip("\r")
 
 prefix = ""
 for key in ("h", "e", "l", "p"):
