@@ -44,7 +44,9 @@ def current_prompt_input():
         log = stream.read()
     marker = "SOSOS:/ $ "
     position = log.rfind(marker)
-    return "" if position < 0 else log[position + len(marker):].splitlines()[0]
+    if position < 0:
+        return ""
+    return log[position + len(marker):].split("\\n", 1)[0]
 
 prefix = ""
 for key in ("h", "e", "l", "p"):
