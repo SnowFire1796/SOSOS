@@ -87,10 +87,10 @@ void process_task_entry(uint64_t raw) noexcept {
  process_task_finish(*process);
 }
 
-constexpr uint64_t kSosTextBase=0x40000000ULL;
-constexpr uint64_t kSosRodataBase=0x41000000ULL;
-constexpr uint64_t kSosDataBase=0x42000000ULL;
-constexpr uint64_t kSosStackTop=0x80000000ULL;
+constexpr uint64_t kSosTextBase=64ULL * 1024ULL * 1024ULL * 1024ULL;
+constexpr uint64_t kSosRodataBase=kSosTextBase+16ULL*1024ULL*1024ULL;
+constexpr uint64_t kSosDataBase=kSosTextBase+32ULL*1024ULL*1024ULL;
+constexpr uint64_t kSosStackTop=65ULL * 1024ULL * 1024ULL * 1024ULL;
 constexpr uint32_t kSosMaxArguments=8U;
 constexpr uint32_t kSosMaxStringBytes=128U;
 
