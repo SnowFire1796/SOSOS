@@ -48,6 +48,7 @@ for marker in \
   'SOSOS: PASS: Console denied direct storage access' \
   'SOSOS: PASS: Console denied direct keyboard access' \
   'SOSOS: PASS: Ring 3 input service started with delegated keyboard capability' \
+  'SOSOS: PASS: temporary manager capability revoked after Hello' \
   'SOSOS: PASS: Ring 3 console service started' \
   'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
   'SOSOS: PASS: parent-scoped ProcessList exposes only direct child PIDs' \
