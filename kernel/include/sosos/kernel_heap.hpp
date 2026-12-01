@@ -100,8 +100,19 @@ private:
             (slab.next_page != BuddyAllocator::kInvalidPage &&
              !allocator_->contains(slab.next_page)) ||
             (slab.previous_page != BuddyAllocator::kInvalidPage &&
-             !allocator_->contains(slab.previous_page))) return false;
-        return allocator_->page_address(page) != nullptr;
+             !allocator_->contains(slab.previous_page)) ||
+            !allocator_->is_allocated(page, 0U)) return false;
+        uint32_t allocated_count = 0U;
+        for (uint32_t slot = 0U; slot < 128U; ++slot) {
+            const bool allocated = (slab.allocated[slot / 64U] &
+                                    (1ULL << (slot % 64U))) != 0U;
+            if (slot < slab.block_count) {
+                if (allocated) ++allocated_count;
+            } else if (allocated) {
+                return false;
+            }
+        }
+        return allocated_count + slab.free_count == slab.block_count;
     }
 
     void* allocate_slab(uint64_t bytes) noexcept {
@@ -109,7 +120,11 @@ private:
         if (class_index >= kSlabClassCount) return nullptr;
 
         uint32_t page = slab_heads_[class_index];
+        uint32_t visited = 0U;
+        const uint32_t page_limit = allocator_->end_page() -
+                                    allocator_->first_page();
         while (page != BuddyAllocator::kInvalidPage) {
+            if (visited++ >= page_limit) return nullptr;
             uint8_t* base = allocator_->page_address(page);
             if (base == nullptr) return nullptr;
             auto* slab = reinterpret_cast<SlabHeader*>(base);
