@@ -1,7 +1,8 @@
 #!/bin/sh
 set -eu
-objdump=\${1:-llvm-objdump}
+objdump=${1:-llvm-objdump}
 shift
+command -v "$objdump" >/dev/null 2>&1 || { echo "FAIL: objdump tool not found: $objdump" >&2; exit 127; }
 if [ "$#" -eq 0 ]; then
   echo "usage: check_user_elf.sh [objdump] image.elf ..." >&2
   exit 2
