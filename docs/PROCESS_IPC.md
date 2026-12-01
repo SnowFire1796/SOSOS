@@ -90,7 +90,7 @@ The BIOS/QEMU test suite exercises:
 13. User UD2 fault containment with expected exit status -14.
 14. Native .sos v1 validation, RX/R/NX/RW/NX segment mappings, Ring 3 entry, initial argv/envp/auxv stack, and child cleanup.
 15. ProcessSpawnSos syscall from a Ring 3 parent, including user argv/envp vectors, blocking WaitProcess, and ReapProcess.
-16. PCI UHCI discovery, QEMU USB HID boot keyboard/mouse enumeration, and USB keyboard QMP input reaching the Ring 3 Console shell.
+16. PCI UHCI discovery, bounded USB hub enumeration, QEMU USB HID boot keyboard/mouse enumeration, and QMP keyboard plus mouse input reaching the Ring 3 Input service and Console shell.
 
 Host tests additionally cover malformed messages, mailbox bounds, buddy split/coalesce, fragmentation/exhaustion, all slab classes, metadata-cap fallback, heap alignment/ownership, and double-free rejection. Address-space teardown validates page-table and mapped-frame ownership before release.
 
