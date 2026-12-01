@@ -135,6 +135,13 @@ void pmm_init(const BootInfoV1& info) noexcept {
                   static_cast<uint64_t>(info.memory_map_count) * sizeof(E820Entry));
     reserve_range(0x8000U, 0x88000U);
     reserve_range(0x90000U, 0x2000U);\n    reserve_range(0x200000U, 0x200000U);
+    // These virtual windows are repurposed for private user mappings and
+    // guarded kernel stacks; their identity-mapped physical aliases stay free
+    // of PMM allocations in every address space.
+    reserve_range(64ULL * 1024ULL * 1024ULL * 1024ULL,
+                  1ULL * 1024ULL * 1024ULL * 1024ULL);
+    reserve_range(511ULL * 1024ULL * 1024ULL * 1024ULL,
+                  1ULL * 1024ULL * 1024ULL * 1024ULL);
     reserve_range(bitmap_storage_base, kBitmapBytes * 2U);
 
     // Keep allocator metadata outside the buddy arena. The arena itself is a
