@@ -106,11 +106,11 @@ The bootstrap kernel VMM remains the source of supervisor mappings, while the Ad
 
 Services communicate through versioned IPC interfaces. The current bounded implementation validates message lengths and generations, supports blocking/timed send and receive, cancellation, endpoint-right attenuation, and transfer-authorized grant revocation. Init starts and supervises Ring 3 FileSystem, Input, and Console services. Each service sends a versioned Hello message; Init revokes the temporary manager Send grant after registration. Endpoint and per-process grant tables remain fixed-capacity prototypes, not a general object-capability framework.
 
-## 10. Input and hardware-facing services
+## 9. Input and hardware-facing services
 
 The M19 x86-64 BIOS prototype uses a narrow kernel PS/2 bridge: IDT vector 33 handles IRQ1, reads raw Set-1 bytes, and places them in a bounded SPSC queue. The KeyboardRead syscall exposes only queued bytes and requires the parent-delegated InputRead capability. The Ring 3 Input service performs Set-1 decoding and publishes validated ASCII key events over IPC; the Console receives only that event endpoint and has no raw keyboard capability. This is a bootstrap exception to the goal of user-space drivers: the kernel still owns the port-I/O/IRQ bridge, while decoding and event policy are in user space. USB HID, mouse input, alternate layouts, Unicode, generic interrupt delivery, and hot-plug support are not implemented.
 
-## 9. Storage and VFS
+## 10. Storage and VFS
 
 A Virtual File System (VFS) provides a common namespace and operations interface. Filesystem drivers are user-space services where feasible.
 
@@ -121,23 +121,23 @@ Planned filesystems:
 
 A native SOSOS filesystem may be evaluated separately; it is not required for the first bootable milestone.
 
-## 10. Graphics and desktop
+## 11. Graphics and desktop
 
 The graphical stack is a separate user-space subsystem: display and input drivers, compositor, window manager, shell, and native UI toolkit. Initial bring-up should use a simple framebuffer path before hardware-accelerated GPU drivers.
 
-## 11. Networking
+## 12. Networking
 
 Networking is provided by isolated services and drivers. The target includes Ethernet, Wi-Fi, Bluetooth, TCP/IP, DNS, DHCP, and common Internet protocols. Hardware support depends on driver availability and firmware licensing. Networking must not be a prerequisite for booting or using the base system.
 
-## 12. Native applications and packages
+## 13. Native applications and packages
 
 The native application ABI and .sos formats are defined in FORMATS.md. The package manager must validate metadata, dependencies, architecture, permissions, and signatures before installation.
 
-## 13. Compatibility environments
+## 14. Compatibility environments
 
 POSIX, Linux ELF, Windows PE/Win32, DOS, shell scripts, batch scripts, and DEB package handling are separate compatibility workstreams. See COMPATIBILITY.md. A package archive is not itself an executable ABI.
 
-## 14. Explicit non-goals for the first milestone
+## 15. Explicit non-goals for the first milestone
 
 - Full Linux or Windows application compatibility.
 - Full GPU acceleration.
