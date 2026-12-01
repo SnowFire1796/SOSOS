@@ -25,7 +25,7 @@ The Ring 3 Console receives the event channel and retains COM1 serial input as a
 
 - Scans PCI bus 0 functions for a class-code-matched UHCI (USB 1.1) host controller and enables I/O-space and bus mastering.
 - Initializes the controller, frame list, root-port reset/enable sequence, and bounded control-transfer TD chains.
-- Enumerates devices directly attached to the first two root ports, assigns USB addresses, reads device/configuration descriptors, and selects HID boot-protocol keyboard or mouse interfaces with interrupt-IN endpoints.
+- Enumerates devices on the first two root ports and through a bounded, fixed-depth USB hub path; assigns USB addresses, reads device/configuration descriptors, configures hub power/reset, and selects HID boot-protocol keyboard or mouse interfaces with interrupt-IN endpoints.
 - Uses endpoint-specific data toggles and a periodic frame schedule; keyboard and mouse share a conservative interval when both are present.
 - Polls bounded boot reports through UHCI DMA descriptors. USB keyboard usages are converted into Set-1 make/break bytes; mouse buttons and relative X/Y deltas are exposed as bounded reports.
 - The USB path is optional at boot. If no UHCI controller is found, the existing PS/2 and serial paths remain available.
@@ -53,13 +53,13 @@ The Ring 3 Console receives the event channel and retains COM1 serial input as a
 - Host tests cover Set-1 decoding and validation of versioned keyboard/mouse IPC events.
 - Static ABI tests include MouseRead and the complete syscall range.
 - Kernel runtime tests verify that unauthorized IPC grant revocation is rejected and revoked rights no longer work.
-- QEMU acceptance attaches `usb-kbd` and `usb-mouse` to the emulated UHCI controller, requires both HID devices to enumerate, injects `help` + Enter specifically through the USB keyboard with QMP, and checks the shell's output in the serial log.
+- QEMU acceptance attaches `usb-kbd` and `usb-mouse` through the emulated USB hub to the UHCI controller, requires both HID devices to enumerate, injects `help` + Enter specifically through the USB keyboard with QMP, injects relative motion through the USB mouse, and checks both service delivery and shell output in the serial log.
 - The serial acceptance suite also requires the PS/2 bridge, USB host, capability-denial, process, IPC, storage, filesystem, and service-supervision regression markers.
 
 ## Deliberate limits
 
 - USB support is currently UHCI (USB 1.1) only. EHCI handoff/driver support and xHCI (USB 3.x) are not implemented. Systems with UHCI companion controllers may support low/full-speed HID devices through those ports; this is not universal USB-controller support.
-- Enumeration is limited to the first two root ports and directly attached devices. USB hubs, hot-plug, suspend/resume, multiple keyboards/mice, composite-interface selection, and arbitrary HID report descriptors are not implemented.
+- Enumeration is limited to the first two root ports, up to eight downstream ports per hub, and one nested hub level. Hot-plug, suspend/resume, multiple keyboards/mice, composite-interface selection, and arbitrary HID report descriptors are not implemented.
 - Only HID boot-protocol keyboards and mice are supported. Vendor-specific devices, game controllers, touchscreens, tablets, and non-boot HID layouts are outside scope.
 - USB keyboard support is normalized to the existing US Set-1 decoder. The decoder exposes a limited ASCII key set; there are no alternate layouts, Unicode, dead keys, compose sequences, or user-configurable repeat policy.
 - Mouse reports are transported over IPC, but the Console shell does not yet implement pointer interaction or a graphical focus/window system.
@@ -70,7 +70,7 @@ The Ring 3 Console receives the event channel and retains COM1 serial input as a
 
 Milestone 19 is accepted when:
 - PS/2 IRQ1 is installed and the controller initializes.
-- A PCI UHCI controller initializes and QEMU enumerates both a USB HID boot keyboard and mouse.
+- A PCI UHCI controller initializes, enumerates the emulated USB hub, and QEMU enumerates both a USB HID boot keyboard and mouse behind it.
 - Only a parent-authorized process can read normalized keyboard and mouse reports.
 - The Input service starts in Ring 3 and publishes typed events over IPC.
 - Console receives keyboard events, consumes mouse events safely, and is denied direct hardware input access.
