@@ -222,15 +222,24 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  return encode(index,process.generation);
 }
 bool process_run(ProcessHandle handle) noexcept {
- uint32_t index=0U; ProcessSlot* process=nullptr;
- if(!decode(handle,&index,&process)||process->exited) return false;
- const uint32_t generation=process->generation;
- const AddressSpaceHandle space=process->address_space;
- const uint64_t entry_point=process->entry_point;
- const uint64_t user_stack_pointer=process->user_stack_pointer;
+ uint32_t index=0U,generation=0U;AddressSpaceHandle space=0U;
+ uint64_t entry_point=0U,user_stack_pointer=0U;
+ {
+  InterruptGuard guard;
+  ProcessSlot* process=nullptr;
+  if(!decode(handle,&index,&process)||process->exited)return false;
+  generation=process->generation;space=process->address_space;
+  entry_point=process->entry_point;user_stack_pointer=process->user_stack_pointer;
+  process->exit_code=-1;
+ }
  const uint64_t old_rsp0=tss_rsp0();
  if(old_rsp0==0U||!address_space_activate(space)) return false;
- current_slot=index; process->exit_code=-1;
+ {
+  InterruptGuard guard;
+  if(index>=process_capacity||!processes[index].used||
+     processes[index].generation!=generation)return false;
+  current_slot=index;
+ }
  const uint64_t result=sosos_enter_user(entry_point,user_stack_pointer);
  (void)address_space_activate_kernel();
  uint64_t flags;__asm__ volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");
@@ -397,7 +406,7 @@ InterruptFrame* process_wait_dispatch(ProcessHandle handle,InterruptFrame* frame
  bool should_block=false;
  {
   InterruptGuard guard;
-  const uint32_t caller=current_slot==kNoCurrentProcess?0U:processes[current_slot].process_id;
+  const uint32_t caller=(current_slot==kNoCurrentProcess||current_slot>=process_capacity)?0U:processes[current_slot].process_id;
   uint32_t index=0U;ProcessSlot* process=nullptr;
   if(caller==0U||!decode(handle,&index,&process)||process->parent_pid!=caller){
    frame->rax=static_cast<uint64_t>(-2LL);return frame;
