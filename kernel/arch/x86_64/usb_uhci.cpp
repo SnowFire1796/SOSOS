@@ -93,8 +93,8 @@ uint32_t make_token(uint8_t pid,uint8_t address,uint8_t endpoint,bool toggle,uin
 }
 bool run_td_chain(uint32_t count) noexcept {
  if(count==0U||count>kMaxTd)return false;
- control_control_queue_head.horizontal=kTerminate;
- control_control_control_queue_head.element=physical(&transfer_descriptors[0]);
+ control_queue_head.horizontal=kTerminate;
+ control_queue_head.element=physical(&transfer_descriptors[0]);
  frame_schedule_control();
  for(uint32_t spin=0U;spin<12000000U;++spin){
   bool active=false;
@@ -106,7 +106,7 @@ bool run_td_chain(uint32_t count) noexcept {
  }
  for(uint32_t i=0U;i<count;++i)
   if((transfer_descriptors[i].status&kTdErrorMask)!=0U)return false;
- control_control_queue_head.element=kTerminate;
+ control_queue_head.element=kTerminate;
  return true;
 }
 bool control_transfer(uint8_t address,uint8_t max_packet,bool slow,
@@ -265,7 +265,7 @@ bool start_controller() noexcept {
  out16(static_cast<uint16_t>(io_base+kUhciFrameNumber),0U);
  out32(static_cast<uint16_t>(io_base+kUhciFrameBase),physical(frame_list));
  out8(static_cast<uint16_t>(io_base+kUhciSof),0x40U);
- control_control_queue_head.horizontal=kTerminate;control_control_queue_head.element=kTerminate;
+ control_queue_head.horizontal=kTerminate;control_queue_head.element=kTerminate;
  frame_schedule_control();
  out16(static_cast<uint16_t>(io_base+kUhciCommand),0x00C1U);
  delay(500000U);
