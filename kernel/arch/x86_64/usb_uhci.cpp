@@ -64,16 +64,18 @@ void pci_write(uint8_t bus,uint8_t device,uint8_t function,uint8_t offset,uint32
 }
 bool find_uhci() noexcept {
  for(uint8_t dev=0U;dev<32U;++dev){
-  const uint32_t id=pci_read(0U,dev,0U,0U);if(static_cast<uint16_t>(id)==0xFFFFU)continue;
-  const uint32_t class_code=pci_read(0U,dev,0U,8U);
+  for(uint8_t function=0U;function<8U;++function){
+  const uint32_t id=pci_read(0U,dev,function,0U);if(static_cast<uint16_t>(id)==0xFFFFU)continue;
+  const uint32_t class_code=pci_read(0U,dev,function,8U);
   if(((class_code>>24U)&0xFFU)!=0x0CU||((class_code>>16U)&0xFFU)!=0x03U||
      ((class_code>>8U)&0xFFU)!=0x00U)continue;
-  const uint32_t bar=pci_read(0U,dev,0U,0x20U);
+  const uint32_t bar=pci_read(0U,dev,function,0x20U);
   if((bar&1U)==0U)continue;
-  const uint32_t command=pci_read(0U,dev,0U,4U);
-  pci_write(0U,dev,0U,4U,command|0x00000005U);
+  const uint32_t command=pci_read(0U,dev,function,4U);
+  pci_write(0U,dev,function,4U,command|0x00000005U);
   io_base=static_cast<uint16_t>(bar&0xFFFCU);
   if(io_base!=0U)return true;
+  }
  }
  return false;
 }
@@ -120,7 +122,7 @@ bool control_transfer(uint8_t address,uint8_t max_packet,bool slow,
  auto append=[&](uint8_t pid,uint8_t toggle,uint8_t* buffer,uint16_t bytes) noexcept {
   if(count>=kMaxTd)return false;
   Td& td=transfer_descriptors[count];
-  td.link=(count+1U<kMaxTd)?physical(&transfer_descriptors[count+1U]):kTerminate;
+  td.link=(count+1U<kMaxTd)?(physical(&transfer_descriptors[count+1U])|4U):kTerminate;
   td.status=0x19800000U|(slow?(1U<<26U):0U);
   td.token=make_token(pid,address,0U,toggle!=0U,bytes);
   td.buffer=bytes==0U?0U:physical(buffer);
@@ -258,7 +260,7 @@ bool enumerate_port(uint8_t port_number) noexcept {
  return true;
 }
 bool start_controller() noexcept {
- out16(static_cast<uint16_t>(io_base+kUhciCommand),0x0004U);delay(500000U);
+ out16(static_cast<uint16_t>(io_base+kUhciCommand),0x0002U);delay(500000U);
  out16(static_cast<uint16_t>(io_base+kUhciCommand),0U);
  out16(static_cast<uint16_t>(io_base+kUhciStatus),0x003FU);
  out16(static_cast<uint16_t>(io_base+kUhciInterrupt),0U);
@@ -293,7 +295,6 @@ uint32_t poll_endpoint(HidEndpoint& endpoint,QueueHead& qh,Td& td,uint8_t* dma,u
  qh.element=physical(&td);
  endpoint.pending=true;
  return 0U;
-}
 }
 }
 bool usb_uhci_init() noexcept {
