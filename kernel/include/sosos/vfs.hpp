@@ -27,10 +27,10 @@ public:
   for(auto& m:mounts_)if(!m.used){m.used=true;m.context=context;m.ops=ops;for(uint32_t i=0;i<=n;++i)m.prefix[i]=prefix[i];return true;}return false;
  }
  bool unmount(const char* prefix) noexcept {if(prefix==nullptr)return false;for(uint32_t i=0U;i<kVfsMountCapacity;++i)if(mounts_[i].used&&equal(mounts_[i].prefix,prefix)){for(const auto& f:files_)if(f.used&&f.mount_index==i)return false;auto& m=mounts_[i];m.used=false;m.context=nullptr;m.ops={};m.prefix[0]='\0';++m.generation;if(m.generation==0U)m.generation=1U;return true;}return false;}
- bool stat(const char* path,FileInfo* out) const noexcept {const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.stat(m->context,rel,out);}
- bool read(const char* path,uint32_t off,void* out,uint32_t cap,uint32_t* n) const noexcept {const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.read(m->context,rel,off,out,cap,n);}
- bool write(const char* path,uint32_t off,const void* data,uint32_t n) const noexcept {const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.write!=nullptr&&m->ops.write(m->context,rel,off,data,n);}
- bool list(const char* path,uint32_t index,char* name,uint32_t cap,FileInfo* info) const noexcept {const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.list!=nullptr&&m->ops.list(m->context,rel,index,name,cap,info);}
+ bool stat(const char* path,FileInfo* out) const noexcept {if(out==nullptr)return false;const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.stat(m->context,rel,out);}
+ bool read(const char* path,uint32_t off,void* out,uint32_t cap,uint32_t* n) const noexcept {if(n==nullptr||(cap!=0U&&out==nullptr))return false;const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.read(m->context,rel,off,out,cap,n);}
+ bool write(const char* path,uint32_t off,const void* data,uint32_t n) const noexcept {if(n!=0U&&data==nullptr)return false;const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.write!=nullptr&&m->ops.write(m->context,rel,off,data,n);}
+ bool list(const char* path,uint32_t index,char* name,uint32_t cap,FileInfo* info) const noexcept {if(name==nullptr||cap==0U||info==nullptr)return false;const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.list!=nullptr&&m->ops.list(m->context,rel,index,name,cap,info);}
  bool create(const char* path,uint32_t type) const noexcept {const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.create!=nullptr&&m->ops.create(m->context,rel,type);}
  bool remove(const char* path) const noexcept {const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.remove!=nullptr&&m->ops.remove(m->context,rel);}
  FileHandle open(const char* path,uint8_t access) noexcept {
@@ -49,10 +49,12 @@ public:
  }
  bool close(FileHandle handle) noexcept {FileSlot* f=nullptr;if(!decode(handle,nullptr,&f))return false;f->used=false;f->path[0]='\0';++f->generation;if(f->generation==0U)f->generation=1U;return true;}
  bool read(FileHandle handle,uint32_t offset,void* output,uint32_t capacity,uint32_t* bytes) const noexcept {
+  if(bytes==nullptr||(capacity!=0U&&output==nullptr))return false;
   const FileSlot* f=nullptr;if(!decode_const(handle,&f)||(f->access&ReadAccess)==0U||f->mount_index>=kVfsMountCapacity)return false;
   const Mount& m=mounts_[f->mount_index];return m.used&&m.ops.read!=nullptr&&m.ops.read(m.context,f->path,offset,output,capacity,bytes);
  }
  bool write(FileHandle handle,uint32_t offset,const void* input,uint32_t bytes) const noexcept {
+  if(bytes!=0U&&input==nullptr)return false;
   const FileSlot* f=nullptr;if(!decode_const(handle,&f)||(f->access&WriteAccess)==0U||f->mount_index>=kVfsMountCapacity)return false;
   const Mount& m=mounts_[f->mount_index];return m.used&&m.ops.write!=nullptr&&m.ops.write(m.context,f->path,offset,input,bytes);
  }
@@ -66,7 +68,8 @@ private:
  static bool equal(const char* a,const char* b) noexcept {uint32_t i=0;while(a[i]!='\0'&&b[i]!='\0'){if(a[i]!=b[i])return false;++i;}return a[i]==b[i];}
  static bool prefix_match(const char* prefix,const char* path) noexcept {uint32_t i=0;while(prefix[i]!='\0'){if(path[i]!=prefix[i])return false;++i;}return i==1U||path[i]=='\0'||path[i]=='/';}
  static bool relative(const Mount& m,const char* path,const char** out) noexcept {if(path==nullptr||out==nullptr||path[0]!='/')return false;uint32_t n=0;while(m.prefix[n]!='\0')++n;if(!prefix_match(m.prefix,path))return false;*out=(n==1U&&m.prefix[0]=='/')?path:path+n;if(**out=='\0')*out="/";return true;}
- const Mount* resolve(const char* path) const noexcept {if(path==nullptr||path[0]!='/')return nullptr;const Mount* best=nullptr;uint32_t best_len=0U;for(const auto& m:mounts_)if(m.used&&prefix_match(m.prefix,path)){uint32_t n=0;while(m.prefix[n]!='\0')++n;if(n>best_len){best=&m;best_len=n;}}return best;}
+ static bool valid_path(const char* path) noexcept {if(path==nullptr||path[0]!='/')return false;for(uint32_t i=0U;i<kVfsPathBytes;++i)if(path[i]=='\0')return true;return false;}
+ const Mount* resolve(const char* path) const noexcept {if(!valid_path(path))return nullptr;const Mount* best=nullptr;uint32_t best_len=0U;for(const auto& m:mounts_)if(m.used&&prefix_match(m.prefix,path)){uint32_t n=0;while(m.prefix[n]!='\0')++n;if(n>best_len){best=&m;best_len=n;}}return best;}
 };
 }
 #endif
