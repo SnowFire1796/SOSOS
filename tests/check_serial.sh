@@ -17,6 +17,7 @@ for marker in \
   'SOSOS: kernel GDT and TSS installed' \
   'SOSOS: PASS: TSS descriptor and TR validated' \
   'SOSOS: IDT initialized' \
+  'SOSOS: PASS: PS/2 keyboard controller and IRQ1 input path initialized' \
   'SOSOS: PASS: IDT IST assignments validated' \
   'SOSOS: PASS: per-thread kernel stacks, guard pages, and TSS.RSP0' \
   'SOSOS: PASS: dynamic thread create/suspend/resume/terminate' \
@@ -45,6 +46,8 @@ for marker in \
   'SOSOS: PASS: FAT32 INIT.SOS loaded from ATA PIO disk' \
   'SOSOS: PASS: Ring 3 console service started' \
   'SOSOS: PASS: Console denied direct storage access' \
+  'SOSOS: PASS: Console denied direct keyboard access' \
+  'SOSOS: PASS: Ring 3 input service started with delegated keyboard capability' \
   'SOSOS: PASS: Ring 3 console service started' \
   'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
   'SOSOS: PASS: parent-scoped ProcessList exposes only direct child PIDs' \
@@ -54,8 +57,8 @@ for marker in \
   'SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution' \
   'SOSOS: PASS: disk-loaded sample application executed' \
   'SOSOS: PASS: FileSystem crash, reap, restart, and recovery' \
-  'SOSOS: PASS: Ring 3 system manager registered filesystem and console services' \
-  'help ls cd cat mkdir write run ps' \\
+  'SOSOS: PASS: Ring 3 system manager registered filesystem, input, and console services' \
+  'help ls cd cat mkdir write run ps' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
     echo "FAIL: missing serial marker: $marker" >&2
