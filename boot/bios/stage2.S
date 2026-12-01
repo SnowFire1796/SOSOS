@@ -48,7 +48,7 @@ loaded:
     movl $0, map_count
     xorl %ebx, %ebx
 e820_next:
-    cmpw $32, map_count
+    cmpw $256, map_count
     jae e820_error
     movl $0xe820, %eax
     movl $0x534d4150, %edx
