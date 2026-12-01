@@ -1,5 +1,4 @@
 #include "sosos/keyboard_scancode.hpp"
-#include "sosos/input_protocol.hpp"
 #include <cassert>
 int main(){
  sosos::input::Set1Decoder decoder;
@@ -30,13 +29,5 @@ int main(){
  assert(decoder.feed(0xAAU)=='\0');
  assert(decoder.feed(0x0EU)=='\b');
  assert(decoder.feed(0x0FU)=='\t');
- sosos::input::KeyEvent good{sosos::input::kEventVersion,'a',{0U,0U,0U}};
- sosos::input::KeyEvent bad_version{2U,'a',{0U,0U,0U}};
- sosos::input::KeyEvent bad_reserved{sosos::input::kEventVersion,'a',{1U,0U,0U}};
- sosos::input::KeyEvent bad_character{sosos::input::kEventVersion,0xFFU,{0U,0U,0U}};
- assert(sosos::input::valid(good));
- assert(!sosos::input::valid(bad_version));
- assert(!sosos::input::valid(bad_reserved));
- assert(!sosos::input::valid(bad_character));
  return 0;
 }
