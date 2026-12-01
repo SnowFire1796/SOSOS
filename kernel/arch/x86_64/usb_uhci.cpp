@@ -15,7 +15,7 @@ struct alignas(16) Td { uint32_t link,status,token,buffer; };
 struct alignas(16) QueueHead { uint32_t horizontal,element; };
 struct SetupPacket { uint8_t type,request;uint16_t value,index,length; } __attribute__((packed));
 struct HidEndpoint {
- bool present{false};bool pending{false};bool slow{false};
+ bool present{false};bool pending{false};bool slow{false};bool toggle{false};
  uint8_t address{0U},interval{1U},packet{8U},device{0U},interface_number{0U};
  uint16_t last_frame{0U};
  uint8_t report[8U]{};
@@ -52,6 +52,15 @@ inline uint16_t in16(uint16_t port) noexcept {uint16_t v;__asm__ volatile("inw %
 inline void out32(uint16_t port,uint32_t value) noexcept {__asm__ volatile("outl %0,%1"::"a"(value),"Nd"(port));}
 inline uint32_t in32(uint16_t port) noexcept {uint32_t v;__asm__ volatile("inl %1,%0":"=a"(v):"Nd"(port));return v;}
 void delay(uint32_t count) noexcept {for(uint32_t i=0U;i<count;++i)__asm__ volatile("pause");}
+bool wait_frames(uint16_t count) noexcept {
+ const uint16_t start=static_cast<uint16_t>(in16(static_cast<uint16_t>(io_base+kUhciFrameNumber))&0x03FFU);
+ for(uint32_t spin=0U;spin<100000000U;++spin){
+  const uint16_t now=static_cast<uint16_t>(in16(static_cast<uint16_t>(io_base+kUhciFrameNumber))&0x03FFU);
+  if(static_cast<uint16_t>((now-start)&0x03FFU)>=count)return true;
+  __asm__ volatile("pause");
+ }
+ return false;
+}
 uint32_t physical(const void* pointer) noexcept {return static_cast<uint32_t>(reinterpret_cast<uint64_t>(pointer));}
 uint32_t pci_read(uint8_t bus,uint8_t device,uint8_t function,uint8_t offset) noexcept {
  const uint32_t address=0x80000000U|(static_cast<uint32_t>(bus)<<16U)|
@@ -221,10 +230,10 @@ void decode_keyboard_report(const uint8_t* report) noexcept {
 bool enumerate_port(uint8_t port_number) noexcept {
  const uint16_t port=static_cast<uint16_t>(io_base+kUhciPort1+static_cast<uint16_t>(port_number)*2U);
  uint16_t status=in16(port);if((status&1U)==0U)return false;
- out16(port,0x0200U);delay(500000U);out16(port,0U);delay(500000U);
+ out16(port,0x0200U);if(!wait_frames(50U))return false;out16(port,0U);if(!wait_frames(10U))return false;
  status=in16(port);
  if((status&1U)==0U)return false;
- out16(port,static_cast<uint16_t>(status|0x0004U));delay(100000U);
+ out16(port,0x0004U);if(!wait_frames(10U))return false;
  status=in16(port);if((status&0x0004U)==0U)return false;
  low_speed=(status&0x0100U)!=0U;
  uint8_t first[8U]{};
@@ -232,7 +241,7 @@ bool enumerate_port(uint8_t port_number) noexcept {
  const uint8_t packet=first[7U];if(packet!=8U&&packet!=16U&&packet!=32U&&packet!=64U)return false;
  const uint8_t address=device_address++;
  if(!set_address(address,low_speed))return false;
- delay(100000U);
+ if(!wait_frames(2U))return false;
  uint8_t device_desc[18U]{};
  if(!get_descriptor(address,packet,low_speed,1U,0U,device_desc,18U))return false;
  uint8_t config_head[9U]{};
@@ -295,6 +304,7 @@ uint32_t poll_endpoint(HidEndpoint& endpoint,Td& td,uint8_t* dma,uint8_t* output
   const uint32_t status=td.status;
   endpoint.pending=false;endpoint.last_frame=frame;
   if((status&kTdErrorMask)!=0U)return 0U;
+  endpoint.toggle=!endpoint.toggle;
   uint32_t actual=(status&0x7FFU)+1U;if(actual>endpoint.packet)actual=endpoint.packet;
   if(actual>capacity)actual=capacity;
   for(uint32_t i=0U;i<actual;++i)output[i]=dma[i];
@@ -304,7 +314,7 @@ uint32_t poll_endpoint(HidEndpoint& endpoint,Td& td,uint8_t* dma,uint8_t* output
  if((frame%interval)!=0U||frame==endpoint.last_frame)return 0U;
  endpoint.last_frame=frame;
  td.link=kTerminate;td.status=0x19800000U|(endpoint.slow?(1U<<26U):0U);
- td.token=make_token(kPidIn,endpoint.device,static_cast<uint8_t>(endpoint.address&0x0FU),true,endpoint.packet);
+ td.token=make_token(kPidIn,endpoint.device,static_cast<uint8_t>(endpoint.address&0x0FU),endpoint.toggle,endpoint.packet);
  td.buffer=physical(dma);
  endpoint.pending=true;
  return 0U;
