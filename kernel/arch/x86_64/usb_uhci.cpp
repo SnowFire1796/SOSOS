@@ -295,9 +295,7 @@ bool enumerate_device(uint8_t address,bool slow,uint8_t depth) noexcept {
    have_interface=interface_class==3U&&
     ((interface_subclass==1U&&(interface_protocol==1U||interface_protocol==2U))||
      (interface_subclass==0U&&interface_protocol==0U));
-   usb_log_value("interface class/sub/proto = ",(static_cast<uint32_t>(interface_class)<<16U)|(static_cast<uint32_t>(interface_subclass)<<8U)|interface_protocol);
   }else if(type==5U&&length>=7U){
-   usb_log_value("endpoint address/attributes/packet = ",(static_cast<uint32_t>(config[offset+2U])<<16U)|(static_cast<uint32_t>(config[offset+3U])<<8U)|config[offset+4U]);
    if(have_interface&&(config[offset+2U]&0x80U)!=0U&&(config[offset+3U]&3U)==3U){
     found_address=config[offset+2U];found_packet=static_cast<uint8_t>(config[offset+4U]);
     found_interval=config[offset+6U];found_protocol=interface_protocol;found_subclass=interface_subclass;found_interface=interface_number;
