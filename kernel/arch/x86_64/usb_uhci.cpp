@@ -37,7 +37,6 @@ uint16_t io_base=0U;
 uint8_t device_address=1U;
 bool controller_ready=false;
 bool periodic_enabled=false;
-bool low_speed=false;
 HidEndpoint keyboard_endpoint{},mouse_endpoint{};
 uint8_t scan_queue[128U]{};
 uint32_t scan_head=0U,scan_tail=0U;
