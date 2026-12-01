@@ -56,18 +56,18 @@ Exit criteria:
 An experimental x86-64 process/IPC path is implemented and exercised by QEMU BIOS acceptance: separate address-space roots, CPL3 entry, page-table-checked user copies, preemptively scheduled tasks, ProcessSpawn/WaitProcess/ReapProcess, blocking and timed IPC send/receive, Cancel-capability-gated cancellation, attenuating endpoint-right transfer, endpoint close/revocation, process cleanup, and synchronous CPL3 exception containment. This remains a bounded prototype.
 
 Remaining deliverables:
-- ELF loading, relocations, PIE, dynamic linking, and shared-library resolution. The experimental fixed-layout native .sos v1 loader and initial argv/envp stack are now present; they remain x86-64-only and in-memory.
+- ELF loading, relocations, PIE, dynamic linking, and shared-library resolution. The fixed-layout native .sos v1 loader and argv/envp/auxv stack are present; Ring 3 Init can load a disk-backed image through FileSystem IPC and spawn it. The executable ABI remains x86-64-only and fixed-layout.
 - Richer parent/child supervision and resource ownership beyond the fixed process manager.
 - Queue backpressure policy, per-process memory/CPU quotas, IPC denial-of-service controls, and timed-send/cancellation race hardening.
 - A general capability object model, endpoint ownership, user-space grant creation/management, and object handles. Current Send/Receive/Transfer/Cancel grants remain narrow prototype mechanisms.
-- Minimal service manager and init process, including service restart policy.
+- General service discovery, dependency ordering, resource ownership, health policy, and restart coordination beyond the bounded Init/FileSystem/Input/Console prototype.
 - Resource limits, audit events, broader fault recovery, SMP-safe synchronization, and remote TLB shootdown.
 
 Exit criteria:
 - QEMU tests demonstrate that unprivileged processes cannot access the tested supervisor and peer-private pages through the current mapping/copy paths.
 - Unauthorized endpoint Send/Receive operations, revoked grants, closed endpoints, and stale endpoint generations are rejected in the current adversarial test path.
 - Concurrent user-process tasks are preemptively scheduled, a receiver blocks and wakes on send, and terminated test processes are reaped safely.
-- A service can fail and restart without requiring a kernel reboot, where its dependencies permit; this remains unimplemented.
+- M18 QEMU acceptance demonstrates FileSystem user-fault containment, reap, and bounded restart without a kernel reboot. Dependency-aware recovery across arbitrary services and shared resources remains future work.
 
 ## Phase 4 — User-space drivers and core services
 
