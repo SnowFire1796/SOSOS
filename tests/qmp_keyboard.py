@@ -46,7 +46,7 @@ def current_prompt_input():
     position = log.rfind(marker)
     if position < 0:
         return ""
-    return log[position + len(marker):].split("\\n", 1)[0]
+    return log[position + len(marker):].split("\n", 1)[0]
 
 prefix = ""
 for key in ("h", "e", "l", "p"):
