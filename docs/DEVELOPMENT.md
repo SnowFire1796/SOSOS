@@ -86,4 +86,4 @@ This implementation has one active address space and uses local INVLPG only. It 
 
 ## Reproducibility
 
-The image builder is deterministic for identical toolchain output. Build artifacts live under build/ and are ignored by Git. Record Clang, LLD, and QEMU versions when publishing test results. A successful ELF/image build is not equivalent to a successful emulator boot; only the serial-marker QEMU test demonstrates the latter. The QEMU acceptance test also requires a working local QMP UNIX socket so it can inject a real emulated keyboard sequence.
+The image builder is deterministic for identical toolchain output. Build artifacts live under build/ and are ignored by Git. Record Clang, LLD, and QEMU versions when publishing test results. A successful ELF/image build is not equivalent to a successful emulator boot; only the serial-marker QEMU test demonstrates the latter. The QEMU acceptance test also requires a working local QMP UNIX socket. It attaches an emulated UHCI USB HID keyboard and mouse, injects a keyboard sequence specifically through the USB keyboard, and checks the resulting Console shell output.
