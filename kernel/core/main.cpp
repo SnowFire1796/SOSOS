@@ -168,6 +168,11 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: IDT initialized\n");
+    if(!sosos::keyboard_init()){
+        sosos::serial_write("SOSOS: FATAL: PS/2 keyboard controller initialization failed\n");
+        sosos::halt_forever();
+    }
+    sosos::serial_write("SOSOS: PASS: PS/2 keyboard controller and IRQ1 input path initialized\n");
     sosos::serial_write("SOSOS: PASS: IDT IST assignments validated\n");
     sosos::serial_write("SOSOS: initializing dynamic VMM\n");
     if (!sosos::vmm_init()) {
@@ -282,7 +287,7 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::serial_write("SOSOS: FAIL: Init service startup, child supervision, or reap failed\n");
         sosos::halt_forever();
     }
-    sosos::serial_write("SOSOS: PASS: Ring 3 Init spawned console service, waited, and reaped child\n");
+    sosos::serial_write("SOSOS: PASS: Ring 3 Init spawned input and console services, waited, and reaped children\n");
     sosos::serial_write("SOSOS: BOOT TEST COMPLETE\n");
     sosos::halt_forever();
 }
@@ -291,6 +296,11 @@ extern "C" sosos::InterruptFrame* interrupt_dispatch(
     sosos::InterruptFrame* frame, uint64_t vector) noexcept {
     if (vector == 128U) {
         return sosos::syscall_dispatch(frame);
+    }
+    if (vector == 33U) {
+        sosos::keyboard_interrupt();
+        __asm__ volatile("outb %0, %1" : : "a"(static_cast<uint8_t>(0x20)), "Nd"(static_cast<uint16_t>(0x20)));
+        return frame;
     }
     if (vector == 32U) {
         sosos::InterruptFrame* next_frame = sosos::scheduler_timer_interrupt(frame);
