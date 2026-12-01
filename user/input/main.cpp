@@ -40,7 +40,6 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   uint8_t scan_codes[16U]{};
   const auto read=sosos::user::keyboard_read(scan_codes,static_cast<uint32_t>(sizeof(scan_codes)));
   if(!read.ok())return 23;
-  if(read.value==0){(void)sosos::user::yield();continue;}
   for(uint32_t i=0U;i<static_cast<uint32_t>(read.value);++i){
    const char character=decoder.feed(scan_codes[i]);
    if(character=='\0')continue;
@@ -66,5 +65,6 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    }
    if(!sent)return 25;
   }
+  if(read.value==0&&(!mouse_result.ok()||mouse_result.value==0))(void)sosos::user::yield();
  }
 }
