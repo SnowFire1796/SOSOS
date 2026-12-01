@@ -133,10 +133,13 @@ def package(data: bytes, stack_pages: int = 2) -> bytes:
         raise ValueError("read-only sections exceed SOSOS v1 limits")
     if len(initialized) + len(bss) > MAX_DATA_BSS:
         raise ValueError("writable sections exceed SOSOS v1 limits")
-    if bss and data_sections and bss_address < data_address + len(initialized):
-        raise ValueError("BSS overlaps initialized writable data")
-    if bss and data_sections and bss_address != data_address + len(initialized):
-        raise ValueError("BSS must immediately follow initialized writable data")
+    if bss and data_sections:
+        initialized_end = data_address + len(initialized)
+        if bss_address < initialized_end:
+            raise ValueError("BSS overlaps initialized writable data")
+        # Preserve virtual-address gaps as zero-filled writable bytes so the
+        # loader can place BSS immediately after the packaged data segment.
+        initialized += bytes(bss_address - initialized_end)
     if bss and not data_sections:
         data_address = bss_address
 
