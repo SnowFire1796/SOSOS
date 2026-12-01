@@ -39,16 +39,34 @@ def command(execute, arguments=None):
             raise RuntimeError(response["error"])
 
 command("qmp_capabilities")
-for key in ("h", "e", "l", "p", "ret"):
-    command("input-send-event", {"device": "usb-kbd", "events": [
-        {"type": "key", "data": {"key": {"type": "qcode", "data": key}, "down": True}}
-    ]})
-    time.sleep(0.15)
-    command("input-send-event", {"device": "usb-kbd", "events": [
-        {"type": "key", "data": {"key": {"type": "qcode", "data": key}, "down": False}}
-    ]})
-    time.sleep(0.15)
-command("input-send-event", {"device": "usb-mouse", "events": [
+def current_prompt_input():
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        log = stream.read()
+    marker = "SOSOS:/ $ "
+    position = log.rfind(marker)
+    return "" if position < 0 else log[position + len(marker):].splitlines()[0]
+
+prefix = ""
+for key in ("h", "e", "l", "p"):
+    prefix += key
+    command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 250})
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline and not current_prompt_input().endswith(prefix):
+        time.sleep(0.05)
+    if not current_prompt_input().endswith(prefix):
+        raise SystemExit(f"FAIL: USB keyboard did not deliver key sequence {prefix!r}")
+
+command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 250})
+deadline = time.monotonic() + 3.0
+while time.monotonic() < deadline:
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        if "help ls cd cat mkdir write run ps" in stream.read():
+            break
+    time.sleep(0.05)
+else:
+    raise SystemExit("FAIL: USB keyboard Enter did not execute the help command")
+
+command("input-send-event", {"events": [
     {"type": "rel", "data": {"axis": "x", "value": 18}},
     {"type": "rel", "data": {"axis": "y", "value": -9}},
 ]})
