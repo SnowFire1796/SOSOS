@@ -274,7 +274,7 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
             stress_spaces[i]=sosos::address_space_create();
             if(stress_spaces[i]==0U){stress_ok=false;break;}
             for(uint32_t page_index=0U;page_index<70U;++page_index){
-                const uint64_t address=sosos::kUserCodeAddress+0x100000ULL+
+                const uint64_t address=0x1000000000ULL+0x100000ULL+
                     static_cast<uint64_t>(page_index)*sosos::vmm::kPageSize;
                 if(!sosos::address_space_allocate_page(stress_spaces[i],address,as_permissions)){
                     stress_ok=false;break;
