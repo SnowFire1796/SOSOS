@@ -295,7 +295,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
    ++console_restarts;write_status("SOSOS: WARN: console service exited; restarting\n");
    while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
           "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),static_cast<uint64_t>(manager.value),
-          static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry)){
+          static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry,static_cast<uint64_t>(events.value),kReceiveRight)){
     if(++console_restarts>=3U){write_status("SOSOS: WARN: console restart budget exhausted\n");for(;;)delay(10000U);}
     delay(100000U);
    }
