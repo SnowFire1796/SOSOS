@@ -327,6 +327,8 @@ bool user_process_ipc_self_test() noexcept {
     !ipc::revoke(endpoint2,cap_source_pid,cap_target_pid)||
     ipc::send(endpoint2,cap_target_pid,delegated))return false;
  serial_write("SOSOS: PASS: transfer-authorized IPC grant revocation and denial\n");
+ // Re-grant explicitly so the following quota test starts with one occupied slot.
+ if(!ipc::grant(endpoint2,cap_target_pid,ipc::Send))return false;
  const uint64_t quota_a=ipc::create_endpoint(),quota_b=ipc::create_endpoint(),quota_c=ipc::create_endpoint(),quota_d=ipc::create_endpoint();
  if(quota_a==0U||quota_b==0U||quota_c==0U||quota_d==0U||
     !ipc::grant(quota_a,cap_target_pid,ipc::Send)||
