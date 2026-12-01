@@ -4,12 +4,12 @@
 namespace sosos {
 namespace {
 using namespace vmm;
-constexpr uint64_t kDirectMapLimit = 0x40000000ULL;
-constexpr uint64_t kPhysicalLimit = 0x100000000ULL;
+constexpr uint64_t kDirectMapLimit = 64ULL * 1024ULL * 1024ULL * 1024ULL;
+constexpr uint64_t kPhysicalLimit = 64ULL * 1024ULL * 1024ULL * 1024ULL;
 constexpr uint64_t kBootstrapPml4 = 0x90000ULL;
 constexpr uint64_t kBootstrapPdpt = 0x91000ULL;
 constexpr uint64_t kBootstrapPd = 0x92000ULL;
-constexpr uint64_t kBootstrapTableEnd = 0x93000ULL;
+constexpr uint64_t kBootstrapTableEnd = 0xD2000ULL;
 constexpr uint64_t kKernelRegionEnd = 0x200000ULL;
 constexpr uint64_t kInterruptFlag = 1ULL << 9U;
 constexpr uint64_t kCr0WriteProtect = 1ULL << 16U;
