@@ -9,8 +9,8 @@ QEMU ?= qemu-system-x86_64
 CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -mgeneral-regs-only -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -fno-unwind-tables -fno-asynchronous-unwind-tables -mno-red-zone -mcmodel=kernel -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Ikernel/include
 ASFLAGS := --target=x86_64-elf -ffreestanding -fno-pic -fno-pie
 USER_CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -mgeneral-regs-only -mno-red-zone -mcmodel=small -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include -Ikernel/include
-KERNEL_OBJS := $(BUILD_DIR)/entry.o $(BUILD_DIR)/gdt.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/tss.o $(BUILD_DIR)/main.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/idt.o $(BUILD_DIR)/pit.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/process.o $(BUILD_DIR)/ipc.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/user_runtime.o $(BUILD_DIR)/sos_runtime.o $(BUILD_DIR)/ata_pio.o $(BUILD_DIR)/storage_service.o $(BUILD_DIR)/memory.o $(BUILD_DIR)/user_entry.o $(BUILD_DIR)/init_image.o
-.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-service-registry test-file-service-protocol test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 test-service-registry verify-user toolchain-info
+KERNEL_OBJS := $(BUILD_DIR)/entry.o $(BUILD_DIR)/gdt.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/keyboard.o $(BUILD_DIR)/tss.o $(BUILD_DIR)/main.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/idt.o $(BUILD_DIR)/pit.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/process.o $(BUILD_DIR)/ipc.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/user_runtime.o $(BUILD_DIR)/sos_runtime.o $(BUILD_DIR)/ata_pio.o $(BUILD_DIR)/storage_service.o $(BUILD_DIR)/memory.o $(BUILD_DIR)/user_entry.o $(BUILD_DIR)/init_image.o
+.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-service-registry test-file-service-protocol test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 test-keyboard-scancode test-service-registry verify-user toolchain-info
 all: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
 $(BUILD_DIR):
 	mkdir -p $@
@@ -20,6 +20,8 @@ $(BUILD_DIR)/gdt.o: kernel/arch/x86_64/gdt.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/interrupts.o: kernel/arch/x86_64/interrupts.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
+$(BUILD_DIR)/keyboard.o: kernel/arch/x86_64/keyboard.cpp kernel/include/sosos/keyboard.hpp | $(BUILD_DIR)
+	$(CLANGXX) $(CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/ata_pio.o: kernel/arch/x86_64/ata_pio.cpp kernel/include/sosos/ata_pio.hpp kernel/include/sosos/block_device.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/user_entry.o: kernel/arch/x86_64/user_entry.S | $(BUILD_DIR)
@@ -34,7 +36,13 @@ $(BUILD_DIR)/sample.elf: $(BUILD_DIR)/sample.o $(BUILD_DIR)/user_crt0.o $(BUILD_
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/sample.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
 $(BUILD_DIR)/sample.sos: $(BUILD_DIR)/sample.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@
-$(BUILD_DIR)/console.o: user/console/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/file_client.hpp user/include/sosos/file_service_protocol.hpp user/include/sosos/shell_runtime.hpp kernel/include/sosos/vfs.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/input.o: user/input/main.cpp user/include/sosos/runtime.hpp user/include/sosos/keyboard_scancode.hpp user/include/sosos/input_protocol.hpp user/include/sosos/service_protocol.hpp | $(BUILD_DIR)
+	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
+$(BUILD_DIR)/input.elf: $(BUILD_DIR)/input.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
+	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/input.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
+$(BUILD_DIR)/input.sos: $(BUILD_DIR)/input.elf tools/mk_sos.py
+	python3 tools/mk_sos.py $< $@
+$(BUILD_DIR)/console.o: user/console/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/file_client.hpp user/include/sosos/file_service_protocol.hpp user/include/sosos/shell_runtime.hpp user/include/sosos/input_protocol.hpp kernel/include/sosos/vfs.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/console.elf: $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
@@ -48,7 +56,7 @@ $(BUILD_DIR)/filesystem.sos: $(BUILD_DIR)/filesystem.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@ --stack-pages=12
 $(BUILD_DIR)/init.o: user/init/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/service_registry.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
-$(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos | $(BUILD_DIR)
+$(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos $(BUILD_DIR)/input.sos | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/init.elf: $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
@@ -91,11 +99,15 @@ $(BUILD_DIR)/test-vmm-paging: tests/test_vmm_paging.cpp kernel/include/sosos/vmm
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-vmm-paging: $(BUILD_DIR)/test-vmm-paging
 	$(BUILD_DIR)/test-vmm-paging
-test-static: verify-user test-service-registry test-file-service-protocol test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image
+test-static: verify-user test-keyboard-scancode test-service-registry test-file-service-protocol test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image
 	python3 -m unittest discover -s tests -p 'test_*.py' -v
 test-qemu: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
 	command -v $(QEMU) >/dev/null || { echo 'QEMU is required for test-qemu' >&2; exit 127; }
-	timeout 30s $(QEMU) -machine pc,accel=tcg -cpu qemu64 -m 128M -drive format=raw,file=$(BUILD_DIR)/sosos.img -drive if=ide,index=1,format=raw,file=$(BUILD_DIR)/storage.img -display none -monitor none -serial file:$(BUILD_DIR)/serial.log -no-reboot -no-shutdown -d int,cpu_reset -D $(BUILD_DIR)/qemu-debug.log || test $$? -eq 124
+	rm -f $(BUILD_DIR)/qmp.sock $(BUILD_DIR)/serial.log
+	timeout 30s $(QEMU) -machine pc,accel=tcg -cpu qemu64 -m 128M -drive format=raw,file=$(BUILD_DIR)/sosos.img -drive if=ide,index=1,format=raw,file=$(BUILD_DIR)/storage.img -display none -monitor none -qmp unix:$(BUILD_DIR)/qmp.sock,server=on,wait=off -serial file:$(BUILD_DIR)/serial.log -no-reboot -no-shutdown -d int,cpu_reset -D $(BUILD_DIR)/qemu-debug.log &
+	qemu_pid=$!; trap 'kill $qemu_pid 2>/dev/null || true; wait $qemu_pid 2>/dev/null || true' EXIT; \
+	python3 tests/qmp_keyboard.py $(BUILD_DIR)/qmp.sock $(BUILD_DIR)/serial.log; \
+	sleep 0.3; kill $qemu_pid 2>/dev/null || true; wait $qemu_pid 2>/dev/null || true; trap - EXIT; \
 	sh tests/check_serial.sh $(BUILD_DIR)/serial.log
 test: test-static test-qemu
 toolchain-info:
@@ -121,6 +133,11 @@ $(BUILD_DIR)/test-thread-handle: tests/test_thread_handle.cpp kernel/include/sos
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-thread-handle: $(BUILD_DIR)/test-thread-handle
 	$(BUILD_DIR)/test-thread-handle
+$(BUILD_DIR)/test-keyboard-scancode: tests/test_keyboard_scancode.cpp user/include/sosos/keyboard_scancode.hpp user/include/sosos/input_protocol.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include $< -o $@
+test-keyboard-scancode: $(BUILD_DIR)/test-keyboard-scancode
+	$(BUILD_DIR)/test-keyboard-scancode
+
 $(BUILD_DIR)/test-user-abi: tests/test_user_abi.cpp kernel/include/sosos/user_abi.hpp | $(BUILD_DIR)
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-user-abi: $(BUILD_DIR)/test-user-abi
@@ -188,5 +205,5 @@ test-shell-runtime: $(BUILD_DIR)/test-shell-runtime
 	$(BUILD_DIR)/test-shell-runtime
 
 .PHONY: verify-user
-verify-user: $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf $(BUILD_DIR)/filesystem.elf
-	sh tests/check_user_elf.sh $(OBJDUMP) $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf $(BUILD_DIR)/filesystem.elf
+verify-user: $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf $(BUILD_DIR)/filesystem.elf $(BUILD_DIR)/input.elf
+	sh tests/check_user_elf.sh $(OBJDUMP) $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf $(BUILD_DIR)/filesystem.elf $(BUILD_DIR)/input.elf
