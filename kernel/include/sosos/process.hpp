@@ -5,10 +5,10 @@
 #include "sosos/interrupt_frame.hpp"
 namespace sosos {
 using ProcessHandle = uint64_t;
-inline constexpr uint64_t kUserCodeAddress = 0x40000000ULL;
-inline constexpr uint64_t kUserDataAddress = 0x40001000ULL;
-inline constexpr uint64_t kUserStackAddress = 0x40002000ULL;
-inline constexpr uint64_t kUserSecretAddress = 0x40003000ULL;
+inline constexpr uint64_t kUserCodeAddress = 64ULL * 1024ULL * 1024ULL * 1024ULL;
+inline constexpr uint64_t kUserDataAddress = kUserCodeAddress + 0x1000ULL;
+inline constexpr uint64_t kUserStackAddress = kUserCodeAddress + 0x2000ULL;
+inline constexpr uint64_t kUserSecretAddress = kUserCodeAddress + 0x3000ULL;
 ProcessHandle process_create(const uint8_t* image, uint64_t image_size,
                              bool map_private_secret, bool expect_isolation_fault) noexcept;
 bool process_run(ProcessHandle handle) noexcept;
