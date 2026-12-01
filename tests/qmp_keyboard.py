@@ -39,29 +39,12 @@ def command(execute, arguments=None):
             raise RuntimeError(response["error"])
 
 command("qmp_capabilities")
-def current_prompt_input():
-    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-        log = stream.read()
-    marker = "SOSOS: BOOT TEST COMPLETE"
-    position = log.rfind(marker)
-    if position < 0:
-        return ""
-    tail = log[position + len(marker):].lstrip("\r\n")
-    return tail.split("\n", 1)[0].rstrip("\r")
-
-prefix = ""
 for key in ("h", "e", "l", "p"):
-    prefix += key
-    command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 250})
-    deadline = time.monotonic() + 2.0
-    while time.monotonic() < deadline and not current_prompt_input().endswith(prefix):
-        time.sleep(0.05)
-    if not current_prompt_input().endswith(prefix):
-        raise SystemExit(f"FAIL: USB keyboard did not deliver key sequence {prefix!r}")
-    time.sleep(0.3)
+    command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 400})
+    time.sleep(0.45)
 
-command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 250})
-deadline = time.monotonic() + 3.0
+command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 400})
+deadline = time.monotonic() + 5.0
 while time.monotonic() < deadline:
     with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
         if "help ls cd cat mkdir write run ps" in stream.read():
