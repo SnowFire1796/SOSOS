@@ -181,8 +181,14 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         if(!process_has_input_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
         if(frame->rsi==0U||frame->rsi>32U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         uint8_t bytes[32U];
-        uint32_t count=keyboard_read_scancodes(bytes,static_cast<uint32_t>(frame->rsi));
-        if(count==0U)count=usb_keyboard_read_scancodes(bytes,static_cast<uint32_t>(frame->rsi));
+        uint32_t count=0U;
+        if(usb_uhci_keyboard_present()){
+            uint8_t legacy_bytes[32U];
+            (void)keyboard_read_scancodes(legacy_bytes,static_cast<uint32_t>(sizeof(legacy_bytes)));
+            count=usb_keyboard_read_scancodes(bytes,static_cast<uint32_t>(frame->rsi));
+        }else{
+            count=keyboard_read_scancodes(bytes,static_cast<uint32_t>(frame->rsi));
+        }
         if(count!=0U&&!process_copy_to_user(frame->rdi,bytes,count)){
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
