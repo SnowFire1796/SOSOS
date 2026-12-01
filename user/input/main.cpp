@@ -44,14 +44,27 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   for(uint32_t i=0U;i<static_cast<uint32_t>(read.value);++i){
    const char character=decoder.feed(scan_codes[i]);
    if(character=='\0')continue;
-   sosos::input::KeyEvent event{sosos::input::kEventVersion,
-    static_cast<uint8_t>(character),{0U,0U,0U}};
+   sosos::input::InputEvent event{sosos::input::kEventVersion,
+    sosos::input::EventType::Key,static_cast<uint8_t>(character),0U,0U,0,0};
    bool sent=false;
    for(uint32_t retry=0U;retry<1000U;++retry){
     if(sosos::user::ipc_send(events,&event,static_cast<uint32_t>(sizeof(event))).ok()){sent=true;break;}
     (void)sosos::user::yield();
    }
    if(!sent)return 24;
+  }
+  sosos::user_abi::MouseReport mouse{};
+  const auto mouse_result=sosos::user::mouse_read(&mouse);
+  if(mouse_result.ok()&&mouse_result.value==1){
+   const sosos::input::InputEvent event{sosos::input::kEventVersion,
+    sosos::input::EventType::Mouse,0U,mouse.buttons,0U,
+    static_cast<int16_t>(mouse.delta_x),static_cast<int16_t>(mouse.delta_y)};
+   bool sent=false;
+   for(uint32_t retry=0U;retry<1000U;++retry){
+    if(sosos::user::ipc_send(events,&event,static_cast<uint32_t>(sizeof(event))).ok()){sent=true;break;}
+    (void)sosos::user::yield();
+   }
+   if(!sent)return 25;
   }
  }
 }
