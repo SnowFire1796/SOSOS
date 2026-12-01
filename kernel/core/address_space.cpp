@@ -229,7 +229,7 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
                 if (entry != 0U) return false;
                 continue;
             }
-            const uint64_t virtual_address = (1ULL << 30U) |
+            const uint64_t virtual_address = user_abi::kUserAddressMin |
                 (static_cast<uint64_t>(di) << 21U) |
                 (static_cast<uint64_t>(ti) << 12U);
             const uint64_t permissions = entry & (kUser | kWritable | kNoExecute);
