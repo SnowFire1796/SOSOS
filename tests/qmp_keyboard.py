@@ -42,6 +42,18 @@ command("qmp_capabilities")
 for key in ("h", "e", "l", "l", "p", "ret"):
     command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 60})
     time.sleep(0.12)
-time.sleep(0.8)
+command("input-send-event", {"events": [
+    {"type": "rel", "data": {"axis": "x", "value": 18}},
+    {"type": "rel", "data": {"axis": "y", "value": -9}},
+]})
+deadline = time.monotonic() + 3.0
+while time.monotonic() < deadline:
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        if "SOSOS: PASS: Ring 3 input service forwarded USB mouse report" in stream.read():
+            break
+    time.sleep(0.05)
+else:
+    raise SystemExit("FAIL: QMP mouse motion did not reach the Ring 3 Input service")
+time.sleep(0.3)
 client.close()
-print("PASS: QMP injected help<Enter> through the enumerated USB HID keyboard")
+print("PASS: QMP injected help<Enter> through USB keyboard and relative motion through USB mouse")
