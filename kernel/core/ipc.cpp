@@ -118,10 +118,11 @@ void tick() noexcept{
   }
  }
 }
-bool revoke(uint64_t h,uint32_t pid) noexcept{
+bool revoke(uint64_t h,uint32_t actor,uint32_t target) noexcept{
  InterruptGuard guard;
- bool removed=false;for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h&&grants[i].process_id==pid){grants[i].used=false;removed=true;}
- Endpoint* e=find_endpoint(h);if(e!=nullptr)for(uint32_t i=0U;i<kWaiterCapacity;++i){if(e->waiters[i]==pid){e->waiters[i]=0U;e->receive_deadlines[i]=0U;(void)process_wake_by_id(pid);}if(e->send_waiters[i]==pid){e->send_waiters[i]=0U;e->send_deadlines[i]=0U;(void)process_wake_by_id(pid);}}return removed;
+ if(actor==0U||target==0U||actor==target||!permits(rights_for(h,actor),Transfer))return false;
+ bool removed=false;for(uint32_t i=0U;i<kGrantCapacity;++i)if(grants[i].used&&grants[i].endpoint==h&&grants[i].process_id==target){grants[i].used=false;removed=true;}
+ Endpoint* e=find_endpoint(h);if(e!=nullptr)for(uint32_t i=0U;i<kWaiterCapacity;++i){if(e->waiters[i]==target){e->waiters[i]=0U;e->receive_deadlines[i]=0U;(void)process_wake_by_id(target);}if(e->send_waiters[i]==target){e->send_waiters[i]=0U;e->send_deadlines[i]=0U;(void)process_wake_by_id(target);}}return removed;
 }
 bool close_endpoint(uint64_t h) noexcept{
  InterruptGuard guard;
