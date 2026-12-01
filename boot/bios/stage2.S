@@ -100,15 +100,21 @@ protected_mode:
     movw %ax, %gs
     # PML4 + PDPT + 64 page directories: a 64 GiB identity map using
     # 2 MiB leaves. These tables live below 1 MiB and are reserved by PMM.
+    # PML4 + PDPT + 512 page directories: a 512 GiB identity map using
+    # 2 MiB leaves. The PML4/PDPT live below 1 MiB; the directory pages occupy
+    # [2 MiB, 4 MiB), outside the bounded kernel image region.
     movl $0x90000, %edi
     xorl %eax, %eax
-    movl $(66*4096/4), %ecx
+    movl $(2*4096/4), %ecx
+    rep stosl
+    movl $0x200000, %edi
+    movl $(512*4096/4), %ecx
     rep stosl
     movl $0x91003, 0x90000
 
-    movl $0x92003, %eax
+    movl $0x200003, %eax
     movl $0x91000, %edi
-    movl $64, %ecx
+    movl $512, %ecx
 map_pdpt:
     movl %eax, (%edi)
     movl $0, 4(%edi)
@@ -116,17 +122,17 @@ map_pdpt:
     addl $8, %edi
     loop map_pdpt
 
-    # The first 2 MiB remains executable for the kernel entry. All other
-    # identity-mapped 2 MiB regions are writable but NX from the outset.
+    # The first 2 MiB remains executable for the kernel entry. Every other
+    # identity-mapped 2 MiB region is writable but NX from the outset.
     movl $0x00000083, %eax
     xorl %edx, %edx
-    movl $0x92000, %edi
+    movl $0x200000, %edi
     movl %eax, (%edi)
     movl %edx, 4(%edi)
     addl $0x200000, %eax
     adcl $0, %edx
     addl $8, %edi
-    movl $32767, %ecx
+    movl $262143, %ecx
 map_2m:
     movl %eax, (%edi)
     movl %edx, %ebx
