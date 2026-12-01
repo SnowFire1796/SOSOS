@@ -9,7 +9,7 @@ namespace {
 constexpr uint32_t kThreadCapacity = kKernelStackSlotCount;
 constexpr uint32_t kBootstrapIndex = kThreadCapacity;
 constexpr uint64_t kTaskQuantumTicks = 3U;
-constexpr uint64_t kDirectMapLimit = 64ULL * 1024ULL * 1024ULL * 1024ULL;
+constexpr uint64_t kDirectMapLimit = 512ULL * 1024ULL * 1024ULL * 1024ULL;
 
 using TaskEntry = void (*)() noexcept;
 
