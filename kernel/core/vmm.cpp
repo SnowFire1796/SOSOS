@@ -484,7 +484,7 @@ bool vmm_probe_unmapped_write(uint64_t address) noexcept {
 bool vmm_self_test() noexcept {
     if (!initialized) return false;
     serial_write("SOSOS: VMM self-test started\n");
-    constexpr uint64_t kTestVirtualAddress = 0x40000000ULL;
+    constexpr uint64_t kTestVirtualAddress = 64ULL * 1024ULL * 1024ULL * 1024ULL;
     constexpr uint32_t kExpectedReturn = 0x534F534FU;
     const uint64_t frame = pmm_alloc_page_below(kDirectMapLimit);
     if (frame == 0U) return false;
