@@ -36,6 +36,7 @@ uint8_t* const setup_data=&dma_area[768U];
 uint16_t io_base=0U;
 uint8_t device_address=1U;
 bool controller_ready=false;
+bool periodic_enabled=false;
 bool low_speed=false;
 HidEndpoint keyboard_endpoint{},mouse_endpoint{};
 uint8_t scan_queue[128U]{};
@@ -317,6 +318,7 @@ uint32_t poll_endpoint(HidEndpoint& endpoint,QueueHead& qh,Td& td,uint8_t* dma,u
   for(uint32_t i=0U;i<actual;++i)output[i]=dma[i];
   return actual;
  }
+ if(!periodic_enabled){frame_schedule_interrupt();periodic_enabled=true;}
  const uint8_t interval=periodic_interval();
  if((frame%interval)!=0U||frame==endpoint.last_frame)return 0U;
  endpoint.last_frame=frame;
@@ -330,14 +332,15 @@ uint32_t poll_endpoint(HidEndpoint& endpoint,QueueHead& qh,Td& td,uint8_t* dma,u
 }
 }
 bool usb_uhci_init() noexcept {
- controller_ready=false;keyboard_endpoint={};mouse_endpoint={};
+ controller_ready=false;periodic_enabled=false;keyboard_endpoint={};mouse_endpoint={};
  scan_head=0U;scan_tail=0U;mouse_pending=false;
  if(!find_uhci())return false;
  if(!start_controller())return false;
  controller_ready=true;
  (void)enumerate_port(0U);
  (void)enumerate_port(1U);
- frame_schedule_interrupt();
+ for(uint32_t i=0U;i<kFrameCount;++i)frame_list[i]=kTerminate;
+ __asm__ volatile("":::"memory");
  return true;
 }
 uint32_t usb_keyboard_read_scancodes(uint8_t* output,uint32_t capacity) noexcept {
