@@ -13,6 +13,7 @@ extern "C" const uint8_t sosos_input_service_end[];
 namespace {
 void write_status(const char* text) noexcept;
 void write_number(int64_t value) noexcept;
+void delay(uint32_t iterations) noexcept;
 constexpr uint8_t kSendRight=1U;
 constexpr uint8_t kReceiveRight=2U;
 struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;uint16_t service_id; };
