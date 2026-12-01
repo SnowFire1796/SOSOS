@@ -27,7 +27,7 @@ SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. 
 - Synchronous CPL3 exception containment: the QEMU test injects UD2, expects exit status -14, and verifies the process can be reaped.
 - ATA PIO IDENTIFY and sector I/O, FAT32 root-directory `INIT.SOS` loading for the boot path, and capability-checked one-sector block I/O syscalls delegated only to the Ring 3 FileSystem service.
 - A Ring 3 FileSystem service mounting persistent FAT32 at `/` and volatile RAMFS at `/tmp` through a longest-prefix VFS; IPC supports create/remove/stat/open/close/read/write/list with generation-tagged handles.
-- A Ring 3 Init/System Manager that launches, registers, monitors, reaps, and boundedly restarts FileSystem and Console services. QEMU fault-injects a FileSystem user fault and verifies recovery.
+- A Ring 3 Init/System Manager that launches, registers, monitors, reaps, and boundedly restarts FileSystem, Input, and Console services. QEMU fault-injects a FileSystem user fault and verifies recovery.
 - An interactive COM1 Console shell with `help`, `ls`, `cd`, `cat`, `mkdir`, `write`, `run`, and `ps`; `run` loads a `.sos` file through FileSystem IPC and executes it as a Ring 3 child. The Console receives PS/2 keyboard events over IPC and retains serial input as a fallback.
 - A minimal x86-64 PS/2 IRQ1 bridge with a bounded scancode queue, a parent-delegated InputRead capability, and a Ring 3 Input service that decodes supported US Set-1 keys into versioned ASCII IPC events.
 - User C++ binaries are restricted to general-purpose registers until FPU/SIMD context switching is implemented; the user-entry trampoline preserves kernel callee-saved registers and stack alignment.
