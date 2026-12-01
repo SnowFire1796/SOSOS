@@ -128,7 +128,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    if(header->payload_bytes!=28U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::CreateRequest*>(buffer);
    char path[24U];if(request->type>1U||!copy_path(path,request->path,sizeof(request->path)))break;
-   const bool created=vfs.create(path,request->type);static constexpr char prefix[]="SOSOS: FS CREATE: ";(void)sosos::user::console_write(prefix,sizeof(prefix)-1U);(void)sosos::user::console_write(path,static_cast<uint32_t>(__builtin_strlen(path)));static constexpr char suffix[] = created?" OK\\n":" FAIL\\n";(void)sosos::user::console_write(suffix,created?4U:6U);status=created?0:-1;break;
+   const bool created=vfs.create(path,request->type);static constexpr char prefix[]="SOSOS: FS CREATE: ";(void)sosos::user::console_write(prefix,sizeof(prefix)-1U);uint32_t path_length=0U;while(path[path_length]!='\0')++path_length;(void)sosos::user::console_write(path,path_length);const char* suffix=created?" OK\n":" FAIL\n";(void)sosos::user::console_write(suffix,created?4U:6U);status=created?0:-1;break;
   }
   case sosos::service::Operation::Remove:{
    if(header->payload_bytes!=24U)break;
