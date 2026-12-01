@@ -215,14 +215,14 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto requests=sosos::user::endpoint_create();
  const auto responses=sosos::user::endpoint_create();
  const auto events=sosos::user::endpoint_create();
- if(!manager.ok()||!requests.ok()||!responses.ok()||!events.ok())return 50;
+ if(!manager.ok()||!requests.ok()||!responses.ok()||!events.ok()){write_status("SOSOS: FAIL: Init endpoint allocation\n");return 50;}
  const uintptr_t fs_start=reinterpret_cast<uintptr_t>(sosos_filesystem_service_start);
  const uintptr_t fs_end=reinterpret_cast<uintptr_t>(sosos_filesystem_service_end);
  const uintptr_t console_start=reinterpret_cast<uintptr_t>(sosos_console_service_start);
  const uintptr_t console_end=reinterpret_cast<uintptr_t>(sosos_console_service_end);
  const uintptr_t input_start=reinterpret_cast<uintptr_t>(sosos_input_service_start);
  const uintptr_t input_end=reinterpret_cast<uintptr_t>(sosos_input_service_end);
- if(fs_end<=fs_start||console_end<=console_start||input_end<=input_start||fs_end-fs_start>65536U||console_end-console_start>65536U||input_end-input_start>65536U)return 51;
+ if(fs_end<=fs_start||console_end<=console_start||input_end<=input_start||fs_end-fs_start>65536U||console_end-console_start>65536U||input_end-input_start>65536U){write_status("SOSOS: FAIL: embedded service image bounds\n");return 51;}
  uint32_t fs_restarts=0U,input_restarts=0U,console_restarts=0U;
  while(!start_service(&filesystem,sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start),
        "filesystem","SERVICE=filesystem",static_cast<uint16_t>(sosos::service::Service::FileSystem),static_cast<uint64_t>(manager.value),
