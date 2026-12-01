@@ -32,7 +32,7 @@ The Ring 3 Input service owns scancode decoding and converts supported keys into
 ### Ring 3 services
 
 - Init embeds, launches, registers, supervises, and restarts the Input service under the existing bounded restart policy.
-- Init delegates the input capability and only the Send right on the keyboard-event endpoint to Input.
+- Init delegates the input capability and only the Send right on the keyboard-event endpoint to Input. After each service completes its Hello handshake, Init revokes that service temporary manager-endpoint Send grant, keeping steady-state service authority minimal and within the existing per-process endpoint-grant quota.
 - Input decodes the supported Set-1 keys, Shift state, and Caps Lock state in user space.
 - Versioned ASCII key events are sent through IPC. The event validator rejects malformed versions, reserved fields, and unsupported control bytes.
 - Init delegates only Receive on the event endpoint to Console.
