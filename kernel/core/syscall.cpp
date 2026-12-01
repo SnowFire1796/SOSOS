@@ -228,6 +228,11 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=ipc::cancel_wait(frame->rdi,pid,static_cast<uint32_t>(frame->rsi))?0U:
                   static_cast<uint64_t>(kErrorDenied);
         return frame;
+    case user_abi::Syscall::IpcRevoke:
+        if(frame->rsi>UINT32_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        frame->rax=ipc::revoke(frame->rdi,pid,static_cast<uint32_t>(frame->rsi))?0U:
+                  static_cast<uint64_t>(kErrorDenied);
+        return frame;
     case user_abi::Syscall::IpcTransfer:
         if(frame->rsi>UINT32_MAX||frame->rdx>UINT8_MAX){
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
