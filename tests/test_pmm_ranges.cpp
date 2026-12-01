@@ -3,6 +3,7 @@
 #include <iostream>
 
 using sosos::memory::PageRange;
+static uint8_t high_bitmap[2U * 1024U * 1024U];
 
 static bool equal(PageRange actual, uint64_t first, uint64_t end) {
     return actual.first == first && actual.end == end;
@@ -44,6 +45,15 @@ int main() {
     if(find_free_run(runs,0U,32U,8U,4U)!=4U)return 18;
     if(find_free_run(runs,0U,32U,10U,1U)!=UINT64_MAX)return 19;
     if(find_free_run(runs,7U,9U,3U,1U)!=UINT64_MAX)return 20;
+
+    for (uint32_t i = 0U; i < sizeof(high_bitmap); ++i) high_bitmap[i] = 0xFFU;
+    const uint64_t high_page = (kAbove4GiB / kPageSize) + 4U;
+    for (uint64_t page = high_page; page < high_page + 4U; ++page)
+        high_bitmap[page >> 3U] &= static_cast<uint8_t>(~(1U << (page & 7U)));
+    if (find_free_page(high_bitmap, high_page, high_page + 4U) != high_page)
+        return 24;
+    if (find_free_run(high_bitmap, high_page, high_page + 4U, 4U, 4U) != high_page)
+        return 25;
 
     // Reserved and disabled records must override overlapping usable records.
     const sosos::E820Entry map[] = {
