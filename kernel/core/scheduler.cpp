@@ -6,6 +6,17 @@
 
 namespace sosos {
 namespace {
+struct InterruptGuard {
+    bool restore;
+    InterruptGuard() noexcept {
+        uint64_t flags;
+        __asm__ volatile("pushfq; popq %0; cli" : "=r"(flags) : : "memory");
+        restore = (flags & (1ULL << 9U)) != 0U;
+    }
+    ~InterruptGuard() noexcept {
+        if (restore) __asm__ volatile("sti" : : : "memory");
+    }
+};
 constexpr uint32_t kInitialThreadCapacity = 16U;
 constexpr uint32_t kBootstrapIndex = kKernelStackSlotCount;
 constexpr uint64_t kTaskQuantumTicks = 3U;
@@ -36,6 +47,7 @@ uint32_t next_slot_hint = 0U;
 uint64_t task_a_runs = 0U;
 uint64_t task_b_runs = 0U;
 uint64_t lifecycle_probe_runs = 0U;
+uint64_t scheduler_growth_runs = 0U;
 uint64_t context_switches = 0U;
 uint64_t lifecycle_probe_handle = 0U;
 
