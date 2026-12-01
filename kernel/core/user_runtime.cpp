@@ -323,6 +323,10 @@ bool user_process_ipc_self_test() noexcept {
  ipc::Message delegated{};delegated.length=1U;delegated.payload[0]='D';
  if(!ipc::send(endpoint2,cap_target_pid,delegated)||
     ipc::transfer(endpoint2,cap_target_pid,cap_source_pid,ipc::Receive))return false;
+ if(ipc::revoke(endpoint2,cap_target_pid,cap_source_pid)||
+    !ipc::revoke(endpoint2,cap_source_pid,cap_target_pid)||
+    ipc::send(endpoint2,cap_target_pid,delegated))return false;
+ serial_write("SOSOS: PASS: transfer-authorized IPC grant revocation and denial\n");
  const uint64_t quota_a=ipc::create_endpoint(),quota_b=ipc::create_endpoint(),quota_c=ipc::create_endpoint(),quota_d=ipc::create_endpoint();
  if(quota_a==0U||quota_b==0U||quota_c==0U||quota_d==0U||
     !ipc::grant(quota_a,cap_target_pid,ipc::Send)||
