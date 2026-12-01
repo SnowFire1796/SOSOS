@@ -11,8 +11,8 @@ constexpr uint32_t kTerminate=1U,kQueueHead=2U,kTdActive=1U<<23U;
 constexpr uint32_t kTdErrorMask=0x007E0000U;
 constexpr uint32_t kFrameCount=1024U,kMaxControlData=128U,kMaxTd=20U;
 constexpr uint8_t kPidOut=0xE1U,kPidIn=0x69U,kPidSetup=0x2DU;
-struct alignas(16) Td { uint32_t link,status,token,buffer; };
-struct alignas(16) QueueHead { uint32_t horizontal,element; };
+struct alignas(16) Td { uint32_t link;volatile uint32_t status;uint32_t token,buffer; };
+struct alignas(16) QueueHead { uint32_t horizontal;volatile uint32_t element; };
 struct SetupPacket { uint8_t type,request;uint16_t value,index,length; } __attribute__((packed));
 struct HidEndpoint {
  bool present{false};bool pending{false};bool slow{false};bool toggle{false};
@@ -27,10 +27,11 @@ alignas(16) QueueHead mouse_queue_head{};
 alignas(16) Td transfer_descriptors[kMaxTd]{};
 alignas(16) Td keyboard_td{};
 alignas(16) Td mouse_td{};
-alignas(16) uint8_t transfer_data[kMaxControlData+16U]{};
-alignas(16) uint8_t keyboard_transfer_data[16U]{};
-alignas(16) uint8_t mouse_transfer_data[16U]{};
-alignas(16) uint8_t setup_data[8U]{};
+alignas(4096) uint8_t dma_area[4096U]{};
+uint8_t* const transfer_data=&dma_area[0U];
+uint8_t* const keyboard_transfer_data=&dma_area[256U];
+uint8_t* const mouse_transfer_data=&dma_area[512U];
+uint8_t* const setup_data=&dma_area[768U];
 uint16_t io_base=0U;
 uint8_t device_address=1U;
 bool controller_ready=false;
@@ -107,6 +108,7 @@ void frame_schedule_interrupt() noexcept {
  const uint8_t interval=periodic_interval();
  for(uint32_t i=0U;i<kFrameCount;++i)
   frame_list[i]=first==kTerminate||((i%interval)!=0U)?kTerminate:(first|kQueueHead);
+ __asm__ volatile("":::"memory");
 }
 uint32_t make_token(uint8_t pid,uint8_t address,uint8_t endpoint,bool toggle,uint16_t length) noexcept {
  const uint32_t encoded_length=length==0U?0x7FFU:static_cast<uint32_t>(length-1U);
@@ -116,13 +118,13 @@ uint32_t make_token(uint8_t pid,uint8_t address,uint8_t endpoint,bool toggle,uin
 bool run_td_chain(uint32_t count) noexcept {
  if(count==0U||count>kMaxTd)return false;
  control_queue_head.horizontal=kTerminate;
- control_queue_head.element=physical(&transfer_descriptors[0]);
+ control_control_queue_head.element=physical(&transfer_descriptors[0]);
  frame_schedule_control();
  for(uint32_t spin=0U;spin<12000000U;++spin){
   bool active=false;
   for(uint32_t i=0U;i<count;++i)
    if((transfer_descriptors[i].status&kTdActive)!=0U){active=true;break;}
-  if(!active)break;
+  if(!active){__asm__ volatile("":::"memory");break;}
   if(spin==11999999U)return false;
   __asm__ volatile("pause");
  }
@@ -299,6 +301,7 @@ uint32_t poll_endpoint(HidEndpoint& endpoint,QueueHead& qh,Td& td,uint8_t* dma,u
  if(endpoint.pending){
   if((td.status&kTdActive)!=0U)return 0U;
   const uint32_t status=td.status;
+  __asm__ volatile("":::"memory");
   endpoint.pending=false;endpoint.last_frame=frame;qh.element=kTerminate;
   if((status&kTdErrorMask)!=0U)return 0U;
   endpoint.toggle=!endpoint.toggle;
@@ -314,6 +317,7 @@ uint32_t poll_endpoint(HidEndpoint& endpoint,QueueHead& qh,Td& td,uint8_t* dma,u
  td.token=make_token(kPidIn,endpoint.device,static_cast<uint8_t>(endpoint.address&0x0FU),endpoint.toggle,endpoint.packet);
  td.buffer=physical(dma);
  qh.element=physical(&td);
+ __asm__ volatile("":::"memory");
  endpoint.pending=true;
  return 0U;
 }
