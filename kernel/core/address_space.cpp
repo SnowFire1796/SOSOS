@@ -19,6 +19,7 @@ struct InterruptGuard {
 constexpr uint32_t kSpaceCapacity = 8U;
 constexpr uint32_t kMappingCapacity = 64U;
 constexpr uint64_t kDirectMapLimit = 64ULL * 1024ULL * 1024ULL * 1024ULL;
+constexpr uint16_t kUserPdptIndex = 64U;
 constexpr uint64_t kPresent = vmm::kPresent;
 constexpr uint64_t kWritable = vmm::kWritable;
 constexpr uint64_t kUser = vmm::kUser;
@@ -87,12 +88,12 @@ bool valid_user_page(uint64_t address, uint64_t permissions) noexcept {
            (address & (vmm::kPageSize - 1U)) == 0U &&
            (permissions & kUser) != 0U && vmm::valid_permissions(permissions) &&
            ((permissions & kWritable) == 0U || (permissions & kNoExecute) != 0U) &&
-           vmm::pdpt_index(address) == 1U;
+           vmm::pdpt_index(address) == kUserPdptIndex;
 }
 bool walk_leaf(SpaceSlot& space, uint64_t address, bool create,
                uint64_t** leaf) noexcept {
     if (leaf == nullptr || !vmm::valid_virtual_address(address) ||
-        vmm::pml4_index(address) != 0U || vmm::pdpt_index(address) != 1U) return false;
+        vmm::pml4_index(address) != 0U || vmm::pdpt_index(address) != kUserPdptIndex) return false;
     uint64_t* pdpt = table(space.pdpt);
     if (pdpt == nullptr) return false;
     const uint16_t pi = vmm::pdpt_index(address);
@@ -126,7 +127,7 @@ bool translate(SpaceSlot& space, uint64_t address, uint64_t* physical,
                uint64_t* permissions) noexcept {
     if (physical == nullptr || space.mapping_count > kMappingCapacity ||
         !user_abi::is_user_address(address) ||
-        address >= vmm::kLowCanonicalLimit || vmm::pdpt_index(address) != 1U) return false;
+        address >= vmm::kLowCanonicalLimit || vmm::pdpt_index(address) != kUserPdptIndex) return false;
     uint64_t* pdpt = table(space.pdpt);
     if (pdpt == nullptr) return false;
     const uint64_t pe = pdpt[vmm::pdpt_index(address)];
@@ -188,7 +189,7 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
     for (uint32_t i = 1U; i < 512U; ++i)
         if (root[i] != 0U) return false;
 
-    const uint64_t pdpt_entry = pdpt[1];
+    const uint64_t pdpt_entry = pdpt[kUserPdptIndex];
     if ((pdpt_entry & kPresent) == 0U)
         return pdpt_entry == 0U && space.mapping_count == 0U;
     if ((pdpt_entry & (kUser | kWritable)) != (kUser | kWritable) ||
@@ -268,7 +269,7 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
 
 void free_space_tables(SpaceSlot& space) noexcept {
  uint64_t* pdpt=table(space.pdpt);if(pdpt==nullptr)return;
- const uint64_t pe=pdpt[1];if((pe&kPresent)==0U)return;
+ const uint64_t pe=pdpt[kUserPdptIndex];if((pe&kPresent)==0U)return;
  uint64_t* pd=table(pe&vmm::kPhysicalAddressMask);
  if(pd!=nullptr){
   for(uint32_t di=0U;di<512U;++di){
@@ -278,7 +279,7 @@ void free_space_tables(SpaceSlot& space) noexcept {
   }
   (void)pmm_free_page(pe&vmm::kPhysicalAddressMask);
  }
- pdpt[1]=0U;
+ pdpt[kUserPdptIndex]=0U;
 }
 }
 
@@ -294,7 +295,7 @@ bool address_space_init() noexcept {
     if (pdpt == nullptr || (pdpt[0] & kPresent) == 0U) {
         kernel_root = 0U; return false;
     }
-    for(uint32_t i=0U;i<512U;++i)kernel_pdpt_entries[i]=i==1U?0U:(pdpt[i]&~kUser);
+    for(uint32_t i=0U;i<512U;++i)kernel_pdpt_entries[i]=i==kUserPdptIndex?0U:(pdpt[i]&~kUser);
     return true;
 }
 
@@ -320,7 +321,7 @@ AddressSpaceHandle address_space_create() noexcept {
     auto* pdpt = table(pdpt_frame);
     root[0] = pdpt_frame | kPresent | kWritable | kUser;
     for(uint32_t i=0U;i<512U;++i)pdpt[i]=kernel_pdpt_entries[i];
-    pdpt[1]=0U;
+    pdpt[kUserPdptIndex]=0U;
     slot.root = root_frame; slot.pdpt = pdpt_frame;
     slot.mapping_count = 0U; slot.used = true;
     const AddressSpaceHandle handle = encode(index, slot.generation);
@@ -368,7 +369,7 @@ bool address_space_sync_kernel_mappings(AddressSpaceHandle handle) noexcept {
  uint64_t* root=table(kernel_root);if(root==nullptr)return false;
  uint64_t* kernel_pdpt=table(root[0]&vmm::kPhysicalAddressMask);
  uint64_t* target=table(slot->pdpt);if(kernel_pdpt==nullptr||target==nullptr)return false;
- for(uint32_t i=0U;i<512U;++i)if(i!=1U)target[i]=kernel_pdpt[i]&~kUser;
+ for(uint32_t i=0U;i<512U;++i)if(i!=kUserPdptIndex)target[i]=kernel_pdpt[i]&~kUser;
  if(active_slot==static_cast<int32_t>(index))write_cr3(slot->root);
  return true;
 }
@@ -417,7 +418,7 @@ bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address
     if(record==slot->mapping_count){interrupts_restore(enabled);return false;}
     uint64_t* pdpt=table(slot->pdpt);
     if(pdpt==nullptr){interrupts_restore(enabled);return false;}
-    const uint64_t pe=pdpt[1];
+    const uint64_t pe=pdpt[kUserPdptIndex];
     if((pe&kPresent)==0U){interrupts_restore(enabled);return false;}
     uint64_t* pd=table(pe&vmm::kPhysicalAddressMask);
     if(pd==nullptr){interrupts_restore(enabled);return false;}
@@ -452,7 +453,7 @@ bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address
         for(uint32_t i=0U;i<512U;++i)if((pd[i]&kPresent)!=0U){pd_empty=false;break;}
         if(pd_empty && pmm_free_page(pe&vmm::kPhysicalAddressMask)){
             // Likewise, retain the PDPT entry if the empty PD could not be freed.
-            pdpt[1]=0U;
+            pdpt[kUserPdptIndex]=0U;
         }
     }
     interrupts_restore(enabled);
