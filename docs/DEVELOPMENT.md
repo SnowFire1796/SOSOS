@@ -7,6 +7,7 @@ The repository contains an experimental, BIOS-bootable x86-64 image and a small 
 The kernel currently provides:
 
 - COM1 serial diagnostics and fatal CPU-exception reporting, including page-fault address, error code, and saved instruction pointer.
+- A bounded PS/2 keyboard IRQ1 bridge, parent-delegated raw-scancode read syscall, and Ring 3 Input service with a host-tested US Set-1 decoder. The Console consumes validated key events over IPC and keeps serial input as a fallback.
 - Physical memory tracking up to 4 GiB using a bitmap initialized from usable E820 ranges, with bootstrap/kernel regions reserved. Usable ranges admit only fully covered pages; reserved, disabled, and unknown E820 ranges take precedence over overlapping usable records. A 4 MiB aligned buddy arena is carved below the 1 GiB identity-map ceiling; its state metadata lives in a separately reserved physical page. The buddy allocator provides power-of-two page blocks and coalescing. A bounded heap adds seven 32–2048-byte slab classes with page reclamation and uses page-granular buddy blocks for larger requests; slab metadata is capped at 64 pages and the arena does not grow.
 - Next-fit physical page allocation with byte-oriented bitmap scanning, plus an allocation bitmap that rejects invalid and duplicate frees.
 - Strict validation of the BIOS handoff address, version, structure size, firmware type, reserved fields, kernel span, E820 map address/count, and every E820 record before PMM initialization.
@@ -39,7 +40,7 @@ This is a bring-up prototype, not a production-ready microkernel. The Address Sp
     # or run both suites:
     make test
 
-The image is build/sosos.img; the kernel ELF is build/sosos-kernel.elf. make test-static validates image layout, the BIOS signature, ELF architecture/segments/symbols, boot handoff/E820 validation, PMM range arithmetic, bitmap scanning, VMM paging helpers, interrupt-frame ABI layout, TSS descriptor encoding, and image-builder edge cases. make test-qemu boots the raw disk image under QEMU TCG and requires PMM/buddy/heap, address-space unmap, concurrent process scheduling, process spawn/wait/reap, orphan reparenting, blocking-send backpressure, timed send/receive, capability transfer/cancellation, and user-fault containment markers.
+The image is build/sosos.img; the kernel ELF is build/sosos-kernel.elf. make test-static validates image layout, the BIOS signature, ELF architecture/segments/symbols, boot handoff/E820 validation, PMM range arithmetic, bitmap scanning, VMM paging helpers, interrupt-frame ABI layout, TSS descriptor encoding, and image-builder edge cases. make test-qemu boots the raw disk image under QEMU TCG, waits for the Ring 3 services to reach the boot-complete marker, injects help + Enter through the QEMU monitor/QMP PS/2 keyboard path, and verifies the shell output. It also requires PMM/buddy/heap, address-space unmap, concurrent process scheduling, process spawn/wait/reap, orphan reparenting, blocking-send backpressure, timed send/receive, capability transfer/cancellation, user-fault containment, input-service registration, and Console input-isolation markers.
 
 If QEMU is unavailable, the image can still be built and statically checked, but **no runtime boot claim can be made**. Install QEMU on Debian/Ubuntu with sudo apt-get install qemu-system-x86.
 
@@ -85,4 +86,4 @@ This implementation has one active address space and uses local INVLPG only. It 
 
 ## Reproducibility
 
-The image builder is deterministic for identical toolchain output. Build artifacts live under build/ and are ignored by Git. Record Clang, LLD, and QEMU versions when publishing test results. A successful ELF/image build is not equivalent to a successful emulator boot; only the serial-marker QEMU test demonstrates the latter.
+The image builder is deterministic for identical toolchain output. Build artifacts live under build/ and are ignored by Git. Record Clang, LLD, and QEMU versions when publishing test results. A successful ELF/image build is not equivalent to a successful emulator boot; only the serial-marker QEMU test demonstrates the latter. The QEMU acceptance test also requires a working local QMP UNIX socket so it can inject a real emulated keyboard sequence.
