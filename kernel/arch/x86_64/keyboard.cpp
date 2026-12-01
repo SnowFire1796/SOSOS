@@ -33,7 +33,7 @@ bool keyboard_init() noexcept {
  out8(0x64U,0x20U);
  if(!wait_output_full())return false;
  uint8_t config=in8(0x60U);
- config=static_cast<uint8_t>(config|0x41U);
+ config=static_cast<uint8_t>((config|0x41U)&0xEFU);
  if(!wait_input_clear())return false;
  out8(0x64U,0x60U);
  if(!wait_input_clear())return false;
