@@ -40,8 +40,14 @@ def command(execute, arguments=None):
 
 command("qmp_capabilities")
 for key in ("h", "e", "l", "p", "ret"):
-    command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 60})
-    time.sleep(0.12)
+    command("input-send-event", {"events": [
+        {"type": "key", "data": {"key": {"type": "qcode", "data": key}, "down": True}}
+    ]})
+    time.sleep(0.15)
+    command("input-send-event", {"events": [
+        {"type": "key", "data": {"key": {"type": "qcode", "data": key}, "down": False}}
+    ]})
+    time.sleep(0.15)
 command("input-send-event", {"events": [
     {"type": "rel", "data": {"axis": "x", "value": 18}},
     {"type": "rel", "data": {"axis": "y", "value": -9}},
