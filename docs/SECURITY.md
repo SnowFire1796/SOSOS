@@ -54,7 +54,7 @@ The package manager must not silently grant elevated access merely because a pac
 
 ## 5. Drivers and services
 
-Drivers and high-level services should run in user space where feasible. A driver receives capabilities only for its assigned device resources, interrupts, and IPC endpoints. The current PS/2 input prototype keeps only the IRQ1/data-port bridge in the kernel; raw scancode reads are exposed through a parent-delegated InputRead capability, and decoding/event publication happen in the Ring 3 Input service. Console receives only the key-event endpoint, not raw keyboard authority. Device assignment and DMA isolation require IOMMU support where hardware provides it; without it, the security guarantees must be reduced and documented.
+Drivers and high-level services should run in user space where feasible. A driver receives capabilities only for its assigned device resources, interrupts, and IPC endpoints. The current PS/2 input prototype keeps only the IRQ1/data-port bridge in the kernel; raw scancode reads are exposed through a parent-delegated InputRead capability, and decoding/event publication happen in the Ring 3 Input service. Console receives only the key-event endpoint, not raw keyboard authority. Init also revokes the one-shot service-manager endpoint grant immediately after each successful Hello handshake. Device assignment and DMA isolation require IOMMU support where hardware provides it; without it, the security guarantees must be reduced and documented.
 
 ## 6. Secure boot and updates
 
