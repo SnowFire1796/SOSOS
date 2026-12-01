@@ -528,7 +528,8 @@ bool thread_wake(uint64_t handle) noexcept {
 }
 bool scheduler_set_current_user_rsp0(uint64_t pointer) noexcept {
  const uint32_t slot=current_index;
- if(slot==kBootstrapIndex)return true;\n if(slot>=task_capacity)return false;
+ if(slot==kBootstrapIndex)return true;
+  if(slot>=task_capacity)return false;
  const uint64_t low=kernel_stack_usable_base(slot),high=kernel_stack_top(slot);
  if(pointer<low||pointer>high||(pointer&0xFULL)!=0U)return false;
  tasks[slot].user_rsp0=pointer;return true;
