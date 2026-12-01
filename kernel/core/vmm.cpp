@@ -374,6 +374,22 @@ bool vmm_init() noexcept {
 
     if (ok) serial_write("SOSOS: VMM low identity mappings removed\n");
 
+    // These two PDPT windows are reserved for private user mappings and
+    // guarded kernel stacks. Remove their bootstrap identity aliases before
+    // either subsystem creates its own page tables.
+    if (ok) {
+        uint64_t* pdpt = nullptr;
+        if (!current_pdpt(&pdpt, false)) {
+            ok = false;
+        } else {
+            pdpt[64U] = 0U;
+            pdpt[511U] = 0U;
+            const uint64_t root = read_cr3();
+            __asm__ volatile("mov %0, %%cr3" : : "r"(root) : "memory");
+        }
+    }
+    if (ok) serial_write("SOSOS: VMM user and kernel-stack windows reserved\n");
+
     uint64_t translated = 0U;
     uint64_t permissions = 0U;
     if (ok && (translate_locked(0U, &translated, nullptr) ||
