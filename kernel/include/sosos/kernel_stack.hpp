@@ -6,7 +6,7 @@ inline constexpr uint64_t kKernelStackPageSize=4096ULL;
 inline constexpr uint64_t kKernelStackUsablePages=2ULL;
 inline constexpr uint64_t kKernelStackRegionSize=16384ULL;
 inline constexpr uint64_t kKernelStackRegionStride=0x10000ULL;
-inline constexpr uint64_t kKernelStackVirtualBase=0x0000004000000000ULL;
+inline constexpr uint64_t kKernelStackVirtualBase=0x0000007FF0000000ULL;
 inline constexpr uint32_t kKernelStackSlotCount=16U;
 constexpr uint64_t kernel_stack_region_base(uint32_t slot) noexcept {
  return slot<kKernelStackSlotCount?kKernelStackVirtualBase+static_cast<uint64_t>(slot)*kKernelStackRegionStride:0ULL;
