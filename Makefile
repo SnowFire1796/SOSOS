@@ -102,13 +102,7 @@ test-vmm-paging: $(BUILD_DIR)/test-vmm-paging
 test-static: verify-user test-keyboard-scancode test-service-registry test-file-service-protocol test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image
 	python3 -m unittest discover -s tests -p 'test_*.py' -v
 test-qemu: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
-	command -v $(QEMU) >/dev/null || { echo 'QEMU is required for test-qemu' >&2; exit 127; }
-	rm -f $(BUILD_DIR)/qmp.sock $(BUILD_DIR)/serial.log
-	timeout 30s $(QEMU) -machine pc,accel=tcg -cpu qemu64 -m 128M -drive format=raw,file=$(BUILD_DIR)/sosos.img -drive if=ide,index=1,format=raw,file=$(BUILD_DIR)/storage.img -display none -monitor none -qmp unix:$(BUILD_DIR)/qmp.sock,server=on,wait=off -serial file:$(BUILD_DIR)/serial.log -no-reboot -no-shutdown -d int,cpu_reset -D $(BUILD_DIR)/qemu-debug.log &
-	qemu_pid=$!; trap 'kill $qemu_pid 2>/dev/null || true; wait $qemu_pid 2>/dev/null || true' EXIT; \
-	python3 tests/qmp_keyboard.py $(BUILD_DIR)/qmp.sock $(BUILD_DIR)/serial.log; \
-	sleep 0.3; kill $qemu_pid 2>/dev/null || true; wait $qemu_pid 2>/dev/null || true; trap - EXIT; \
-	sh tests/check_serial.sh $(BUILD_DIR)/serial.log
+	set -e; command -v $(QEMU) >/dev/null || { echo 'QEMU is required for test-qemu' >&2; exit 127; }; rm -f $(BUILD_DIR)/qmp.sock $(BUILD_DIR)/serial.log; timeout 30s $(QEMU) -machine pc,accel=tcg -cpu qemu64 -m 128M -drive format=raw,file=$(BUILD_DIR)/sosos.img -drive if=ide,index=1,format=raw,file=$(BUILD_DIR)/storage.img -display none -monitor none -qmp unix:$(BUILD_DIR)/qmp.sock,server=on,wait=off -serial file:$(BUILD_DIR)/serial.log -no-reboot -no-shutdown -d int,cpu_reset -D $(BUILD_DIR)/qemu-debug.log & qemu_pid=$$!; trap 'kill $$qemu_pid 2>/dev/null || true; wait $$qemu_pid 2>/dev/null || true' EXIT; python3 tests/qmp_keyboard.py $(BUILD_DIR)/qmp.sock $(BUILD_DIR)/serial.log; sleep 0.3; kill $$qemu_pid 2>/dev/null || true; wait $$qemu_pid 2>/dev/null || true; trap - EXIT; sh tests/check_serial.sh $(BUILD_DIR)/serial.log
 test: test-static test-qemu
 toolchain-info:
 	$(CLANGXX) --version
