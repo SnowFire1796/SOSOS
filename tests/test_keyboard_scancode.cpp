@@ -22,6 +22,14 @@ int main(){
  assert(decoder.feed(0x26U)=='l');
  assert(decoder.feed(0x19U)=='p');
  assert(decoder.feed(0x1CU)=='\n');
+ assert(decoder.feed(0x02U)=='1');
+ assert(decoder.feed(0x82U)=='\0');
+ assert(decoder.feed(0x2AU)=='\0');
+ assert(decoder.feed(0x02U)=='!');
+ assert(decoder.feed(0x82U)=='\0');
+ assert(decoder.feed(0xAAU)=='\0');
+ assert(decoder.feed(0x0EU)=='\b');
+ assert(decoder.feed(0x0FU)=='\t');
  sosos::input::KeyEvent good{sosos::input::kEventVersion,'a',{0U,0U,0U}};
  sosos::input::KeyEvent bad_version{2U,'a',{0U,0U,0U}};
  sosos::input::KeyEvent bad_reserved{sosos::input::kEventVersion,'a',{1U,0U,0U}};
