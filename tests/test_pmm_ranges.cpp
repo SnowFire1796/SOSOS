@@ -23,6 +23,15 @@ int main() {
     if (!equal(fully_covered_pages(0U, 0U), 0U, 0U)) return 9;
     if (clamp_physical_end(kPhysicalLimit - 16U, UINT64_MAX) != kPhysicalLimit) return 10;
     if (clamp_physical_end(0x1000U, 0x2000U) != 0x3000U) return 11;
+    constexpr uint64_t kAbove4GiB = 4ULL * 1024ULL * 1024ULL * 1024ULL;
+    if (!equal(fully_covered_pages(kAbove4GiB + 0x1000U, 0x3000U),
+               (kAbove4GiB / kPageSize) + 1U,
+               (kAbove4GiB / kPageSize) + 4U)) return 21;
+    if (!equal(reserved_pages(kAbove4GiB + 0x1001U, 0x1000U),
+               (kAbove4GiB / kPageSize) + 1U,
+               (kAbove4GiB / kPageSize) + 3U)) return 22;
+    if (clamp_physical_end(kAbove4GiB, 0x2000U) != kAbove4GiB + 0x2000U)
+        return 23;
 
     const uint8_t bitmap[] = {0xFFU, 0xFDU, 0xFEU, 0xFFU};
     if (find_free_page(bitmap, 0U, 32U) != 9U) return 12;
