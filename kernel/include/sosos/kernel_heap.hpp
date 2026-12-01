@@ -55,7 +55,7 @@ private:
         32U, 64U, 128U, 256U, 512U, 1024U, 2048U
     };
 
-    struct alignas(8) SlabHeader {
+    struct alignas(16) SlabHeader {
         uint64_t magic;
         uint32_t next_page;
         uint32_t previous_page;
@@ -66,7 +66,7 @@ private:
         uint8_t reserved;
         uint64_t allocated[2];
     };
-    static_assert(sizeof(SlabHeader) == 40U);
+    static_assert(sizeof(SlabHeader) == 48U);
 
     struct alignas(16) Header {
         uint64_t magic;
