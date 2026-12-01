@@ -115,6 +115,7 @@ bool all_test_tasks_done() noexcept {
 }
 
 bool has_live_threads() noexcept {
+    InterruptGuard guard;
     for (uint32_t slot = 0U; slot < task_capacity; ++slot) {
         const ThreadState state = tasks[slot].state;
         if (state == ThreadState::Ready || state == ThreadState::Running ||
@@ -283,15 +284,19 @@ void lifecycle_probe() noexcept {
 }
 
 [[noreturn]] void task_trampoline() noexcept {
-    const uint32_t index = current_index;
-    if (index >= task_capacity) {
-        for (;;) {
-            __asm__ volatile("cli; hlt" : : : "memory");
+    TaskEntry entry = nullptr;
+    ThreadContextEntry context_entry = nullptr;
+    uint64_t context = 0U;
+    {
+        InterruptGuard guard;
+        const uint32_t index = current_index;
+        if (index >= task_capacity) {
+            for (;;) __asm__ volatile("cli; hlt" : : : "memory");
         }
+        entry = tasks[index].entry;
+        context_entry = tasks[index].context_entry;
+        context = tasks[index].context;
     }
-    const TaskEntry entry = tasks[index].entry;
-    const ThreadContextEntry context_entry = tasks[index].context_entry;
-    const uint64_t context = tasks[index].context;
     if (entry != nullptr) entry();
     if (context_entry != nullptr) context_entry(context);
     task_exit();
