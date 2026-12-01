@@ -77,10 +77,10 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
  }
  if(!sosos::user::ipc_revoke(manager_endpoint,pid).ok()){
-  write_status("SOSOS: FATAL: temporary manager capability revocation failed\\n");
+  write_status("SOSOS: FATAL: temporary manager capability revocation failed\n");
   for(;;)delay(10000U);
  }
- write_status("SOSOS: PASS: temporary manager capability revoked after Hello\\n");
+ write_status("SOSOS: PASS: temporary manager capability revoked after Hello\n");
  if(!registry->register_service(service_id,pid,manager_endpoint)||
     !registry->set_state(service_id,pid,sosos::services::RegistryState::Running)){
   (void)registry->unregister_service(service_id,pid);
