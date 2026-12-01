@@ -80,7 +80,7 @@ public:
 
 private:
     static constexpr uint8_t kSlabClassCount = 7U;
-    static constexpr uint32_t kMaximumSlabPages = 64U;
+    static constexpr uint32_t kMaximumSlabPages = 1024U;
     static constexpr uint16_t kSlabSizes[kSlabClassCount] = {
         32U, 64U, 128U, 256U, 512U, 1024U, 2048U
     };
