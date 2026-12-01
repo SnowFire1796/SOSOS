@@ -415,9 +415,10 @@ bool process_has_storage_access(uint32_t process_id_value) noexcept {
  return false;
 }
 bool process_grant_input(ProcessHandle handle,uint32_t caller_pid) noexcept {
+ InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(caller_pid==0U||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
- InterruptGuard guard;process->input_access=true;return true;
+ process->input_access=true;return true;
 }
 bool process_has_input_access(uint32_t process_id_value) noexcept {
  if(process_id_value==0U)return false;InterruptGuard guard;
