@@ -89,6 +89,7 @@ void process_task_finish(ProcessSlot& process) noexcept {
 void process_task_entry(uint64_t raw) noexcept {
  const ProcessHandle handle=raw;
  if(!scheduler_bind_current_process(handle)){
+  InterruptGuard guard;
   uint32_t failed_index=0U;ProcessSlot* failed=nullptr;
   if(decode(handle,&failed_index,&failed)){
    failed->exit_code=-1;failed->exited=true;ipc::process_cleanup(failed->process_id);
@@ -97,6 +98,7 @@ void process_task_entry(uint64_t raw) noexcept {
   return;
  }
  (void)process_run(handle);
+ InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process))return;
  if(!process->exited){
@@ -222,20 +224,38 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
 bool process_run(ProcessHandle handle) noexcept {
  uint32_t index=0U; ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process)||process->exited) return false;
+ const uint32_t generation=process->generation;
+ const AddressSpaceHandle space=process->address_space;
+ const uint64_t entry_point=process->entry_point;
+ const uint64_t user_stack_pointer=process->user_stack_pointer;
  const uint64_t old_rsp0=tss_rsp0();
- if(old_rsp0==0U||!address_space_activate(process->address_space)) return false;
+ if(old_rsp0==0U||!address_space_activate(space)) return false;
  current_slot=index; process->exit_code=-1;
- const uint64_t result=sosos_enter_user(process->entry_point,process->user_stack_pointer);
+ const uint64_t result=sosos_enter_user(entry_point,user_stack_pointer);
  (void)address_space_activate_kernel();
  uint64_t flags;__asm__ volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");
+ if(index>=process_capacity||!processes[index].used||
+    processes[index].generation!=generation){
+  (void)tss_set_rsp0(old_rsp0);
+  (void)scheduler_set_current_user_rsp0(old_rsp0);
+  if((flags&(1ULL<<9U))!=0U)__asm__ volatile("sti":::"memory");
+  return false;
+ }
+ ProcessSlot& current=processes[index];
  (void)tss_set_rsp0(old_rsp0);(void)scheduler_set_current_user_rsp0(old_rsp0);
- if((flags&(1ULL<<9U))!=0U)__asm__ volatile("sti":::"memory");
  current_slot=kNoCurrentProcess;
- if(result!=static_cast<uint64_t>(process->exit_code)) return false;
- ipc::process_cleanup(process->process_id);
- process->exited=true;
- return process->exit_code==0&&
-        (!process->expect_isolation_fault||process->isolation_fault_seen);
+ const bool restore=(flags&(1ULL<<9U))!=0U;
+ if(result!=static_cast<uint64_t>(current.exit_code)){
+  if(restore)__asm__ volatile("sti":::"memory");
+  return false;
+ }
+ const uint32_t finished_pid=current.process_id;
+ const int64_t exit_code=current.exit_code;
+ const bool isolation_ok=!current.expect_isolation_fault||current.isolation_fault_seen;
+ ipc::process_cleanup(finished_pid);
+ current.exited=true;
+ if(restore)__asm__ volatile("sti":::"memory");
+ return exit_code==0&&isolation_ok;
 }
 
 ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
