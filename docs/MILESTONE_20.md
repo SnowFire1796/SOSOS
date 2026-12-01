@@ -1,0 +1,86 @@
+# Milestone 20 — SOSOS System Defragmentation
+
+**Status:** In progress  
+**Base:** Milestone 19, commit `f968c95fbcfe9e4c8e408f084d6c020007f09795`  
+**Working branch:** `milestone-20-system-defragmentation`
+
+## Mission
+
+Complete and integrate the subsystems whose implementation has already started in SOSOS. Remove accidental coupling, incomplete prototype behavior, unsafe resource handling, and arbitrary capacity ceilings where the current architecture can support a robust replacement. Preserve stable behavior and the existing public contracts unless a documented migration is necessary.
+
+This milestone is an internal completion and integration pass. It is not a feature-expansion milestone.
+
+## Hard scope boundary
+
+A subsystem whose development has not started before M20 is **out of scope**. M20 must not create its first implementation, add scaffolding that effectively starts it, or pull it forward merely because another subsystem could eventually use it.
+
+The following are explicitly excluded from M20:
+- UEFI boot path (the existing BIOS boot path may be hardened; UEFI itself remains untouched).
+- APIC, SMP, multicore scheduling, and inter-processor coordination.
+- Networking of any kind: Ethernet, IP, TCP/UDP, DNS, DHCP, sockets, Wi-Fi, or Bluetooth.
+- Graphics/display services, compositor, window manager, desktop shell, and GUI applications.
+- New filesystem families or compatibility layers: ext4, NTFS, POSIX/Linux ABI, ELF loading, DEB, DOS, PE/Win32, and Windows compatibility.
+- Installer, recovery environment, update framework, release signing, and hardware-compatibility expansion.
+
+A future dependency may receive a documented interface boundary only when necessary to prevent today's implementation from blocking it. No future-phase implementation is permitted under that exception.
+
+## In-scope inventory
+
+Only code that already exists on the M19 base may be completed or refactored:
+1. BIOS boot and boot-information handoff.
+2. Physical memory management, page-table management, kernel heap, buddy allocator, and kernel stacks.
+3. Interrupt/exception handling and the existing PIT timer path.
+4. Kernel threads, round-robin scheduling, process lifecycle, address spaces, user-memory access, and syscall dispatch.
+5. Existing IPC endpoints, grants, wait queues, timeout/cancellation, and capability checks.
+6. Existing user-space service startup/supervision and service protocols.
+7. Existing block-device and ATA PIO path.
+8. Existing FAT32 and RAMFS implementations, VFS mount/file-handle routing, and filesystem service.
+9. Existing PS/2 and UHCI USB 1.1 HID input path and the Ring 3 input service.
+10. Existing native `.sos` v1 image validation/loading/build tooling, user runtime, init, console, and shell.
+11. Existing build, static tests, QEMU acceptance tests, and technical documentation.
+
+This inventory does not imply that every subsystem must be rewritten. A stable subsystem should remain unchanged unless an integration defect, correctness issue, or regression is demonstrated.
+
+## Required engineering rules
+
+- Audit implementation and call sites before changing a limit or contract.
+- Distinguish intentional hardware/architecture constraints from accidental prototype ceilings.
+- Prefer resource-backed or dynamically sized structures over fixed global slot ceilings when doing so is safe within the current kernel architecture.
+- Do not claim unlimited capacity. Every resource must have a defined representational limit, allocation-failure behavior, and cleanup path.
+- Preserve generation-based handle safety and validate ownership before releasing resources.
+- Make partial initialization transactional: on failure, release every resource already acquired.
+- Ensure failure paths do not leak pages, handles, grants, waiters, filesystem clusters, or device state.
+- Keep writable user memory non-executable and preserve W^X.
+- Validate all untrusted sizes, offsets, ranges, and arithmetic before accessing memory or devices.
+- Avoid introducing heap allocation into interrupt-sensitive paths unless the allocator and locking model explicitly support it.
+- Do not implement SMP assumptions in a single-core milestone. Keep synchronization contracts explicit and current single-core semantics correct.
+- Keep BIOS/QEMU boot and existing M18/M19 behavior working.
+
+## Completion criteria
+
+M20 is complete only when:
+1. Every in-scope subsystem has an implementation audit and a documented disposition: complete, corrected, or deliberately bounded with a technical reason.
+2. Current-scope prototypes are completed to their declared contract; future-phase features remain unimplemented.
+3. Artificial limits selected for removal have been replaced without introducing hidden limits elsewhere.
+4. Resource ownership, lifecycle, error propagation, and exhaustion behavior are explicit and tested.
+5. Unit tests cover boundary conditions, invalid input, exhaustion, reuse, and cleanup.
+6. Integration and QEMU acceptance tests cover the existing boot-to-user-services path, including storage, input, and shell behavior.
+7. Existing M19 behavior remains regression-free.
+8. README, architecture, security, roadmap, and milestone documentation agree with the code.
+9. CI passes on the final M20 branch head.
+
+## Execution sequence
+
+1. Establish a source-based subsystem inventory and baseline test status.
+2. Fix foundational memory-management invariants before changing dependent process/address-space limits.
+3. Complete process, thread, IPC, and capability lifecycle using the memory/resource primitives established above.
+4. Audit and harden storage, VFS, FAT32, RAMFS, ATA, and filesystem-service error paths.
+5. Audit and harden the existing input path and user-space service integration without adding new controller families or input classes.
+6. Audit the native `.sos` v1 loader/tooling and existing user runtime; retain the v1 format and do not add ELF/dynamic linking.
+7. Run full static and QEMU regression coverage, then reconcile documentation.
+
+The order may be adjusted only when source-level dependencies require it. Each change must remain independently buildable and testable.
+
+## Change control
+
+All M20 work is isolated on `milestone-20-system-defragmentation`. Do not push directly to `main`, force-update shared refs, or merge without review and successful CI. If a subsystem cannot be safely completed within the current architecture without starting an excluded future subsystem, document the blocker and preserve the existing working behavior rather than crossing the scope boundary.
