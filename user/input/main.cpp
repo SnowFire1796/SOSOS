@@ -43,6 +43,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   if(!read.ok())return 23;
   for(uint32_t i=0U;i<static_cast<uint32_t>(read.value);++i){
    const char character=decoder.feed(scan_codes[i]);
+   if(character=='\n')diagnostic("SOSOS: INPUT: Enter decoded\\n");
    if(character=='\0')continue;
    sosos::input::InputEvent event{sosos::input::kEventVersion,
     sosos::input::EventType::Key,static_cast<uint8_t>(character),0U,0U,0,0};
