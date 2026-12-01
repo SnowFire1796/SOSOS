@@ -253,7 +253,7 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  process.address_space=space;process.exit_code=-1;process.thread_handle=0U;
  process.entry_point=kSosTextBase+header.entry_offset;
  process.user_stack_pointer=initial_rsp;process.thread_finished=false;
- process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.parent_pid=0U;
+ process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.parent_pid=0U;
  for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
