@@ -282,6 +282,9 @@ void task_b() noexcept {
 void lifecycle_probe() noexcept {
     __atomic_add_fetch(&lifecycle_probe_runs, 1ULL, __ATOMIC_RELAXED);
 }
+void scheduler_growth_probe() noexcept {
+    __atomic_add_fetch(&scheduler_growth_runs, 1ULL, __ATOMIC_RELAXED);
+}
 
 [[noreturn]] void task_trampoline() noexcept {
     TaskEntry entry = nullptr;
@@ -489,9 +492,7 @@ bool scheduler_stack_self_test() noexcept {
 
 bool scheduler_thread_lifecycle_self_test() noexcept {
     const uint64_t handle = thread_create(lifecycle_probe);
-    if (handle == 0U) {
-        return false;
-    }
+    if (handle == 0U) return false;
     lifecycle_probe_handle = handle;
     ThreadState state = ThreadState::Free;
     if (!thread_query(handle, &state) || state != ThreadState::Ready ||
@@ -501,9 +502,9 @@ bool scheduler_thread_lifecycle_self_test() noexcept {
         !thread_query(handle, &state) || state != ThreadState::Ready ||
         !thread_terminate(handle) ||
         !thread_query(handle, &state) || state != ThreadState::Terminated ||
-        thread_resume(handle) || thread_suspend(handle)) {
-        return false;
-    }
+        thread_resume(handle) || thread_suspend(handle)) return false;
+    for(uint32_t i=0U;i<20U;++i)
+        if(thread_create(scheduler_growth_probe)==0U)return false;
     return true;
 }
 
@@ -608,6 +609,7 @@ bool scheduler_self_test() noexcept {
            __atomic_load_n(&task_a_runs, __ATOMIC_RELAXED) > 0U &&
            __atomic_load_n(&task_b_runs, __ATOMIC_RELAXED) > 0U &&
            __atomic_load_n(&lifecycle_probe_runs, __ATOMIC_RELAXED) == 0U &&
+           __atomic_load_n(&scheduler_growth_runs, __ATOMIC_RELAXED) == 20U &&
            __atomic_load_n(&context_switches, __ATOMIC_RELAXED) >= 4U;
 }
 }
