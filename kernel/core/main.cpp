@@ -289,6 +289,24 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         }
     }
     sosos::serial_write("SOSOS: PASS: growable address-space slots and mapping records\n");
+    {
+        const uint8_t process_probe_image[]={0xB8U,0x00U,0x00U,0x00U,0x00U,0xC3U};
+        sosos::ProcessHandle process_probes[6U]{};
+        bool process_growth_ok=true;
+        for(uint32_t i=0U;i<6U;++i){
+            process_probes[i]=sosos::process_create(process_probe_image,
+                sizeof(process_probe_image),false,false);
+            if(process_probes[i]==0U){process_growth_ok=false;break;}
+        }
+        for(uint32_t i=0U;i<6U;++i)
+            if(process_probes[i]!=0U&&!sosos::process_destroy(process_probes[i]))
+                process_growth_ok=false;
+        if(!process_growth_ok){
+            sosos::serial_write("SOSOS: FAIL: growable process table stress\n");
+            sosos::halt_forever();
+        }
+    }
+    sosos::serial_write("SOSOS: PASS: process table growth beyond four slots\n");
     if (!sosos::user_process_ipc_self_test()) {
         sosos::serial_write("SOSOS: FAIL: Ring 3, syscall, isolation, or IPC self-test\n");
         sosos::halt_forever();
