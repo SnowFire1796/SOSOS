@@ -231,6 +231,7 @@ void decode_keyboard_report(const uint8_t* report) noexcept {
  for(uint32_t i=0U;i<8U;++i)keyboard_endpoint.report[i]=report[i];
 }
 void usb_log(const char* message) noexcept {serial_write("SOSOS: USB: ");serial_write(message);serial_write("\n");}
+void usb_log_value(const char* label,uint32_t value) noexcept {serial_write("SOSOS: USB: ");serial_write(label);serial_write_hex(value);serial_write("\n");}
 bool enumerate_port(uint8_t port_number) noexcept {
  const uint16_t port=static_cast<uint16_t>(io_base+kUhciPort1+static_cast<uint16_t>(port_number)*2U);
  uint16_t status=in16(port);if((status&1U)==0U)return false;
@@ -268,11 +269,14 @@ bool enumerate_port(uint8_t port_number) noexcept {
    have_interface=interface_class==3U&&
     ((interface_subclass==1U&&(interface_protocol==1U||interface_protocol==2U))||
      (interface_subclass==0U&&interface_protocol==0U));
-  }else if(type==5U&&length>=7U&&have_interface&&
-           (config[offset+2U]&0x80U)!=0U&&(config[offset+3U]&3U)==3U){
+   usb_log_value("interface class/sub/proto = ",(static_cast<uint32_t>(interface_class)<<16U)|(static_cast<uint32_t>(interface_subclass)<<8U)|interface_protocol);
+  }else if(type==5U&&length>=7U){
+   usb_log_value("endpoint address/attributes/packet = ",(static_cast<uint32_t>(config[offset+2U])<<16U)|(static_cast<uint32_t>(config[offset+3U])<<8U)|config[offset+4U]);
+   if(have_interface&&(config[offset+2U]&0x80U)!=0U&&(config[offset+3U]&3U)==3U){
    found_address=config[offset+2U];found_packet=static_cast<uint8_t>(config[offset+4U]);
    found_interval=config[offset+6U];found_protocol=interface_protocol;found_subclass=interface_subclass;found_interface=interface_number;
    break;
+   }
   }
   offset=static_cast<uint16_t>(offset+length);
  }
