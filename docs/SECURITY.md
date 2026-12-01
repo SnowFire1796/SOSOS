@@ -54,7 +54,7 @@ The package manager must not silently grant elevated access merely because a pac
 
 ## 5. Drivers and services
 
-Drivers and high-level services should run in user space where feasible. A driver receives capabilities only for its assigned device resources, interrupts, and IPC endpoints. Device assignment and DMA isolation require IOMMU support where hardware provides it; without it, the security guarantees must be reduced and documented.
+Drivers and high-level services should run in user space where feasible. A driver receives capabilities only for its assigned device resources, interrupts, and IPC endpoints. The current PS/2 input prototype keeps only the IRQ1/data-port bridge in the kernel; raw scancode reads are exposed through a parent-delegated InputRead capability, and decoding/event publication happen in the Ring 3 Input service. Console receives only the key-event endpoint, not raw keyboard authority. Device assignment and DMA isolation require IOMMU support where hardware provides it; without it, the security guarantees must be reduced and documented.
 
 ## 6. Secure boot and updates
 
@@ -79,6 +79,6 @@ No release may claim a security property based solely on design documents. Claim
 
 ## Current implementation boundary
 
-The prototype now has concurrent Ring 3 processes, separate page-table roots, ProcessSpawn/WaitProcess/ReapProcess, blocking and timed IPC send/receive, capability-authorized cancellation, attenuated endpoint-right transfer, endpoint close/revocation, and user-fault containment. It remains single-CPU with fixed-capacity tables, a fixed 4 MiB buddy arena and a bounded slab-backed heap with seven 32–2048-byte size classes; larger requests use page-granular buddy blocks. There is no dynamic arena growth, demand paging, COW, shared-memory API, per-process memory/CPU quota, or general object-capability service. Native `.sos` v1 loading is an experimental in-memory x86-64 path with fixed virtual regions and no relocation, signature verification, or filesystem integration. Endpoint grants are limited to three per process.
+The prototype now has concurrent Ring 3 processes, separate page-table roots, ProcessSpawn/WaitProcess/ReapProcess, blocking and timed IPC send/receive, capability-authorized cancellation, attenuated endpoint-right transfer, endpoint close/revocation, and user-fault containment. It remains single-CPU with fixed-capacity tables, a fixed 4 MiB buddy arena and a bounded slab-backed heap with seven 32–2048-byte size classes; larger requests use page-granular buddy blocks. There is no dynamic arena growth, demand paging, COW, shared-memory API, per-process memory/CPU quota, or general object-capability service. Native `.sos` v1 loading is an experimental in-memory x86-64 path with fixed virtual regions and no relocation, signature verification, or filesystem integration. Endpoint grants are limited to three per process. Keyboard input is a narrow PS/2-only prototype with a fixed scancode queue and US ASCII mapping; it is not a generic HID or device-isolation implementation.
 
 Do not use this prototype for untrusted workloads; rights semantics, process supervision, and timeout/cancellation races need further adversarial review.
