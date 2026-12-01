@@ -21,10 +21,9 @@ struct HidEndpoint {
  uint8_t report[8U]{};
 };
 alignas(4096) uint32_t frame_list[kFrameCount]{};
-alignas(16) QueueHead frame_roots[kFrameCount]{};
-alignas(16) QueueHead frame_keyboards[kFrameCount]{};
-alignas(16) QueueHead frame_mice[kFrameCount]{};
 alignas(16) QueueHead control_queue_head{};
+alignas(16) QueueHead keyboard_queue_head{};
+alignas(16) QueueHead mouse_queue_head{};
 alignas(16) Td transfer_descriptors[kMaxTd]{};
 alignas(16) Td keyboard_td{};
 alignas(16) Td mouse_td{};
@@ -92,22 +91,22 @@ bool find_uhci() noexcept {
 void frame_schedule_control() noexcept {
  for(uint32_t i=0U;i<kFrameCount;++i)frame_list[i]=physical(&control_queue_head)|kQueueHead;
 }
+uint8_t periodic_interval() noexcept {
+ uint8_t interval=1U;
+ if(keyboard_endpoint.present&&keyboard_endpoint.interval>interval)interval=keyboard_endpoint.interval;
+ if(mouse_endpoint.present&&mouse_endpoint.interval>interval)interval=mouse_endpoint.interval;
+ return interval;
+}
 void frame_schedule_interrupt() noexcept {
- for(uint32_t i=0U;i<kFrameCount;++i){
-  const bool keyboard_due=keyboard_endpoint.present&&
-   (i%((keyboard_endpoint.interval==0U)?1U:keyboard_endpoint.interval))==0U;
-  const bool mouse_due=mouse_endpoint.present&&
-   (i%((mouse_endpoint.interval==0U)?1U:mouse_endpoint.interval))==0U;
-  frame_roots[i].element=kTerminate;
-  frame_keyboards[i].element=keyboard_due?physical(&keyboard_td):kTerminate;
-  frame_mice[i].element=mouse_due?physical(&mouse_td):kTerminate;
-  frame_keyboards[i].horizontal=mouse_due?(physical(&frame_mice[i])|kQueueHead):kTerminate;
-  frame_mice[i].horizontal=kTerminate;
-  const uint32_t first=keyboard_due?physical(&frame_keyboards[i]):
-   (mouse_due?physical(&frame_mice[i]):kTerminate);
-  frame_roots[i].horizontal=first==kTerminate?kTerminate:(first|kQueueHead);
-  frame_list[i]=physical(&frame_roots[i])|kQueueHead;
- }
+ keyboard_queue_head.horizontal=mouse_endpoint.present?(physical(&mouse_queue_head)|kQueueHead):kTerminate;
+ mouse_queue_head.horizontal=kTerminate;
+ keyboard_queue_head.element=keyboard_endpoint.pending?physical(&keyboard_td):kTerminate;
+ mouse_queue_head.element=mouse_endpoint.pending?physical(&mouse_td):kTerminate;
+ const uint32_t first=keyboard_endpoint.present?physical(&keyboard_queue_head):
+  (mouse_endpoint.present?physical(&mouse_queue_head):kTerminate);
+ const uint8_t interval=periodic_interval();
+ for(uint32_t i=0U;i<kFrameCount;++i)
+  frame_list[i]=first==kTerminate||((i%interval)!=0U)?kTerminate:(first|kQueueHead);
 }
 uint32_t make_token(uint8_t pid,uint8_t address,uint8_t endpoint,bool toggle,uint16_t length) noexcept {
  const uint32_t encoded_length=length==0U?0x7FFU:static_cast<uint32_t>(length-1U);
@@ -294,13 +293,13 @@ bool start_controller() noexcept {
  delay(500000U);
  return (in16(static_cast<uint16_t>(io_base+kUhciStatus))&0x0020U)==0U;
 }
-uint32_t poll_endpoint(HidEndpoint& endpoint,Td& td,uint8_t* dma,uint8_t* output,uint32_t capacity) noexcept {
+uint32_t poll_endpoint(HidEndpoint& endpoint,QueueHead& qh,Td& td,uint8_t* dma,uint8_t* output,uint32_t capacity) noexcept {
  if(!endpoint.present||output==nullptr||capacity==0U)return 0U;
  const uint16_t frame=static_cast<uint16_t>(in16(static_cast<uint16_t>(io_base+kUhciFrameNumber))&0x03FFU);
  if(endpoint.pending){
   if((td.status&kTdActive)!=0U)return 0U;
   const uint32_t status=td.status;
-  endpoint.pending=false;endpoint.last_frame=frame;
+  endpoint.pending=false;endpoint.last_frame=frame;qh.element=kTerminate;
   if((status&kTdErrorMask)!=0U)return 0U;
   endpoint.toggle=!endpoint.toggle;
   uint32_t actual=(status&0x7FFU)+1U;if(actual>endpoint.packet)actual=endpoint.packet;
@@ -308,12 +307,13 @@ uint32_t poll_endpoint(HidEndpoint& endpoint,Td& td,uint8_t* dma,uint8_t* output
   for(uint32_t i=0U;i<actual;++i)output[i]=dma[i];
   return actual;
  }
- const uint8_t interval=endpoint.interval==0U?1U:endpoint.interval;
+ const uint8_t interval=periodic_interval();
  if((frame%interval)!=0U||frame==endpoint.last_frame)return 0U;
  endpoint.last_frame=frame;
  td.link=kTerminate;td.status=0x19800000U|(endpoint.slow?(1U<<26U):0U);
  td.token=make_token(kPidIn,endpoint.device,static_cast<uint8_t>(endpoint.address&0x0FU),endpoint.toggle,endpoint.packet);
  td.buffer=physical(dma);
+ qh.element=physical(&td);
  endpoint.pending=true;
  return 0U;
 }
@@ -332,7 +332,7 @@ bool usb_uhci_init() noexcept {
 uint32_t usb_keyboard_read_scancodes(uint8_t* output,uint32_t capacity) noexcept {
  if(!controller_ready||output==nullptr||capacity==0U)return 0U;
  uint8_t report[8U]{};
- const uint32_t received=poll_endpoint(keyboard_endpoint,keyboard_td,keyboard_transfer_data,report,8U);
+ const uint32_t received=poll_endpoint(keyboard_endpoint,keyboard_queue_head,keyboard_td,keyboard_transfer_data,report,8U);
  if(received>=8U)decode_keyboard_report(report);
  uint32_t count=scan_head-scan_tail;if(count>capacity)count=capacity;
  for(uint32_t i=0U;i<count;++i)output[i]=scan_queue[(scan_tail+i)&127U];
@@ -341,7 +341,7 @@ uint32_t usb_keyboard_read_scancodes(uint8_t* output,uint32_t capacity) noexcept
 bool usb_mouse_read_report(UsbMouseReport* output) noexcept {
  if(!controller_ready||output==nullptr||!mouse_endpoint.present)return false;
  uint8_t report[8U]{};
- const uint32_t received=poll_endpoint(mouse_endpoint,mouse_td,mouse_transfer_data,report,8U);
+ const uint32_t received=poll_endpoint(mouse_endpoint,mouse_queue_head,mouse_td,mouse_transfer_data,report,8U);
  if(received>=3U){
   mouse_buttons=report[0U];mouse_dx=static_cast<int8_t>(report[1U]);
   mouse_dy=static_cast<int8_t>(report[2U]);mouse_pending=true;
