@@ -229,9 +229,9 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     const sosos::AddressSpaceHandle as_probe=sosos::address_space_create();
     uint64_t as_frame=0U,as_translated=0U;
     const uint64_t as_permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
-    if(as_probe==0U||!sosos::address_space_allocate_page(as_probe,kUserCodeAddress,as_permissions,&as_frame)||
-       !sosos::address_space_translate(as_probe,kUserCodeAddress,&as_translated)||
-       as_translated!=as_frame||!sosos::address_space_unmap_page(as_probe,kUserCodeAddress)||
+    if(as_probe==0U||!sosos::address_space_allocate_page(as_probe,sosos::kUserCodeAddress,as_permissions,&as_frame)||
+       !sosos::address_space_translate(as_probe,sosos::kUserCodeAddress,&as_translated)||
+       as_translated!=as_frame||!sosos::address_space_unmap_page(as_probe,sosos::kUserCodeAddress)||
        sosos::address_space_translate(as_probe,0x40000000ULL,&as_translated)||
        !sosos::address_space_destroy(as_probe)||sosos::pmm_free_pages()!=as_free_before){
         sosos::serial_write("SOSOS: FAIL: address-space mapping ownership/unmap test\n");
