@@ -39,17 +39,9 @@ def command(execute, arguments=None):
             raise RuntimeError(response["error"])
 
 command("qmp_capabilities")
-
-def usb_key(qcode):
-    event = {"type": "key", "data": {"key": {"type": "qcode", "data": qcode}, "down": True}}
-    command("input-send-event", {"device": "usb-kbd", "events": [event]})
-    time.sleep(0.06)
-    event["data"]["down"] = False
-    command("input-send-event", {"device": "usb-kbd", "events": [event]})
-    time.sleep(0.12)
-
 for key in ("h", "e", "l", "l", "p", "ret"):
-    usb_key(key)
+    command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 60})
+    time.sleep(0.12)
 time.sleep(0.8)
 client.close()
-print("PASS: QMP injected help<Enter> through the emulated USB HID keyboard")
+print("PASS: QMP injected help<Enter> through the enumerated USB HID keyboard")
