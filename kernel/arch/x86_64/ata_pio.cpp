@@ -20,7 +20,7 @@ bool identify(uint8_t drive,Device* out) noexcept {
  const uint8_t mid=in8(kLba1),high=in8(kLba2);if(mid!=0U||high!=0U)return false;
  uint16_t identify_data[256U];insw(kData,identify_data,256U);
  const uint32_t sectors=static_cast<uint32_t>(identify_data[60U])|(static_cast<uint32_t>(identify_data[61U])<<16U);
- if(sectors==0U)return false;out->present=true;out->sectors=sectors;out->flush_supported=((identify_data[83U]&0xC000U)==0x4000U)&&((identify_data[83U]&0x1000U)!=0U);serial_write("SOSOS: ATA: IDENTIFY word83=");serial_write_hex(identify_data[83U]);serial_write(out->flush_supported?" flush supported\\n":" flush unsupported\\n");return true;
+ if(sectors==0U)return false;out->present=true;out->sectors=sectors;out->flush_supported=((identify_data[83U]&0xC000U)==0x4000U)&&((identify_data[83U]&0x1000U)!=0U);serial_write("SOSOS: ATA: IDENTIFY word83=");serial_write_hex(identify_data[83U]);serial_write(out->flush_supported?" flush supported\n":" flush unsupported\n");return true;
 }
 bool read_sectors(void* context,uint64_t lba,uint32_t count,void* output) noexcept {
  if(context==nullptr||output==nullptr)return false;auto& d=*static_cast<Device*>(context);if(!valid_request(d,lba,count))return false;
@@ -37,7 +37,7 @@ bool write_sectors(void* context,uint64_t lba,uint32_t count,const void* input) 
 bool flush_cache(void* context) noexcept {
  if(context==nullptr)return false;auto& d=*static_cast<Device*>(context);
  if(!d.present)return false;if(!d.flush_supported)return true;
- select(d,0U);out8(kCommand,0xE7U);const bool ok=wait_status(false);if(!ok){serial_write("SOSOS: ATA: FLUSH CACHE failed status=");serial_write_hex(in8(kStatus));serial_write("\\n");}return ok;
+ select(d,0U);out8(kCommand,0xE7U);const bool ok=wait_status(false);if(!ok){serial_write("SOSOS: ATA: FLUSH CACHE failed status=");serial_write_hex(in8(kStatus));serial_write("\n");}return ok;
 }
 BlockDevice as_block_device(Device& d) noexcept {return {&d,d.sectors,kSectorBytes,read_sectors,write_sectors,flush_cache};}
 }
