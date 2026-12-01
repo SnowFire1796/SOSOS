@@ -329,6 +329,7 @@ bool address_space_init() noexcept {
         kernel_root = 0U; return false;
     }
     for(uint32_t i=0U;i<512U;++i)kernel_pdpt_entries[i]=i==kUserPdptIndex?0U:(pdpt[i]&~kUser);
+    if(!ensure_space_capacity(8U)){kernel_root=0U;return false;}
     return true;
 }
 
