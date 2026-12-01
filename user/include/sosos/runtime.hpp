@@ -30,6 +30,7 @@ inline Result block_read(uint64_t lba,uint8_t* output,uint32_t count=1U) noexcep
 inline Result block_write(uint64_t lba,const uint8_t* input,uint32_t count=1U) noexcept{return syscall(21U,lba,reinterpret_cast<uint64_t>(input),count);}
 inline Result block_flush() noexcept{return syscall(22U);}
 inline Result ipc_transfer(uint64_t endpoint,uint32_t target_process,uint8_t rights) noexcept{return syscall(6U,endpoint,target_process,rights);}
+inline Result ipc_revoke(uint64_t endpoint,uint32_t target_process) noexcept{return syscall(26U,endpoint,target_process);}
 inline Result console_write(const char* data,uint32_t length) noexcept{return syscall(2U,reinterpret_cast<uint64_t>(data),0U,length);}
 inline Result console_read(char* data,uint32_t capacity) noexcept{return syscall(16U,reinterpret_cast<uint64_t>(data),0U,capacity);}
 inline Result ipc_send(uint64_t endpoint,const void* data,uint32_t length) noexcept{return syscall(3U,endpoint,reinterpret_cast<uint64_t>(data),length);}
