@@ -71,4 +71,4 @@ for marker in \
     exit 1
   }
 done
-echo 'PASS: QEMU BIOS boot, process/IPC/security, storage services, PS/2 IRQ1, Ring 3 keyboard input, and native .sos loading markers observed'
+echo 'PASS: QEMU BIOS boot, process/IPC/security, storage services, PS/2 and USB HID keyboard/mouse, Ring 3 input IPC, and native .sos loading markers observed'
