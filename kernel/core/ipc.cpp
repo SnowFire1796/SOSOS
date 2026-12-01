@@ -8,7 +8,7 @@ struct InterruptGuard {
  InterruptGuard() noexcept { uint64_t f; __asm__ volatile("pushfq; popq %0; cli":"=r"(f)::"memory"); restore=(f&(1ULL<<9U))!=0U; }
  ~InterruptGuard() noexcept { if(restore)__asm__ volatile("sti":::"memory"); }
 };
-constexpr uint32_t kEndpointCapacity=4U,kGrantCapacity=16U,kWaiterCapacity=4U,kPerProcessGrantLimit=4U;
+constexpr uint32_t kEndpointCapacity=5U,kGrantCapacity=16U,kWaiterCapacity=4U,kPerProcessGrantLimit=4U;
 struct Endpoint{bool used;uint32_t generation;uint32_t owner_pid;uint64_t handle;Mailbox<8U> mailbox;uint32_t waiters[kWaiterCapacity];uint32_t send_waiters[kWaiterCapacity];uint64_t receive_deadlines[kWaiterCapacity];uint64_t send_deadlines[kWaiterCapacity];};
 struct Grant{bool used;uint64_t endpoint;uint32_t process_id;uint8_t rights;};
 Endpoint endpoints[kEndpointCapacity]{};Grant grants[kGrantCapacity]{};uint64_t test_endpoint=0U;
