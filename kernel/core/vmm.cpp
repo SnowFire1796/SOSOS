@@ -4,12 +4,12 @@
 namespace sosos {
 namespace {
 using namespace vmm;
-constexpr uint64_t kDirectMapLimit = 64ULL * 1024ULL * 1024ULL * 1024ULL;
-constexpr uint64_t kPhysicalLimit = 64ULL * 1024ULL * 1024ULL * 1024ULL;
+constexpr uint64_t kDirectMapLimit = 512ULL * 1024ULL * 1024ULL * 1024ULL;
+constexpr uint64_t kPhysicalLimit = 512ULL * 1024ULL * 1024ULL * 1024ULL;
 constexpr uint64_t kBootstrapPml4 = 0x90000ULL;
 constexpr uint64_t kBootstrapPdpt = 0x91000ULL;
-constexpr uint64_t kBootstrapPd = 0x92000ULL;
-constexpr uint64_t kBootstrapTableEnd = 0xD2000ULL;
+constexpr uint64_t kBootstrapPd = 0x200000ULL;
+constexpr uint64_t kBootstrapTableEnd = 0x92000ULL;
 constexpr uint64_t kKernelRegionEnd = 0x200000ULL;
 constexpr uint64_t kInterruptFlag = 1ULL << 9U;
 constexpr uint64_t kCr0WriteProtect = 1ULL << 16U;
@@ -303,16 +303,22 @@ bool vmm_validate_boot_mapping() noexcept {
     if ((pml4[0] & 0x3U) != 0x3U ||
         (pml4[0] & kPhysicalAddressMask) != kBootstrapPdpt) return false;
     const auto* pdpt = reinterpret_cast<const volatile uint64_t*>(kBootstrapPdpt);
-    if ((pdpt[0] & 0x3U) != 0x3U ||
-        (pdpt[0] & kPhysicalAddressMask) != kBootstrapPd) return false;
-    const auto* pd = reinterpret_cast<const volatile uint64_t*>(kBootstrapPd);
-    for (uint64_t i = 0; i < 512U; ++i) {
-        const uint64_t entry = pd[i];
-        const bool expected_nx = i != 0U;
-        if ((entry & 0x83U) != 0x83U ||
-            (entry & kLargePageAddressMask) != (i << 21U) ||
-            ((entry & kNoExecute) != 0U) != expected_nx ||
-            (entry & kUser) != 0U) return false;
+    for (uint64_t pd_index = 0U; pd_index < 512U; ++pd_index) {
+        const uint64_t pdpt_entry = pdpt[pd_index];
+        const uint64_t expected_pd = kBootstrapPd + pd_index * kPageSize;
+        if ((pdpt_entry & 0x3U) != 0x3U ||
+            (pdpt_entry & kPhysicalAddressMask) != expected_pd ||
+            (pdpt_entry & kUser) != 0U) return false;
+        const auto* pd = reinterpret_cast<const volatile uint64_t*>(expected_pd);
+        for (uint64_t leaf = 0U; leaf < 512U; ++leaf) {
+            const uint64_t entry = pd[leaf];
+            const uint64_t physical = ((pd_index * 512U) + leaf) << 21U;
+            const bool expected_nx = physical != 0U;
+            if ((entry & 0x83U) != 0x83U ||
+                (entry & kLargePageAddressMask) != physical ||
+                ((entry & kNoExecute) != 0U) != expected_nx ||
+                (entry & kUser) != 0U) return false;
+        }
     }
     return true;
 }
