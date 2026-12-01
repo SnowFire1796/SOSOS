@@ -139,6 +139,11 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   diagnostic("SOSOS: FAIL: Console received direct keyboard access\n");return 47;
  }
  diagnostic("SOSOS: PASS: Console denied direct keyboard access\n");
+ sosos::user_abi::MouseReport denied_mouse{};
+ if(sosos::user::mouse_read(&denied_mouse).value!=-2){
+  diagnostic("SOSOS: FAIL: Console received direct mouse access\n");return 48;
+ }
+ diagnostic("SOSOS: PASS: Console denied direct mouse access\n");
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::Console),
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
@@ -160,10 +165,10 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  (void)sosos::user::console_write("SOSOS:/ $ ",10U);
  for(;;){
   char input[16U];uint32_t input_count=0U;
-  sosos::input::KeyEvent event{};
+  sosos::input::InputEvent event{};
   const auto event_result=sosos::user::ipc_receive_timed(events,&event,static_cast<uint32_t>(sizeof(event)),0U);
   if(event_result.ok()&&event_result.value==static_cast<int64_t>(sizeof(event))&&sosos::input::valid(event)){
-   input[0]=static_cast<char>(event.ascii);input_count=1U;
+   if(event.type==sosos::input::EventType::Key){input[0]=static_cast<char>(event.ascii);input_count=1U;}
   }else{
    const auto serial=sosos::user::console_read(input,sizeof(input));
    if(serial.ok()&&serial.value>0)input_count=static_cast<uint32_t>(serial.value);
