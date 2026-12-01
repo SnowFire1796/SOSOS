@@ -53,7 +53,8 @@ uint64_t find_bitmap_storage(const E820Entry* entries, uint32_t count) noexcept 
     const uint64_t required = kBitmapBytes * 2U;
     for (uint32_t i = 0U; i < count; ++i) {
         const E820Entry& usable = entries[i];
-        if (usable.type != 1U || (usable.attributes & 1U) == 0U) continue;
+        if (usable.type != 1U || (usable.attributes & 1U) == 0U ||
+            usable.base >= kMaxPhysical) continue;
         uint64_t candidate = usable.base < 0x200000ULL ? 0x200000ULL : usable.base;
         if ((candidate & (memory::kPageSize - 1U)) != 0U) {
             candidate = (candidate + memory::kPageSize - 1U) &
