@@ -7,6 +7,7 @@
 #include "sosos/storage_service.hpp"
 #include "sosos/block_device.hpp"
 #include "sosos/keyboard.hpp"
+#include "sosos/usb_uhci.hpp"
 
 namespace sosos {
 namespace {
@@ -180,11 +181,20 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         if(!process_has_input_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
         if(frame->rsi==0U||frame->rsi>32U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         uint8_t bytes[32U];
-        const uint32_t count=keyboard_read_scancodes(bytes,static_cast<uint32_t>(frame->rsi));
+        uint32_t count=keyboard_read_scancodes(bytes,static_cast<uint32_t>(frame->rsi));
+        if(count==0U)count=usb_keyboard_read_scancodes(bytes,static_cast<uint32_t>(frame->rsi));
         if(count!=0U&&!process_copy_to_user(frame->rdi,bytes,count)){
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
         frame->rax=count;return frame;
+    }
+    case user_abi::Syscall::MouseRead: {
+        if(!process_has_input_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        UsbMouseReport report{};
+        if(!usb_mouse_read_report(&report)){frame->rax=0U;return frame;}
+        user_abi::MouseReport result{report.buttons,report.delta_x,report.delta_y,0U};
+        if(!process_copy_to_user(frame->rdi,&result,sizeof(result))){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        frame->rax=1U;return frame;
     }
     case user_abi::Syscall::StorageGrant:
         frame->rax=process_grant_storage(frame->rdi,pid)?0U:static_cast<uint64_t>(kErrorDenied);
