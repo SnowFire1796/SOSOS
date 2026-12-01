@@ -40,8 +40,8 @@ def command(execute, arguments=None):
 
 command("qmp_capabilities")
 for key in ("h", "e", "l", "l", "p", "ret"):
-    command("human-monitor-command", {"command-line": "sendkey " + key})
-    time.sleep(0.08)
+    command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 60})
+    time.sleep(0.12)
 time.sleep(0.8)
 client.close()
 print("PASS: QMP injected help<Enter> through the emulated PS/2 keyboard")
