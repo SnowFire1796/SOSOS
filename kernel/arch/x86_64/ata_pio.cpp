@@ -9,7 +9,7 @@ void out8(uint16_t port,uint8_t v) noexcept {__asm__ volatile("outb %0,%1"::"a"(
 void insw(uint16_t port,void* buffer,uint32_t words) noexcept {__asm__ volatile("cld; rep insw":"+D"(buffer),"+c"(words):"d"(port):"memory");}
 void outsw(uint16_t port,const void* buffer,uint32_t words) noexcept {__asm__ volatile("cld; rep outsw":"+S"(buffer),"+c"(words):"d"(port):"memory");}
 void delay400ns() noexcept {for(uint32_t i=0;i<4U;++i)(void)in8(0x3F6U);}
-bool wait_status(bool require_drq) noexcept {for(uint32_t i=0;i<1000000U;++i){const uint8_t s=in8(kStatus);if(s==0U||s==0xFFU)return false;if((s&kBusy)==0U){if((s&(kFault|kErrorBit))!=0U)return false;if(!require_drq||(s&kDrq)!=0U)return true;}}return false;}
+bool wait_status(bool require_drq,uint32_t timeout=1000000U) noexcept {for(uint32_t i=0;i<timeout;++i){const uint8_t s=in8(kStatus);if(s==0U||s==0xFFU)return false;if((s&kBusy)==0U){if((s&(kFault|kErrorBit))!=0U)return false;if(!require_drq||(s&kDrq)!=0U)return true;}}return false;}
 bool valid_request(const Device& d,uint64_t lba,uint32_t count) noexcept {return d.present&&count>0U&&count<=255U&&lba<d.sectors&&count<=d.sectors-lba&&lba+count<=0x10000000ULL;}
 void select(const Device& d,uint64_t lba) noexcept {out8(kDrive,static_cast<uint8_t>(0xE0U|(static_cast<uint32_t>(d.drive)<<4U)|((lba>>24U)&0x0FU)));delay400ns();}
 }
@@ -37,7 +37,7 @@ bool write_sectors(void* context,uint64_t lba,uint32_t count,const void* input) 
 bool flush_cache(void* context) noexcept {
  if(context==nullptr)return false;auto& d=*static_cast<Device*>(context);
  if(!d.present)return false;if(!d.flush_supported)return true;
- select(d,0U);out8(kCommand,0xE7U);const bool ok=wait_status(false);if(!ok){serial_write("SOSOS: ATA: FLUSH CACHE failed status=");serial_write_hex(in8(kStatus));serial_write("\n");}return ok;
+ select(d,0U);out8(kCommand,0xE7U);const bool ok=wait_status(false,100000000U);if(!ok){serial_write("SOSOS: ATA: FLUSH CACHE failed status=");serial_write_hex(in8(kStatus));serial_write("\n");}return ok;
 }
 BlockDevice as_block_device(Device& d) noexcept {return {&d,d.sectors,kSectorBytes,read_sectors,write_sectors,flush_cache};}
 }
