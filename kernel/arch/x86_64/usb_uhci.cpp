@@ -91,6 +91,7 @@ bool find_uhci() noexcept {
 }
 void frame_schedule_control() noexcept {
  for(uint32_t i=0U;i<kFrameCount;++i)frame_list[i]=physical(&control_queue_head)|kQueueHead;
+ __asm__ volatile("":::"memory");
 }
 uint8_t periodic_interval() noexcept {
  uint8_t interval=1U;
@@ -118,7 +119,8 @@ uint32_t make_token(uint8_t pid,uint8_t address,uint8_t endpoint,bool toggle,uin
 bool run_td_chain(uint32_t count) noexcept {
  if(count==0U||count>kMaxTd)return false;
  control_queue_head.horizontal=kTerminate;
- control_control_queue_head.element=physical(&transfer_descriptors[0]);
+ __asm__ volatile("":::"memory");
+ control_queue_head.element=physical(&transfer_descriptors[0]);
  frame_schedule_control();
  for(uint32_t spin=0U;spin<12000000U;++spin){
   bool active=false;
@@ -316,8 +318,8 @@ uint32_t poll_endpoint(HidEndpoint& endpoint,QueueHead& qh,Td& td,uint8_t* dma,u
  td.link=kTerminate;td.status=0x19800000U|(endpoint.slow?(1U<<26U):0U);
  td.token=make_token(kPidIn,endpoint.device,static_cast<uint8_t>(endpoint.address&0x0FU),endpoint.toggle,endpoint.packet);
  td.buffer=physical(dma);
- qh.element=physical(&td);
  __asm__ volatile("":::"memory");
+ qh.element=physical(&td);
  endpoint.pending=true;
  return 0U;
 }
