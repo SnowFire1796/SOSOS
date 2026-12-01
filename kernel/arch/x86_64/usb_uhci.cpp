@@ -1,4 +1,5 @@
 #include "sosos/usb_uhci.hpp"
+#include "sosos/kernel.hpp"
 #include <stdint.h>
 
 namespace sosos {
@@ -228,29 +229,31 @@ void decode_keyboard_report(const uint8_t* report) noexcept {
  }
  for(uint32_t i=0U;i<8U;++i)keyboard_endpoint.report[i]=report[i];
 }
+void usb_log(const char* message) noexcept {serial_write("SOSOS: USB: ");serial_write(message);serial_write("\n");}
 bool enumerate_port(uint8_t port_number) noexcept {
  const uint16_t port=static_cast<uint16_t>(io_base+kUhciPort1+static_cast<uint16_t>(port_number)*2U);
  uint16_t status=in16(port);if((status&1U)==0U)return false;
- out16(port,0x0200U);if(!wait_frames(50U))return false;out16(port,0U);if(!wait_frames(10U))return false;
+ usb_log(port_number==0U?"root port 1 connected":"root port 2 connected");
+ out16(port,0x0200U);if(!wait_frames(50U)){usb_log("port reset timed out");return false;}out16(port,0U);if(!wait_frames(10U)){usb_log("port recovery timed out");return false;}
  status=in16(port);
- if((status&1U)==0U)return false;
- out16(port,0x0004U);if(!wait_frames(10U))return false;
- status=in16(port);if((status&0x0004U)==0U)return false;
+ if((status&1U)==0U){usb_log("device disconnected during reset");return false;}
+ out16(port,0x0004U);if(!wait_frames(10U)){usb_log("port enable timed out");return false;}
+ status=in16(port);if((status&0x0004U)==0U){usb_log("port did not enable");return false;}
  low_speed=(status&0x0100U)!=0U;
  uint8_t first[8U]{};
- if(!get_descriptor(0U,8U,low_speed,1U,0U,first,8U))return false;
+ if(!get_descriptor(0U,8U,low_speed,1U,0U,first,8U)){usb_log("device descriptor request failed");return false;}
  const uint8_t packet=first[7U];if(packet!=8U&&packet!=16U&&packet!=32U&&packet!=64U)return false;
  const uint8_t address=device_address++;
- if(!set_address(address,low_speed))return false;
+ if(!set_address(address,low_speed)){usb_log("SET_ADDRESS failed");return false;}
  if(!wait_frames(2U))return false;
  uint8_t device_desc[18U]{};
- if(!get_descriptor(address,packet,low_speed,1U,0U,device_desc,18U))return false;
+ if(!get_descriptor(address,packet,low_speed,1U,0U,device_desc,18U)){usb_log("full device descriptor failed");return false;}
  uint8_t config_head[9U]{};
- if(!get_descriptor(address,packet,low_speed,2U,0U,config_head,9U))return false;
+ if(!get_descriptor(address,packet,low_speed,2U,0U,config_head,9U)){usb_log("configuration header failed");return false;}
  const uint16_t total=static_cast<uint16_t>(config_head[2U]|(static_cast<uint16_t>(config_head[3U])<<8U));
- if(total<9U||total>kMaxControlData)return false;
+ if(total<9U||total>kMaxControlData){usb_log("configuration descriptor exceeds bounded parser");return false;}
  uint8_t config[kMaxControlData]{};
- if(!get_descriptor(address,packet,low_speed,2U,0U,config,total))return false;
+ if(!get_descriptor(address,packet,low_speed,2U,0U,config,total)){usb_log("configuration descriptor body failed");return false;}
  const uint8_t configuration=config[5U];
  uint8_t interface_number=0U,interface_class=0U,interface_subclass=0U,interface_protocol=0U;
  bool have_interface=false;
@@ -271,9 +274,9 @@ bool enumerate_port(uint8_t port_number) noexcept {
   }
   offset=static_cast<uint16_t>(offset+length);
  }
- if(found_address==0U||found_packet==0U)return false;
- if(!control_transfer(address,packet,low_speed,0x00U,9U,configuration,0U,nullptr,0U))return false;
- if(!control_transfer(address,packet,low_speed,0x21U,0x0BU,0U,found_interface,nullptr,0U))return false;
+ if(found_address==0U||found_packet==0U){usb_log("no HID boot keyboard/mouse interrupt-IN endpoint");return false;}
+ if(!control_transfer(address,packet,low_speed,0x00U,9U,configuration,0U,nullptr,0U)){usb_log("SET_CONFIGURATION failed");return false;}
+ if(!control_transfer(address,packet,low_speed,0x21U,0x0BU,0U,found_interface,nullptr,0U)){usb_log("HID SET_PROTOCOL failed");return false;}
  (void)control_transfer(address,packet,low_speed,0x21U,0x0AU,0U,found_interface,nullptr,0U);
  HidEndpoint* target=found_protocol==1U?&keyboard_endpoint:&mouse_endpoint;
  if(target->present)return false;
@@ -281,6 +284,7 @@ bool enumerate_port(uint8_t port_number) noexcept {
  target->interval=found_interval==0U?1U:found_interval;
  target->device=address;target->interface_number=found_interface;
  target->pending=false;target->last_frame=0U;
+ usb_log(found_protocol==1U?"boot keyboard interface ready":"boot mouse interface ready");
  return true;
 }
 bool start_controller() noexcept {
