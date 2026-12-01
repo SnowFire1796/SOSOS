@@ -30,7 +30,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
  bool registered=false;
  for(uint32_t attempt=0U;attempt<100000U;++attempt){
-  if(sosos::user::ipc_send(manager,&hello,sizeof(hello)).ok()){registered=true;break;}
+  if(sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok()){registered=true;break;}
   (void)sosos::user::yield();
  }
  if(!registered)return 22;
@@ -38,7 +38,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  sosos::input::Set1Decoder decoder;
  for(;;){
   uint8_t scan_codes[16U]{};
-  const auto read=sosos::user::keyboard_read(scan_codes,sizeof(scan_codes));
+  const auto read=sosos::user::keyboard_read(scan_codes,static_cast<uint32_t>(sizeof(scan_codes)));
   if(!read.ok())return 23;
   if(read.value==0){(void)sosos::user::yield();continue;}
   for(uint32_t i=0U;i<static_cast<uint32_t>(read.value);++i){
@@ -48,7 +48,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     static_cast<uint8_t>(character),{0U,0U,0U}};
    bool sent=false;
    for(uint32_t retry=0U;retry<1000U;++retry){
-    if(sosos::user::ipc_send(events,&event,sizeof(event)).ok()){sent=true;break;}
+    if(sosos::user::ipc_send(events,&event,static_cast<uint32_t>(sizeof(event))).ok()){sent=true;break;}
     (void)sosos::user::yield();
    }
    if(!sent)return 24;
