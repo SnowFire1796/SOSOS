@@ -39,7 +39,7 @@ def command(execute, arguments=None):
             raise RuntimeError(response["error"])
 
 command("qmp_capabilities")
-for key in ("h", "e", "l", "l", "p", "ret"):
+for key in ("h", "e", "l", "p", "ret"):
     command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 60})
     time.sleep(0.12)
 time.sleep(0.8)
