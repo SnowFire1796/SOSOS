@@ -208,20 +208,40 @@ private:
         SlabHeader* previous = nullptr;
         SlabHeader* next = nullptr;
         if (previous_page == BuddyAllocator::kInvalidPage) {
-            if (slab_heads_[class_index] != page) return false;
+            if (slab_heads_[class_index] != page) {
+                slab.allocated[word] |= mask;
+                --slab.free_count;
+                return false;
+            }
         } else {
             auto* previous_base = allocator_->page_address(previous_page);
-            if (previous_base == nullptr) return false;
+            if (previous_base == nullptr) {
+                slab.allocated[word] |= mask;
+                --slab.free_count;
+                return false;
+            }
             previous = reinterpret_cast<SlabHeader*>(previous_base);
             if (!valid_slab(*previous, previous_page, class_index) ||
-                previous->next_page != page) return false;
+                previous->next_page != page) {
+                slab.allocated[word] |= mask;
+                --slab.free_count;
+                return false;
+            }
         }
         if (next_page != BuddyAllocator::kInvalidPage) {
             auto* next_base = allocator_->page_address(next_page);
-            if (next_base == nullptr) return false;
+            if (next_base == nullptr) {
+                slab.allocated[word] |= mask;
+                --slab.free_count;
+                return false;
+            }
             next = reinterpret_cast<SlabHeader*>(next_base);
             if (!valid_slab(*next, next_page, class_index) ||
-                next->previous_page != page) return false;
+                next->previous_page != page) {
+                slab.allocated[word] |= mask;
+                --slab.free_count;
+                return false;
+            }
         }
 
         if (!allocator_->release(page, 0U)) {
