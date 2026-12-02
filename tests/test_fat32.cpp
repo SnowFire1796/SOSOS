@@ -47,6 +47,8 @@ int main(){
  uint8_t cross_sector_check[80U]{};assert(volume.read_file_range("/SUBDIR/NEST.TXT",520U,cross_sector_check,sizeof(cross_sector_check),&count));
  assert(count==sizeof(cross_sector_check));for(uint32_t i=0U;i<count;++i)assert(cross_sector_check[i]==cross_sector_patch[i]);
  assert(!volume.write_file_at("/SUBDIR/NEST.TXT",UINT32_MAX-1U,cross_sector_patch,4U));
+ assert(volume.write_file_at("/SUBDIR/NEST.TXT",1000U,nullptr,0U));
+ assert(volume.stat_path("/SUBDIR/NEST.TXT",&stat)&&stat.size==600U);
  assert(volume.stat_path("/SUBDIR",&stat)&&(stat.attributes&0x10U)!=0U);
  assert(volume.write_file("/SUBDIR/NEST.TXT",updated,sizeof(updated)));
  uint8_t nested_updated[600U]{};assert(volume.read_file("/SUBDIR/NEST.TXT",nested_updated,sizeof(nested_updated),&count));assert(count==sizeof(nested_updated));
