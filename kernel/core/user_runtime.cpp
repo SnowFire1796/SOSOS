@@ -405,6 +405,38 @@ bool user_process_ipc_self_test() noexcept {
     !ipc::close_endpoint(timed_send_endpoint))return false;
  serial_write("SOSOS: PASS: timed IPC send backpressure timeout\n");
 
+ // Force the IPC endpoint and grant tables past their initial capacities.
+ // Six processes each receive four grants: 24 live grants exceed the initial 16.
+ {
+  const uint8_t probe_image[]={0xB8U,0x00U,0x00U,0x00U,0x00U,0xC3U};
+  uint64_t endpoints[10U]{};
+  ProcessHandle probes[6U]{};
+  bool growth_ok=true;
+  for(uint32_t i=0U;i<10U;++i){
+   endpoints[i]=ipc::create_endpoint();
+   if(endpoints[i]==0U){growth_ok=false;break;}
+  }
+  for(uint32_t i=0U;i<6U&&growth_ok;++i){
+   probes[i]=process_create(probe_image,sizeof(probe_image),false,false);
+   if(probes[i]==0U){growth_ok=false;break;}
+  }
+  for(uint32_t process=0U;process<6U&&growth_ok;++process){
+   const uint32_t pid=process_id(probes[process]);
+   for(uint32_t grant_index=0U;grant_index<4U;++grant_index){
+    const uint32_t endpoint_index=(process+grant_index)%10U;
+    if(!ipc::grant(endpoints[endpoint_index],pid,ipc::Send)){
+     growth_ok=false;break;
+    }
+   }
+  }
+  for(uint32_t i=0U;i<6U;++i)
+   if(probes[i]!=0U&&!process_destroy(probes[i]))growth_ok=false;
+  for(uint32_t i=0U;i<10U;++i)
+   if(endpoints[i]!=0U&&!ipc::close_endpoint(endpoints[i]))growth_ok=false;
+  if(!growth_ok)return false;
+ }
+ serial_write("SOSOS: PASS: growable IPC endpoint and grant tables with cleanup\n");
+
  uint8_t fault_image[2]={0x0FU,0x0BU};
  const ProcessHandle faulted_process=process_spawn(fault_image,sizeof(fault_image),false,false);
  if(faulted_process==0U)return false;
