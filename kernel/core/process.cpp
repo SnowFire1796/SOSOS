@@ -465,12 +465,12 @@ bool process_is_child(ProcessHandle handle,uint32_t parent_pid) noexcept {
 }
 bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,uint32_t* count) noexcept {
  if(parent_pid==0U||count==nullptr||(capacity!=0U&&output==nullptr))return false;
- InterruptGuard guard;uint32_t found=0U;
- for(uint32_t i=0U;i<process_capacity;++i)if(processes[i].used&&processes[i].parent_pid==parent_pid){
-  if(found<capacity)output[found]=processes[i].process_id;
-  ++found;
- }
- *count=found;return found<=capacity;
+ InterruptGuard guard;uint32_t written=0U;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&processes[i].parent_pid==parent_pid&&written<capacity)
+   output[written++]=processes[i].process_id;
+ // Report the number copied. A smaller caller buffer is a valid bounded snapshot.
+ *count=written;return true;
 }
 bool process_grant_storage(ProcessHandle handle,uint32_t caller_pid) noexcept {
  uint32_t index=0U;ProcessSlot* process=nullptr;
