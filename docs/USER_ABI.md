@@ -52,7 +52,7 @@
 | 14 | ProcessGetId | RDI=direct-child handle; returns its PID |
 | 15 | ProcessStatus | RDI=direct-child handle, RSI=writable int64 exit-code pointer; returns 0 while running or 1 after exit |
 | 16 | ConsoleRead | RDI=output buffer, RDX=capacity (1–128); polls COM1 and returns bytes read |
-| 17 | ProcessList | RDI=PID output array, RSI=capacity (0–4), RDX=writable count pointer; lists direct children only |
+| 17 | ProcessList | RDI=PID output array, RSI=capacity (0–UINT32_MAX), RDX=writable copied-count pointer; lists direct children only. RAX returns total children, RDX receives the number copied; capacity zero is a count-only query. A short buffer returns a bounded partial list, not an error. |
 | 18 | StorageGrant | RDI=direct-child handle; delegates block-storage access to that child |
 | 19 | BlockInfo | RDI=writable BlockInfo pointer; requires storage capability |
 | 20 | BlockRead | RDI=LBA, RSI=writable 512-byte output buffer, RDX=1 sector; requires storage capability |
