@@ -98,7 +98,7 @@ The implementation pass now covers the following existing subsystems. This inven
 | Native `.sos` v1 / services | Existing fixed-layout loader, Ring 3 services, init, console, shell, and FileSystem path hardened; no ELF, relocation, dynamic linking, or package manager was added. |
 | Build / tests / documentation | Added growth, boundary, cleanup, and zero-length-write coverage; reconciled architecture, boot, process/IPC, ABI, security, roadmap, and development documentation. |
 
-The most recent verified QEMU run before the final documentation-only commits reached `SOSOS: BOOT TEST COMPLETE`, enumerated both QEMU USB HID devices, started Ring 3 services, exercised the shell, and forwarded a USB mouse report. M20 remains complete only while both push and pull-request CI checks are green on the latest branch head; any subsequent code change must pass the same gate again.
+The most recent verified QEMU run before the final documentation-only commits reached `SOSOS: BOOT TEST COMPLETE`, enumerated both QEMU USB HID devices, started Ring 3 services, exercised the shell, and forwarded a USB mouse report. At merge, both push and pull-request CI checks were green on the final M20 branch head; the merge commit also received its own successful CI run. Subsequent fixes are tracked in the separate M20.1 follow-up.
 
 ## Change control
 
