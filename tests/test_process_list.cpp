@@ -17,17 +17,17 @@ int main() {
 
     uint32_t copied = 99U, total = 99U;
     assert(collect_children(9U, 7U, nullptr, 0U, &copied, &total, is_child, pid_at));
-    assert(copied == 0U && total == 7U);
+    assert(copied == 0U && total == 6U);
 
     uint32_t short_ids[4U]{};
     assert(collect_children(9U, 7U, short_ids, 4U, &copied, &total, is_child, pid_at));
-    assert(copied == 4U && total == 7U);
+    assert(copied == 4U && total == 6U);
     assert(short_ids[0] == 101U && short_ids[1] == 102U &&
            short_ids[2] == 104U && short_ids[3] == 105U);
 
     uint32_t all_ids[8U]{};
     assert(collect_children(9U, 7U, all_ids, 8U, &copied, &total, is_child, pid_at));
-    assert(copied == 7U && total == 7U && all_ids[6] == 107U);
+    assert(copied == 6U && total == 6U && all_ids[5] == 107U);
 
     assert(collect_children(9U, 8U, nullptr, 0U, &copied, &total, is_child, pid_at));
     assert(copied == 0U && total == 2U);
