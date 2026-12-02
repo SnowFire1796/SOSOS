@@ -268,7 +268,7 @@ long_mode:
     rep stosb
     movabsq $0x314942534f534f53, %rax
     movq %rax, 0x5000
-    movl $1, 0x5008
+    movl $2, 0x5008
     movl $88, 0x500c
     movl $1, 0x5010
     movl $0, 0x5014
