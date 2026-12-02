@@ -14,13 +14,13 @@ constexpr uint64_t kMaxPhysical = memory::kPhysicalLimit;
 constexpr uint64_t kPageCount = kMaxPhysical / memory::kPageSize;
 constexpr uint64_t kBitmapBytes = kPageCount / 8U;
 constexpr uint64_t kFirstAllocatablePage = 256U;
-constexpr uint64_t kBuddyArenaPages = 1024U;
-constexpr uint64_t kBuddyArenaAlignmentPages = kBuddyArenaPages;
 constexpr uint64_t kBuddyPhysicalLimit = memory::kPhysicalLimit;
-constexpr uint8_t kBuddyMaximumOrder = 10U;
+constexpr uint8_t kBuddyMaximumOrder = 18U;
+constexpr uint8_t kBuddyMinimumOrder = 10U;
 memory::BuddyAllocator buddy;
 memory::KernelHeap kernel_heap;
 uint64_t buddy_arena_base = 0U;
+uint32_t buddy_arena_pages = 0U;
 bool buddy_ready = false;
 
 uint8_t* bitmap = nullptr;
@@ -145,33 +145,42 @@ void pmm_init(const BootInfoV1& info) noexcept {
                   1ULL * 1024ULL * 1024ULL * 1024ULL);
     reserve_range(bitmap_storage_base, kBitmapBytes * 2U);
 
-    // Keep allocator metadata outside the buddy arena. The arena itself is a
-    // 4 MiB region aligned to its full size, preserving the maximum buddy order.
-    const uint64_t state_page = pmm_alloc_page_below(kBuddyPhysicalLimit);
-    const uint64_t arena = pmm_alloc_contiguous_pages(
-        kBuddyArenaPages, kBuddyArenaAlignmentPages, kBuddyPhysicalLimit);
-    if (state_page != 0U && arena != 0U) {
+    // Select the largest power-of-two arena the firmware map can provide.
+    // Buddy state is one byte per arena page, so its backing allocation grows
+    // with the selected arena instead of imposing a one-page metadata ceiling.
+    for (uint8_t order = kBuddyMaximumOrder; order >= kBuddyMinimumOrder; --order) {
+        const uint64_t arena_pages = 1ULL << order;
+        const uint64_t state_pages =
+            (arena_pages + memory::kPageSize - 1U) / memory::kPageSize;
+        const uint64_t state_base = pmm_alloc_contiguous_pages(
+            state_pages, 1U, kBuddyPhysicalLimit);
+        if (state_base == 0U) continue;
+        const uint64_t arena = pmm_alloc_contiguous_pages(
+            arena_pages, arena_pages, kBuddyPhysicalLimit);
+        if (arena == 0U) {
+            (void)pmm_free_contiguous_pages(state_base, state_pages);
+            continue;
+        }
+
         const uint32_t first = static_cast<uint32_t>(arena / memory::kPageSize);
         const bool initialized = buddy.initialize(
-            reinterpret_cast<uint8_t*>(state_page),
+            reinterpret_cast<uint8_t*>(state_base),
             reinterpret_cast<uint8_t*>(arena), first,
-            static_cast<uint32_t>(kBuddyArenaPages), kBuddyMaximumOrder);
+            static_cast<uint32_t>(arena_pages), order);
         if (initialized && buddy.add_free_range(first,
-                static_cast<uint32_t>(kBuddyArenaPages)) &&
+                static_cast<uint32_t>(arena_pages)) &&
             kernel_heap.initialize(&buddy)) {
             buddy_arena_base = arena;
+            buddy_arena_pages = static_cast<uint32_t>(arena_pages);
             buddy_ready = true;
-            for (uint64_t i = 0U; i < kBuddyArenaPages; ++i) {
+            for (uint64_t i = 0U; i < arena_pages; ++i)
                 clear_allocated(static_cast<uint64_t>(first) + i);
-            }
-            free_count += kBuddyArenaPages;
-        } else {
-            (void)pmm_free_contiguous_pages(arena, kBuddyArenaPages);
-            (void)pmm_free_page(state_page);
+            free_count += arena_pages;
+            break;
         }
-    } else {
-        if (arena != 0U) (void)pmm_free_contiguous_pages(arena, kBuddyArenaPages);
-        if (state_page != 0U) (void)pmm_free_page(state_page);
+
+        (void)pmm_free_contiguous_pages(arena, arena_pages);
+        (void)pmm_free_contiguous_pages(state_base, state_pages);
     }
 }
 
@@ -236,7 +245,7 @@ bool pmm_free_contiguous_pages(uint64_t base,uint64_t count) noexcept {
  const uint64_t first=base/memory::kPageSize;bool valid=count<=kPageCount-first;
  if(valid&&buddy_ready){
   const uint64_t arena_first=buddy_arena_base/memory::kPageSize;
-  const uint64_t arena_end=arena_first+kBuddyArenaPages;
+  const uint64_t arena_end=arena_first+buddy_arena_pages;
   if(first<arena_end&&first+count>arena_first)valid=false;
  }
  for(uint64_t i=0U;valid&&i<count;++i)valid=used(first+i)&&allocated(first+i);
@@ -270,7 +279,7 @@ bool pmm_free_page(uint64_t address) noexcept {
     if (!used(page) || !allocated(page)) return false;
     if (buddy_ready) {
         const uint64_t arena_first = buddy_arena_base / memory::kPageSize;
-        const uint64_t arena_end = arena_first + kBuddyArenaPages;
+        const uint64_t arena_end = arena_first + buddy_arena_pages;
         if (page >= arena_first && page < arena_end) {
             if (!buddy.release(static_cast<uint32_t>(page), 0U)) return false;
             clear_allocated(page);
