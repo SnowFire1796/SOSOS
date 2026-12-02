@@ -54,7 +54,7 @@ QEMU acceptance starts five additional children alongside the three existing ser
 
 ### 3. PMM bitmap placement across fragmented E820 maps
 
-The two 16 MiB PMM bitmaps are now located independently. The second search excludes the first allocation, and both searches honor enabled usable E820 records while skipping reserved, disabled, and unknown overlaps. The PMM no longer requires a single 32 MiB contiguous region. A host test uses a fragmented map with a reserved overlap and verifies that the two 16 MiB extents are independently selected.
+The two 16 MiB PMM bitmaps are now located independently. The second search excludes the first allocation, and both searches honor enabled usable E820 records while skipping reserved, disabled, and unknown overlaps. The allocator also excludes the 64–65 GiB user window and 511–512 GiB guarded-kernel-stack window so the metadata remains addressable under process page tables. The PMM no longer requires a single 32 MiB contiguous region. A host test uses a fragmented map with a reserved overlap and verifies that the two 16 MiB extents are independently selected.
 
 Each bitmap still requires a contiguous 16 MiB extent. Fully page-scattered backing remains future allocator work.
 
