@@ -82,6 +82,24 @@ int main() {
         free_pages[4] || free_pages[5] || !free_pages[6] ||
         !free_pages[9] || free_pages[10]) return 17;
 
+    // PMM's two metadata bitmaps may occupy separate usable extents. A
+    // reserved overlap must be skipped, and the second search must not reuse
+    // the first bitmap's physical range.
+    constexpr uint64_t kBitmapExtent = 16ULL * 1024ULL * 1024ULL;
+    const sosos::E820Entry fragmented_map[] = {
+        {0x400000ULL, 24ULL * 1024ULL * 1024ULL, 1U, 1U},
+        {0xC00000ULL, 4ULL * 1024ULL * 1024ULL, 2U, 1U},
+        {0x2000000ULL, kBitmapExtent, 1U, 1U},
+        {0x4000000ULL, kBitmapExtent, 1U, 1U}
+    };
+    const uint64_t first_metadata = find_usable_range(
+        fragmented_map, 4U, kBitmapExtent, 0x400000ULL);
+    if (first_metadata != 0x2000000ULL) return 28;
+    const uint64_t second_metadata = find_usable_range(
+        fragmented_map, 4U, kBitmapExtent, 0x400000ULL,
+        first_metadata, kBitmapExtent);
+    if (second_metadata != 0x4000000ULL) return 29;
+
     std::cout << "PASS: PMM range arithmetic, E820 overlap policy, and bitmap scan tests\n";
     return EXIT_SUCCESS;
 }
