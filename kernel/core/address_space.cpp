@@ -28,6 +28,7 @@ struct MappingRecord { uint64_t virtual_address; uint64_t physical_address; };
 struct SpaceSlot {
     bool used;
     bool destroying;
+    bool process_owned;
     uint32_t generation;
     uint64_t root;
     uint64_t pdpt;
@@ -126,7 +127,7 @@ AddressSpaceHandle encode(uint32_t index, uint32_t generation) noexcept {
 void retry_pending_destroys() noexcept {
     if (spaces == nullptr) return;
     for (uint32_t i = 0U; i < space_capacity; ++i) {
-        if (!spaces[i].used || !spaces[i].destroying) continue;
+        if (!spaces[i].used || !spaces[i].destroying || spaces[i].process_owned) continue;
         (void)address_space_destroy(encode(i, spaces[i].generation));
     }
 }
@@ -425,9 +426,19 @@ AddressSpaceHandle address_space_create() noexcept {
     pdpt[kUserPdptIndex]=0U;
     slot.root = root_frame; slot.pdpt = pdpt_frame;
     slot.mapping_count = 0U; slot.used = true;
+    slot.destroying = false; slot.process_owned = false;
     const AddressSpaceHandle handle = encode(index, slot.generation);
     interrupts_restore(enabled);
     return handle;
+}
+
+bool address_space_mark_process_owned(AddressSpaceHandle handle) noexcept {
+    InterruptGuard guard;
+    uint32_t index = 0U;
+    SpaceSlot* slot = nullptr;
+    if (!decode(handle, &index, &slot) || slot->destroying) return false;
+    slot->process_owned = true;
+    return true;
 }
 
 bool address_space_destroy(AddressSpaceHandle handle) noexcept {
@@ -495,6 +506,7 @@ bool address_space_destroy(AddressSpaceHandle handle) noexcept {
     slot->mapping_count = 0U;
     slot->used = false;
     slot->destroying = false;
+    slot->process_owned = false;
     ++slot->generation;
     if (slot->generation == 0U) slot->generation = 1U;
     interrupts_restore(enabled);
