@@ -5,10 +5,10 @@
 ## Process and address-space model
 
 - The Address Space Manager creates a private PML4 root and PDPT for each process. Supervisor kernel mappings are synchronized from the canonical kernel root when switching address spaces.
-- User mappings are currently restricted to PML4 slot 0 / PDPT index 1 (the 1–2 GiB virtual window). Physical and page-table frames remain below the first-GiB identity-map ceiling.
+- User mappings are currently restricted to PML4 slot 0 / PDPT index 64 (the 64–65 GiB virtual window). Physical and page-table frames are managed below the 512 GiB bootstrap direct-map ceiling.
 - User code is read-only/executable; writable user pages are NX. User-copy routines validate user-range bounds, Present/User bits at each page-table level, and Write permission for copy-to-user.
-- Address-space mappings are recorded in a fixed table. Individual pages can be unmapped; empty page-table levels are reclaimed and the physical frame is returned to the PMM.
-- Each process has a generation-tagged handle, process ID, private address space, exit status, parent ID, bounded waiter list, and one scheduler task.
+- Address-space slots and per-space mapping records grow from small initial allocations as kernel-heap resources permit. Individual pages can be unmapped; empty page-table levels are reclaimed and the physical frame is returned to the PMM.
+- Each process has a generation-tagged handle, process ID, private address space, exit status, parent ID, a four-entry child-waiter list, and one scheduler task. Process records grow dynamically; representational and physical-memory exhaustion are reported as creation failure.
 - ProcessSpawn retains the bounded raw-image path used by early bring-up tests. ProcessSpawnSos validates the native x86-64 .sos v1 header, maps text/rodata/data+BSS with W^X permissions, creates the initial argc/argv/envp/auxv stack, and starts at the declared text-relative entry point. Init can load a disk-backed .sos image through the Ring 3 FileSystem service and pass the image to ProcessSpawnSos; the loader remains fixed-layout and x86-64-only.
 - WaitProcess is restricted to a child of the caller. It blocks the caller until the child exits and returns the exit code. ReapProcess releases the completed child and returns its exit code.
 - If a parent is destroyed while a child remains alive, the child is reparented to kernel PID 0. User processes cannot inherit the destroyed parent's wait/reap authority; kernel code is responsible for reaping such orphans.
@@ -53,7 +53,7 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 
 - Endpoints use generation-tagged handles and bounded queues of eight messages. Each message has a 64-byte payload limit.
 - The kernel derives the sender process ID from scheduler/process state; a user-supplied process ID is never accepted as authority.
-- Rights are Send, Receive, Transfer, and Cancel. The kernel-managed grant table has 16 records globally, with a per-process grant quota of four.
+- Rights are Send, Receive, Transfer, and Cancel. The kernel-managed grant table grows from 16 initial records; each process has a deliberate policy quota of four grants.
 - Transfer is attenuating: the recipient can receive only a subset of rights already held by the delegating process. A recipient without Transfer cannot delegate onward.
 - Cancel allows a process holding that endpoint right to cancel a target process's blocked send or receive waiter. The target is woken and its syscall returns -5.
 - Send and Receive have blocking and timed variants. Timed calls use PIT ticks in R10 and return -4 on expiry.
@@ -62,11 +62,10 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 
 ## Fixed capacities and limitations
 
-- Process table: 4 records; address-space table: 8 roots; scheduler thread table: 16; 64 user mapping records per address space.
-- Mapping records: 64 per address space.
-- IPC endpoints: 5; grants: 16 globally and at most 4 per process; sender waiters: 4 and receiver waiters: 4 per endpoint.
+- Process and address-space tables grow dynamically from initial capacities of four and eight records. Per-address-space mapping records also grow dynamically. The scheduler task table grows from 16 initial slots and is bounded by the 16,384 guarded kernel-stack virtual slots.
+- IPC endpoint and grant tables grow dynamically from initial capacities of eight and 16. The per-process grant quota remains four; sender and receiver waiters remain four each per endpoint.
 - Message queue: 8 messages per endpoint, maximum payload 64 bytes.
-- The Memory Manager uses a fixed 4 MiB buddy arena and a bounded slab-backed kernel heap (32–2048-byte classes) with page-granular large allocations. The slab metadata is capped at 64 pages; the arena does not grow dynamically.
+- The Memory Manager chooses the largest available power-of-two aligned buddy arena up to 1 GiB, with a 4 MiB minimum fallback. Buddy state storage scales with arena size. The slab-backed kernel heap uses in-page slab metadata for 32–2048-byte classes and page-granular large allocations; it has no fixed slab-descriptor table.
 - No per-process memory/CPU quotas, demand paging, COW, or shared-memory IPC.
 - Single CPU only. Local interrupt masking is not an SMP lock; TLB invalidation is local and there is no remote shootdown.
 - Kernel faults, NMI, double fault, and machine check remain fatal. Only the tested synchronous CPL3 fault path is contained.
@@ -86,12 +85,12 @@ The BIOS/QEMU test suite exercises:
 9. PIT-tick timeout of a blocked receive and the -4 return path.
 10. Filling the mailbox and verifying timed-send backpressure timeout with the -4 return path.
 11. A parent exiting before its child, followed by kernel reparenting and orphan reaping.
-12. Endpoint closure, stale-generation rejection, endpoint generation reuse, and process cleanup.
+12. Endpoint closure, stale-generation rejection, endpoint generation reuse, process cleanup, and growth of endpoint/grant tables beyond their initial capacities.
 13. User UD2 fault containment with expected exit status -14.
 14. Native .sos v1 validation, RX/R/NX/RW/NX segment mappings, Ring 3 entry, initial argv/envp/auxv stack, and child cleanup.
 15. ProcessSpawnSos syscall from a Ring 3 parent, including user argv/envp vectors, blocking WaitProcess, and ReapProcess.
 16. PCI UHCI discovery, bounded USB hub enumeration, QEMU USB HID boot keyboard/mouse enumeration, and QMP keyboard plus mouse input reaching the Ring 3 Input service and Console shell.
 
-Host tests additionally cover malformed messages, mailbox bounds, buddy split/coalesce, fragmentation/exhaustion, all slab classes, metadata-cap fallback, heap alignment/ownership, and double-free rejection. Address-space teardown validates page-table and mapped-frame ownership before release.
+Host tests additionally cover malformed messages, mailbox bounds, buddy split/coalesce, fragmentation/exhaustion, all slab classes, heap alignment/ownership, and double-free rejection. QEMU additionally stresses ten simultaneously live endpoints and 24 live grants across six processes, then verifies process cleanup. Address-space teardown validates page-table and mapped-frame ownership before release.
 
 Passing these tests proves only the exercised paths. It does not establish a complete capability system, production security, a general executable ecosystem, relocation/dynamic linking, or SMP correctness.
