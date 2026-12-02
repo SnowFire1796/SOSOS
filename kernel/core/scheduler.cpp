@@ -138,17 +138,29 @@ bool has_live_threads() noexcept {
     return false;
 }
 
-void release_task_stack(Task& task, uint32_t slot) noexcept {
+bool release_task_stack(Task& task, uint32_t slot) noexcept {
+    if (slot >= kKernelStackSlotCount ||
+        task.mapped_pages > kKernelStackUsablePages) return false;
     for (uint32_t page = 0U; page < task.mapped_pages; ++page) {
-        uint64_t frame = 0U;
-        if (vmm_unmap_page(kernel_stack_usable_page(slot, page), &frame) &&
-            frame == task.physical_pages[page]) {
-            (void)pmm_free_page(frame);
+        const uint64_t frame = task.physical_pages[page];
+        if (frame == 0U) continue;
+
+        const uint64_t virtual_address = kernel_stack_usable_page(slot, page);
+        uint64_t mapped_frame = 0U;
+        if (vmm_translate_page(virtual_address, &mapped_frame, nullptr)) {
+            if (mapped_frame != frame) return false;
+            uint64_t unmapped_frame = 0U;
+            if (!vmm_unmap_page(virtual_address, &unmapped_frame) ||
+                unmapped_frame != frame) return false;
         }
+        // If a previous attempt unmapped the page but failed to return its
+        // frame to PMM, retry the physical release without unmapping twice.
+        if (!pmm_free_page(frame)) return false;
         task.physical_pages[page] = 0U;
     }
     task.mapped_pages = 0U;
     task.stack_top = 0U;
+    return true;
 }
 
 bool allocate_task_stack(Task& task, uint32_t slot) noexcept {
@@ -158,23 +170,25 @@ bool allocate_task_stack(Task& task, uint32_t slot) noexcept {
     task.mapped_pages = 0U;
     task.stack_top = kernel_stack_top(slot);
     for (uint32_t page = 0U; page < kKernelStackUsablePages; ++page) {
+        task.physical_pages[page] = 0U;
+    }
+    for (uint32_t page = 0U; page < kKernelStackUsablePages; ++page) {
         const uint64_t physical = pmm_alloc_page_below(kDirectMapLimit);
         if (physical == 0U) {
-            release_task_stack(task, slot);
+            (void)release_task_stack(task, slot);
             return false;
         }
+        task.physical_pages[page] = physical;
+        ++task.mapped_pages;
         auto* memory = reinterpret_cast<uint64_t*>(physical);
         for (uint32_t word = 0U; word < 512U; ++word) {
             memory[word] = 0U;
         }
         if (!vmm_map_page(kernel_stack_usable_page(slot, page), physical,
                           vmm::kWritable | vmm::kNoExecute)) {
-            (void)pmm_free_page(physical);
-            release_task_stack(task, slot);
+            (void)release_task_stack(task, slot);
             return false;
         }
-        task.physical_pages[page] = physical;
-        ++task.mapped_pages;
     }
     return true;
 }
@@ -186,7 +200,9 @@ void reap_terminated_threads(uint32_t running_slot) noexcept {
         if (slot == running_slot || task.state != ThreadState::Terminated) {
             continue;
         }
-        release_task_stack(task, slot);
+        if (!release_task_stack(task, slot)) {
+            continue;
+        }
         task.saved_frame = nullptr;
         task.entry = nullptr;
         task.context_entry = nullptr;
@@ -339,7 +355,11 @@ uint64_t create_task(TaskEntry entry, ThreadContextEntry context_entry, uint64_t
     }
     Task& task=tasks[selected];
     if(task.generation==0U)task.generation=1U;
-    if(!allocate_task_stack(task,selected)){task.state=ThreadState::Free;interrupts_restore(enabled);return 0U;}
+    if(!allocate_task_stack(task,selected)){
+        task.state = task.mapped_pages == 0U ? ThreadState::Free : ThreadState::Terminated;
+        interrupts_restore(enabled);
+        return 0U;
+    }
     prepare_task(task,entry);
     task.context_entry=context_entry;task.context=context;task.process_handle=0U;
     next_slot_hint=(selected+1U)%task_capacity;
