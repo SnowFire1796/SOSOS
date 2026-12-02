@@ -8,8 +8,8 @@ struct Session {
  SessionState state;uint8_t reserved[7];
 };
 inline bool begin_session(Session* session,const AccountRecord& account,
-                          uint64_t session_id,uint64_t tick) noexcept {
- if(session==nullptr||session_id==0U||!valid_account(account)||
+                          uint64_t session_id,bool credential_verified,uint64_t tick) noexcept {
+ if(session==nullptr||session_id==0U||!credential_verified||!valid_account(account)||
     account.enabled!=1U||account.locked!=0U||
     (session->state!=SessionState::Empty&&session->state!=SessionState::Ended))return false;
  uint32_t generation=session->generation+1U;if(generation==0U)generation=1U;
