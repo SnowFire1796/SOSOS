@@ -2,6 +2,7 @@
 #include "sosos/kernel.hpp"
 #include "sosos/user_abi.hpp"
 #include "sosos/vmm_paging.hpp"
+#include "sosos/resource_ownership.hpp"
 
 namespace sosos {
 namespace {
@@ -331,14 +332,18 @@ bool free_space_tables(SpaceSlot& space) noexcept {
             // Detach first. If PMM refuses the release, restore the parent
             // entry so the still-owned table remains reachable for retry.
             pd[di] = 0U;
-            if (!pmm_free_page(pt_physical)) {
+            uint64_t pt_owner = pt_physical;
+            if (!resource_detail::release_owned(pt_owner,
+                    [](uint64_t frame) noexcept { return pmm_free_page(frame); })) {
                 pd[di] = pd_entry;
                 return false;
             }
         }
 
         pdpt[kUserPdptIndex] = 0U;
-        if (!pmm_free_page(pd_physical)) {
+        uint64_t pd_owner = pd_physical;
+        if (!resource_detail::release_owned(pd_owner,
+                [](uint64_t frame) noexcept { return pmm_free_page(frame); })) {
             pdpt[kUserPdptIndex] = pdpt_entry;
             return false;
         }
@@ -354,11 +359,11 @@ bool free_space_tables(SpaceSlot& space) noexcept {
     if ((root_entry & vmm::kPhysicalAddressMask) != space.pdpt ||
         (root_entry & kPresent) == 0U) return false;
     root[0] = 0U;
-    if (!pmm_free_page(space.pdpt)) {
+    if (!resource_detail::release_owned(space.pdpt,
+            [](uint64_t frame) noexcept { return pmm_free_page(frame); })) {
         root[0] = root_entry;
         return false;
     }
-    space.pdpt = 0U;
     return true;
 }
 }
@@ -440,12 +445,12 @@ bool address_space_destroy(AddressSpaceHandle handle) noexcept {
         }
         const uint64_t old_entry = *leaf;
         *leaf = 0U;
-        if (!pmm_free_page(mapping.physical_address)) {
+        if (!resource_detail::release_owned(mapping.physical_address,
+                [](uint64_t frame) noexcept { return pmm_free_page(frame); })) {
             *leaf = old_entry;
             interrupts_restore(enabled);
             return false;
         }
-        mapping.physical_address = 0U;
     }
 
     if (!free_space_tables(*slot)) {
@@ -461,12 +466,12 @@ bool address_space_destroy(AddressSpaceHandle handle) noexcept {
         }
         const uint64_t old_entry = root[0];
         root[0] = 0U;
-        if (!pmm_free_page(slot->root)) {
+        if (!resource_detail::release_owned(slot->root,
+                [](uint64_t frame) noexcept { return pmm_free_page(frame); })) {
             root[0] = old_entry;
             interrupts_restore(enabled);
             return false;
         }
-        slot->root = 0U;
     }
 
     if (slot->mappings != nullptr) {
