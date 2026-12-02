@@ -51,9 +51,13 @@ bool allocated(uint64_t page) noexcept {
 
 uint64_t find_bitmap_storage(const E820Entry* entries, uint32_t count,
                                 uint64_t excluded_base = 0U) noexcept {
-    return memory::find_usable_range(entries, count, kBitmapBytes, 0x400000ULL,
-                                     excluded_base,
-                                     excluded_base == 0U ? 0U : kBitmapBytes);
+    constexpr uint64_t kUserWindowBase = 64ULL * 1024ULL * 1024ULL * 1024ULL;
+    constexpr uint64_t kStackWindowBase = 511ULL * 1024ULL * 1024ULL * 1024ULL;
+    constexpr uint64_t kWindowSize = 1ULL * 1024ULL * 1024ULL * 1024ULL;
+    return memory::find_usable_range(
+        entries, count, kBitmapBytes, 0x400000ULL,
+        excluded_base, excluded_base == 0U ? 0U : kBitmapBytes,
+        kUserWindowBase, kWindowSize, kStackWindowBase, kWindowSize);
 }
 
 void reserve_range(uint64_t base, uint64_t length) noexcept {
