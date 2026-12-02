@@ -147,7 +147,7 @@ bool control_transfer(uint8_t address,uint8_t max_packet,bool slow,
  auto append=[&](uint8_t pid,uint8_t toggle,uint8_t* buffer,uint16_t bytes) noexcept {
   if(count>=kMaxTd)return false;
   Td& td=transfer_descriptors[count];
-  td.link=(count+1U<kMaxTd)?(physical(&transfer_descriptors[count+1U])|4U):kTerminate;
+  td.link=(count+1U<kMaxTd)?physical(&transfer_descriptors[count+1U]):kTerminate;
   td.status=0x19800000U|(slow?(1U<<26U):0U);
   td.token=make_token(pid,address,0U,toggle!=0U,bytes);
   td.buffer=bytes==0U?0U:physical(buffer);
