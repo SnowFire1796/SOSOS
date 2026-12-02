@@ -230,6 +230,10 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
   if(!address_space_destroy(space))(void)address_space_destroy(space);
   return 0U;
  }
+ if(!address_space_mark_process_owned(space)){
+  if(!address_space_destroy(space))(void)address_space_destroy(space);
+  return 0U;
+ }
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=new_process_id;
  process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.cleanup_pending=false;
@@ -320,7 +324,14 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
   return 0U;
  }
  const uint32_t new_process_id=allocate_process_id();
- if(new_process_id==0U){(void)address_space_destroy(space);return 0U;}
+ if(new_process_id==0U){
+  if(!address_space_destroy(space))(void)address_space_destroy(space);
+  return 0U;
+ }
+ if(!address_space_mark_process_owned(space)){
+  if(!address_space_destroy(space))(void)address_space_destroy(space);
+  return 0U;
+ }
  process.used=true;process.exited=false;process.expect_isolation_fault=false;
  process.isolation_fault_seen=false;process.process_id=new_process_id;
  process.address_space=space;process.exit_code=-1;process.thread_handle=0U;
