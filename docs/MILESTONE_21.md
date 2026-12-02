@@ -18,14 +18,17 @@ The initial renderer is a kernel-owned bring-up path, not the final service boun
 ## M21.2 — UI framework and input abstraction
 - [x] UI value types, theme primitives, widget kinds, event vocabulary, and deterministic flex layout foundation.
 - [x] Normalized pointer protocol includes mouse, touchscreen, and pen metadata.
-- [x] Bounded software surface renderer with clipping, alpha blending, line drawing, and a minimal ASCII glyph rasterizer.\n- [x] Account permission policy and session lifecycle model (credential verification remains external).\n- [x] Fixed-capacity widget tree, z-order hit testing, focus navigation, pointer capture, and dirty-state invalidation.\n- [ ] Full text shaping, accessibility semantics, and display-service renderer backend.
+- [x] Bounded software surface renderer with clipping, alpha blending, line drawing, and a minimal ASCII glyph rasterizer.
+- [x] Fixed-capacity widget tree, z-order hit testing, focus navigation, pointer capture, and dirty-state invalidation.
+- [ ] Full text shaping, accessibility semantics, and display-service renderer backend.
 - [ ] Generic HID, absolute touch, pen digitizer reports, hot-plug, and input routing.
 - [ ] Unicode, shaping, BiDi, RTL/LTR, and keyboard layouts.
 
 Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. Touch and pen are protocol groundwork only.
 
 ## M21.3 — Session, accounts, and desktop shell
-- [x] Initial versioned-in-source account record and role/permission policy model.\n- [x] Session create/lock/unlock/end state machine.
+- [x] Account record type with role and explicit permission-bitmask policy.
+- [x] Session create/lock/unlock/end state machine; start and unlock require an external credential-verifier success result.
 - [ ] Persistent account database, reviewed password hashing, and credential verifier integration; no custom hash or plaintext credential storage.
 - [ ] Kernel-enforced capability-backed authorization and per-user file/process isolation.
 - [ ] Graphical login, session create/lock/logout, and multi-user lifecycle.
