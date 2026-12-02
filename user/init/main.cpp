@@ -18,6 +18,7 @@ constexpr uint8_t kSendRight=1U;
 constexpr uint8_t kReceiveRight=2U;
 struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;uint16_t service_id; };
 uint8_t sample_image[4096U];
+uint32_t sample_image_size=0U;
 uint32_t decimal(char* output,uint64_t value) noexcept {
  char reverse[24];uint32_t count=0U;
  do{reverse[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<24U);
@@ -161,6 +162,7 @@ bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
   offset+=count;
  }
  const bool closed=files.close(handle);if(!loaded||!closed)return false;
+  sample_image_size=info.size;
  const char* arguments[1U]={"/SAMPLE.SOS"};
  const auto child=sosos::user::spawn_sos(sample_image,info.size,arguments,1U,nullptr,0U);
  if(!child.ok())return false;
@@ -269,18 +271,47 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_number(fs_status.value);write_number(input_status.value);write_number(console_status.value);write_number(denied_status.value);return 52;
  }
  write_status("SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles\n");
- uint32_t child_ids[4U]{},child_count=0U;
- const auto listed=sosos::user::process_list(child_ids,4U,&child_count);
- bool found_filesystem=false,found_input=false,found_console=false;
+ uint32_t query_count=99U;
+ const auto count_query=sosos::user::process_list(nullptr,0U,&query_count);
+ if(!count_query.ok()||count_query.value!=3||query_count!=0U){
+  write_status("SOSOS: FAIL: ProcessList zero-capacity count query\n");return 54;
+ }
+ int64_t list_growth_handles[5U]{};
+ const char* list_growth_arguments[1U]={"process-list-growth"};
+ for(uint32_t i=0U;i<5U;++i){
+  const auto child=sosos::user::spawn_sos(sample_image,sample_image_size,
+                                           list_growth_arguments,1U,nullptr,0U);
+  if(!child.ok()){
+   write_status("SOSOS: FAIL: ProcessList growth child spawn\n");return 57;
+  }
+  list_growth_handles[i]=child.value;
+ }
+ uint32_t child_ids[8U]{},child_count=0U;
+ const auto listed=sosos::user::process_list(child_ids,8U,&child_count);
+ bool found_filesystem=false,found_input=false,found_console=false,found_growth[5U]{};
  for(uint32_t i=0U;i<child_count;++i){
   if(child_ids[i]==filesystem.pid)found_filesystem=true;
   if(child_ids[i]==input.pid)found_input=true;
   if(child_ids[i]==console.pid)found_console=true;
+  for(uint32_t j=0U;j<5U;++j){
+   const auto pid=sosos::user::process_id(static_cast<uint64_t>(list_growth_handles[j]));
+   if(pid.ok()&&child_ids[i]==static_cast<uint32_t>(pid.value))found_growth[j]=true;
+  }
  }
- if(!listed.ok()||child_count!=3U||!found_filesystem||!found_input||!found_console){
-  write_status("SOSOS: FAIL: parent-scoped ProcessList validation\n");return 54;
+ bool all_growth_found=true;
+ for(bool found:found_growth)if(!found)all_growth_found=false;
+ if(!listed.ok()||listed.value!=8||child_count!=8U||
+    !found_filesystem||!found_input||!found_console||!all_growth_found){
+  write_status("SOSOS: FAIL: dynamic parent-scoped ProcessList validation\n");return 54;
  }
- write_status("SOSOS: PASS: parent-scoped ProcessList exposes only direct child PIDs\n");
+ for(uint32_t i=0U;i<5U;++i){
+  const auto waited=sosos::user::wait_process(static_cast<uint64_t>(list_growth_handles[i]));
+  const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(list_growth_handles[i]));
+  if(!waited.ok()||!reaped.ok()||reaped.value!=0){
+   write_status("SOSOS: FAIL: ProcessList growth child cleanup\n");return 58;
+  }
+ }
+ write_status("SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering\n");
  write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, and console services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
