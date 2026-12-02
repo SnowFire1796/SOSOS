@@ -5,11 +5,11 @@
 ## Address-space contract
 
 - The portable range helpers accept user addresses from 0x0000000000010000 through 0x00007FFFFFFFFFFF.
-- The current mapper is narrower: PML4 slot 0 / PDPT index 1, giving the actual mapped user window **0x40000000–0x7FFFFFFF (1–2 GiB)**. The wider helper range does not imply other addresses can be mapped.
+- The current mapper is narrower: PML4 slot 0 / PDPT index 64, giving the actual mapped user window **0x1000000000–0x103FFFFFFFF (64–65 GiB)**. The wider helper range does not imply other addresses can be mapped.
 - The low 64 KiB region is excluded. Non-empty buffers must be wholly in range and mapped in the active process.
 - Kernel copy-in/copy-out walks the active process page tables and checks Present/User at every level; copy-to-user also requires a writable leaf.
 - User mappings are 4 KiB pages with W^X: executable code is read-only, writable pages are NX.
-- Process and page-table frames remain below the first-GiB identity-map ceiling.
+- Process and page-table frames are managed below the 512 GiB bootstrap direct-map ceiling.
 
 ## Entry, scheduling, and return
 
@@ -78,8 +78,8 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 ## Scope and limitations
 
 - x86-64 BIOS prototype only; no ARM64, RISC-V, or UEFI implementation.
-- Fixed capacities: 4 process records, 8 address-space roots, 16 scheduler threads, 64 mappings per address space, 5 IPC endpoints, 16 global grant records (maximum 4 per process), and 4 sender/receiver waiters per endpoint.
-- User mappings are restricted to the 1–2 GiB window; there is no general virtual-memory layout, demand paging, COW, or shared-memory IPC.
+- Process and address-space tables grow dynamically from initial capacities of four and eight; mapping records grow dynamically. The scheduler grows from 16 initial slots and is bounded by 16,384 guarded kernel-stack slots. IPC endpoint and grant tables grow from initial capacities of eight and 16; the per-process grant quota remains four, and each endpoint retains four sender and four receiver waiters.
+- User mappings are restricted to the 64–65 GiB window; there is no general virtual-memory layout, demand paging, COW, or shared-memory IPC.
 - ProcessSpawn is a legacy raw-image path. ProcessSpawnSos loads the fixed-layout x86-64 .sos v1 format, creates argv/envp and a minimal auxiliary vector, and starts at its declared entry point. Init can load a disk-backed .sos image through FileSystem IPC. There is no ELF, relocation, PIE, dynamic linker, or shared-library support.
 - FAT32 is 8.3-only with bounded directory chains and limited write semantics. /tmp is a small volatile RAMFS. No journaling or power-loss recovery is provided.
 - Keyboard support includes PS/2 IRQ1 and UHCI USB HID boot keyboards, normalized to a small US Set-1 ASCII subset. UHCI USB HID boot-mouse reports are transported over IPC, but the Console has no pointer UI. EHCI/xHCI, hot-plug, arbitrary HID reports, alternate layouts, Unicode, focus/window input, and generic interrupt delivery are not implemented. UHCI hub traversal is bounded to eight ports and one nested hub level.
