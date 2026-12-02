@@ -166,7 +166,7 @@ bool cancel_wait(uint64_t h,uint32_t actor,uint32_t target) noexcept{
   process_mark_ipc_cancelled(target);
   const bool woke=process_wake_by_id(target);
   serial_write(woke?"SOSOS: DEBUG: IPC cancel wake succeeded\n":"SOSOS: DEBUG: IPC cancel wake failed\n");
- }else serial_write("SOSOS: DEBUG: IPC cancel found no waiter\n");
+ }
  return removed;
 }
 void tick() noexcept{
