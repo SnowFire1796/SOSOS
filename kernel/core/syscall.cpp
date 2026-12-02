@@ -165,24 +165,26 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         if(capacity!=0U&&ids==nullptr){
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
-        uint32_t count=0U;
-        if(!process_list_children(pid,ids,capacity,&count)){
+        uint32_t copied=0U,total=0U;
+        if(!process_list_children(pid,ids,capacity,&copied,&total)){
             if(ids!=nullptr)(void)pmm_heap_release(ids);
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
         }
-        if(count!=0U&&!process_copy_to_user(frame->rdi,ids,
-                                             static_cast<uint64_t>(count)*sizeof(uint32_t))){
+        if(copied!=0U&&!process_copy_to_user(frame->rdi,ids,
+                                              static_cast<uint64_t>(copied)*sizeof(uint32_t))){
             if(ids!=nullptr)(void)pmm_heap_release(ids);
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
-        if(!process_copy_to_user(frame->rdx,&count,sizeof(count))){
+        if(!process_copy_to_user(frame->rdx,&copied,sizeof(copied))){
             if(ids!=nullptr)(void)pmm_heap_release(ids);
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
         if(ids!=nullptr&&!pmm_heap_release(ids)){
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
-        frame->rax=count;
+        // RAX reports the total number of direct children; RDX reports how
+        // many entries fit in the caller's buffer. Capacity zero is a count query.
+        frame->rax=total;
         return frame;
     }
     case user_abi::Syscall::ProcessSelfId:
