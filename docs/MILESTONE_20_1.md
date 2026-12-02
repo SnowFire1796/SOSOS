@@ -1,6 +1,7 @@
 # Milestone 20.1 — Integration Integrity and Failure-Path Hardening
 
-**Status:** Implementation branch prepared; final acceptance requires CI on the PR head.  
+**Status:** Implementation complete; push and pull-request CI passed on the current head; awaiting merge.  
+**Pull request:** [#22 — M20.1 Integration Integrity](https://github.com/SnowFire1796/SOSOS/pull/22)  
 **Base:** M20 merge commit `e5480c49b8ec1c875951cf0f3d664e114fb642bd`  
 **Branch:** `milestone-20-1-integration-integrity`  
 **Scope:** Correctness fixes and evidence for the existing M20 architecture. No UEFI, SMP, networking, graphics, new filesystem, or compatibility subsystem is introduced.
@@ -89,6 +90,6 @@ These are not silently reclassified as completed features:
 - [x] PMM bitmap placement uses two independent 16 MiB extents and is host-tested against fragmented E820 records.
 - [x] E820 documentation matches the 256-record bootloader limit.
 - [x] README, architecture, ABI, Process/IPC, and milestone records describe the same implementation.
-- [ ] Final branch-head static, BIOS image, and QEMU acceptance CI must pass before this follow-up is considered complete.
+- [x] Final branch-head static, BIOS image, and QEMU acceptance CI passed on the push and pull-request runs for the current PR head.
 - [ ] Physical-machine smoke test is separate from CI and remains outstanding.
 
