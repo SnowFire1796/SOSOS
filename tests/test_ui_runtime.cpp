@@ -22,6 +22,8 @@ int main(){using namespace sosos::ui;
  if(!set_focus(&tree,second)||!set_widget_visible(&tree,second,false)||tree.focused!=0U)return 10;
  if(hit_test(tree,70,60)!=first)return 11;
  if(!set_widget_bounds(&tree,first,{200,200,50U,30U})||hit_test(tree,70,60)!=panel)return 12;
- if(create_widget(&tree,999U,WidgetKind::Button,{0,0,10U,10U},kWidgetVisible,&panel))return 13;
+ if(!set_focus(&tree,first)||!set_widget_enabled(&tree,panel,false)||tree.focused!=0U||
+    hit_test(tree,70,60)!=tree.root)return 13;
+ if(create_widget(&tree,999U,WidgetKind::Button,{0,0,10U,10U},kWidgetVisible,&panel))return 14;
  std::cout<<"PASS: UI tree, z-order hit testing, focus, pointer capture, and invalidation\n";
  return EXIT_SUCCESS;}
