@@ -121,6 +121,7 @@ bool register_receiver_wait(uint64_t h,uint32_t pid,uint64_t timeout) noexcept{
    e->waiters[i]=pid;
    e->receive_deadlines[i]=timeout==UINT64_MAX?0U:
        (timeout>UINT64_MAX-now?UINT64_MAX:now+timeout);
+   serial_write("SOSOS: DEBUG: IPC receiver wait registered\n");
    return true;
   }
  }
@@ -160,7 +161,12 @@ bool cancel_wait(uint64_t h,uint32_t actor,uint32_t target) noexcept{
   if(e->waiters[i]==target){e->waiters[i]=0U;e->receive_deadlines[i]=0U;removed=true;}
   if(e->send_waiters[i]==target){e->send_waiters[i]=0U;e->send_deadlines[i]=0U;removed=true;}
  }
- if(removed){process_mark_ipc_cancelled(target);(void)process_wake_by_id(target);}
+ if(removed){
+  serial_write("SOSOS: DEBUG: IPC cancel matched waiter\n");
+  process_mark_ipc_cancelled(target);
+  const bool woke=process_wake_by_id(target);
+  serial_write(woke?"SOSOS: DEBUG: IPC cancel wake succeeded\n":"SOSOS: DEBUG: IPC cancel wake failed\n");
+ }else serial_write("SOSOS: DEBUG: IPC cancel found no waiter\n");
  return removed;
 }
 void tick() noexcept{
