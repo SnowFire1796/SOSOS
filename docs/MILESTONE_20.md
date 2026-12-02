@@ -114,8 +114,7 @@ M20 was merged to `main` through PR #21 after review and successful branch-head 
 - [x] IPC endpoint/grant tables grow dynamically; QEMU exercises growth beyond the initial capacities and verifies cleanup. The four-grant, four-waiter-per-direction, and eight-message mailbox limits remain deliberate policy bounds.
 - [x] CI builds the BIOS image, runs the complete static/unit suite, and boots the image in QEMU using `-machine pc,accel=tcg -cpu qemu64 -m 128M` with one virtual CPU and USB HID keyboard/mouse devices.
 - [x] The latest branch-head CI run after the scheduler reclamation fix passed build, static/unit tests, and the QEMU acceptance test.
-- [ ] Physical-machine smoke testing is not represented by CI and is not claimed by this milestone report. The 128 MiB QEMU run is the constrained-memory integration check; hardware-specific BIOS, chipset, USB, and RAM-map behavior still requires separate machine testing.
 - [x] PR #21 was merged to `main`; the merge commit passed its own CI run.
-- [ ] Physical-machine smoke testing remains outstanding and is not claimed by CI.
+- [ ] Physical-machine smoke testing is not represented by CI and remains outstanding. The 128 MiB QEMU run is the constrained-memory integration check; hardware-specific BIOS, chipset, USB, and RAM-map behavior still requires separate machine testing.
 
 The allocator and scheduler limits are resource and architecture bounds, not guarantees that every machine can instantiate the maximum number of objects. Allocation may fail earlier when the E820 map, contiguous-range availability, or remaining buddy pages cannot satisfy a request; callers must preserve their existing state and report failure.
