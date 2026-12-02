@@ -201,6 +201,7 @@ bool valid_launch_strings(const char* const* values,uint32_t count) noexcept {
 ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
                              bool map_private_secret,bool expect_isolation_fault) noexcept {
  InterruptGuard guard;
+ retry_pending_process_cleanup();
  if(image==nullptr||image_size==0U||image_size>vmm::kPageSize){serial_write("SOSOS: ERROR: process_create invalid image\n");return 0U;}
  if(!ensure_process_capacity(process_capacity==0U?4U:process_capacity))return 0U;
  uint32_t index=0U;
@@ -224,7 +225,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  if(new_process_id==0U){(void)address_space_destroy(space);return 0U;}
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=new_process_id;
- process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.cleanup_pending=false;
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -278,6 +279,7 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
                                  const char* const* argv,uint32_t argc,
                                  const char* const* envp,uint32_t envc) noexcept {
  InterruptGuard guard;
+ retry_pending_process_cleanup();
  sos_image::Header header{};
  if(!sos_image::validate(image,image_size,&header)||
     !valid_launch_strings(argv,argc)||!valid_launch_strings(envp,envc))return 0U;
