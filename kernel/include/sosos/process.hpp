@@ -32,7 +32,8 @@ bool process_context_switch(ProcessHandle handle) noexcept;
 bool process_destroy(ProcessHandle handle) noexcept;
 uint32_t process_id(ProcessHandle handle) noexcept;
 bool process_is_child(ProcessHandle handle,uint32_t parent_pid) noexcept;
-bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,\n                           uint32_t* copied,uint32_t* total) noexcept;
+bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,
+                           uint32_t* copied,uint32_t* total) noexcept;
 bool process_grant_storage(ProcessHandle handle,uint32_t caller_pid) noexcept;
 bool process_has_storage_access(uint32_t process_id) noexcept;
 bool process_grant_input(ProcessHandle handle,uint32_t caller_pid) noexcept;
