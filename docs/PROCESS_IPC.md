@@ -7,7 +7,7 @@
 - The Address Space Manager creates a private PML4 root and PDPT for each process. Supervisor kernel mappings are synchronized from the canonical kernel root when switching address spaces.
 - User mappings are currently restricted to PML4 slot 0 / PDPT index 64 (the 64–65 GiB virtual window). Physical and page-table frames are managed below the 512 GiB bootstrap direct-map ceiling.
 - User code is read-only/executable; writable user pages are NX. User-copy routines validate user-range bounds, Present/User bits at each page-table level, and Write permission for copy-to-user.
-- Address-space slots and per-space mapping records grow from small initial allocations as kernel-heap resources permit. Individual pages can be unmapped; empty page-table levels are reclaimed and the physical frame is returned to the PMM.
+- Address-space slots and per-space mapping records grow from small initial allocations as kernel-heap resources permit. Individual pages can be unmapped; empty page-table levels are reclaimed and the physical frame is returned to the PMM. Address-space destruction is resumable: successful leaf/table releases are detached from their parent entries and committed to the ownership ledger, while failed releases retain enough state for a later retry.
 - Each process has a generation-tagged handle, process ID, private address space, exit status, parent ID, a four-entry child-waiter list, and one scheduler task. Process records grow dynamically; representational and physical-memory exhaustion are reported as creation failure.
 - ProcessSpawn retains the bounded raw-image path used by early bring-up tests. ProcessSpawnSos validates the native x86-64 .sos v1 header, maps text/rodata/data+BSS with W^X permissions, creates the initial argc/argv/envp/auxv stack, and starts at the declared text-relative entry point. Init can load a disk-backed .sos image through the Ring 3 FileSystem service and pass the image to ProcessSpawnSos; the loader remains fixed-layout and x86-64-only.
 - WaitProcess is restricted to a child of the caller. It blocks the caller until the child exits and returns the exit code. ReapProcess releases the completed child and returns its exit code.
@@ -38,7 +38,7 @@ The syscall gate is INT 0x80. The current ABI includes:
 | 14 | ProcessGetId | Return the PID of a direct child |
 | 15 | ProcessStatus | Query a direct child's exit state and exit code |
 | 16 | ConsoleRead | Poll COM1 for bounded serial input |
-| 17 | ProcessList | List direct child PIDs only |
+| 17 | ProcessList | List direct child PIDs only; RDI=output, RSI=capacity, RDX=copied-count pointer. RAX returns total direct children; capacity zero performs a count-only query and a short buffer returns a partial list. |
 | 18 | StorageGrant | Parent delegates block-storage access to a direct child |
 | 19–22 | BlockInfo / BlockRead / BlockWrite / BlockFlush | Capability-checked one-sector block I/O |
 | 23 | ProcessSelfId | Return the current process ID |
