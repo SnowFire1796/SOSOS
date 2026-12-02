@@ -75,6 +75,8 @@ e820_done:
     int $0x10
     cmpw $0x004f, %ax
     jne video_unavailable
+    cmpl $0x41534556, 0x7000
+    jne video_unavailable
     movw 0x700e, %si
     movw 0x7010, %ax
     movw %ax, video_segment
