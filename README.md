@@ -10,7 +10,7 @@ SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. 
 
 - Custom BIOS stage 1 and stage 2 using INT 13h EDD reads.
 - E820 discovery that rejects failed, malformed, undersized, or truncated memory maps; a versioned handoff is validated before PMM initialization.
-- x86-64 long-mode entry with a temporary 1 GiB identity map and NX enabled.
+- x86-64 long-mode entry with a temporary 512 GiB identity map and NX enabled.
 - Freestanding C++20 kernel and Assembly interrupt/context-switch routines.
 - Hybrid PMM: a 512 GiB physical bitmap allocator plus a power-of-two buddy arena sized from the largest available aligned contiguous range (up to 1 GiB, with a 4 MiB minimum fallback). Buddy state metadata is separately allocated according to arena size. The kernel heap uses in-page slab metadata for 32–2048-byte classes and buddy-backed large allocations; it has no fixed slab-descriptor table.
 - Dynamic 4 KiB page mapping, unmapping, protection, and translation; 2 MiB pages can be split into 4 KiB tables.
