@@ -43,9 +43,15 @@ constexpr PageRange reserved_pages(uint64_t base, uint64_t length) noexcept {
 inline uint64_t find_usable_range(const E820Entry* entries, uint32_t count,
                                   uint64_t required_bytes, uint64_t minimum_base,
                                   uint64_t excluded_base = 0U,
-                                  uint64_t excluded_length = 0U) noexcept {
+                                  uint64_t excluded_length = 0U,
+                                  uint64_t excluded_base2 = 0U,
+                                  uint64_t excluded_length2 = 0U,
+                                  uint64_t excluded_base3 = 0U,
+                                  uint64_t excluded_length3 = 0U) noexcept {
     if (entries == nullptr || count == 0U || required_bytes == 0U) return 0U;
     const uint64_t excluded_end = clamp_physical_end(excluded_base, excluded_length);
+    const uint64_t excluded_end2 = clamp_physical_end(excluded_base2, excluded_length2);
+    const uint64_t excluded_end3 = clamp_physical_end(excluded_base3, excluded_length3);
     for (uint32_t i = 0U; i < count; ++i) {
         const E820Entry& usable = entries[i];
         if (usable.type != 1U || (usable.attributes & 1U) == 0U ||
@@ -73,6 +79,12 @@ inline uint64_t find_usable_range(const E820Entry* entries, uint32_t count,
             if (excluded_length != 0U && candidate < excluded_end &&
                 excluded_base < candidate_end && excluded_end > skip_to)
                 skip_to = excluded_end;
+            if (excluded_length2 != 0U && candidate < excluded_end2 &&
+                excluded_base2 < candidate_end && excluded_end2 > skip_to)
+                skip_to = excluded_end2;
+            if (excluded_length3 != 0U && candidate < excluded_end3 &&
+                excluded_base3 < candidate_end && excluded_end3 > skip_to)
+                skip_to = excluded_end3;
             if (skip_to == 0U) return candidate;
             const uint64_t remainder_after_skip = skip_to % kPageSize;
             if (remainder_after_skip != 0U) {
