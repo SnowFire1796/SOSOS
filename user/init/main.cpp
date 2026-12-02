@@ -286,6 +286,11 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   }
   list_growth_handles[i]=child.value;
  }
+ uint32_t short_ids[4U]{},short_count=0U;
+ const auto short_list=sosos::user::process_list(short_ids,4U,&short_count);
+ if(!short_list.ok()||short_list.value!=8||short_count!=4U){
+  write_status("SOSOS: FAIL: ProcessList bounded partial result\n");return 59;
+ }
  uint32_t child_ids[8U]{},child_count=0U;
  const auto listed=sosos::user::process_list(child_ids,8U,&child_count);
  bool found_filesystem=false,found_input=false,found_console=false,found_growth[5U]{};
