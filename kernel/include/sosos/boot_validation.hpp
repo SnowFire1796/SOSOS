@@ -7,7 +7,7 @@
 namespace sosos::boot {
 inline constexpr uint64_t kBootInfoAddress = 0x5000U;
 inline constexpr uint64_t kE820MapAddress = 0x6000U;
-inline constexpr uint32_t kMaxE820Entries = 32U;
+inline constexpr uint32_t kMaxE820Entries = 256U;
 inline constexpr uint64_t kKernelLoadAddress = 0x100000U;
 inline constexpr uint32_t kMaxKernelMemorySize = 512U * 1024U;
 

@@ -8,7 +8,7 @@ The x86-64 BIOS path consists of boot/bios/stage1.S and boot/bios/stage2.S.
 2. Stage 2 loads the flat kernel from LBA 33 to physical 0x10000, using bounded 64-sector EDD reads. The image builder rejects a kernel payload larger than 512 KiB.
 3. Stage 2 collects up to 32 E820 memory-map records at 0x6000. It fails closed if a BIOS call reports carry, returns an invalid SMAP signature, reports fewer than 20 bytes, or leaves a continuation token after the 32-record limit. An empty map is rejected.
 4. Stage 2 verifies CPUID extended-leaf support and the NX feature before enabling paging. A CPU without NX support is rejected with a BIOS diagnostic.
-5. Stage 2 enables A20, loads the GDT, enters protected mode, builds temporary page tables at 0x90000, and identity maps the first GiB with 2 MiB pages. The first 2 MiB is temporarily executable so the kernel can enter; all subsequent 2 MiB regions are writable and NX.
+5. Stage 2 enables A20, loads the GDT, enters protected mode, builds temporary page tables at 0x90000, and identity maps 512 GiB with 2 MiB pages. The first 2 MiB is temporarily executable so the kernel can enter; all subsequent 2 MiB regions are writable and NX.
 6. It enables PAE/PSE, EFER.LME and EFER.NXE, sets CR0.PG, enters 64-bit mode, copies the kernel to 0x100000, clears its BSS, creates BootInfoV1 at 0x5000, and jumps to the kernel entry point with the handoff pointer in RDI.
 7. The stage-2 GDT is provisional. Early in kernel startup, SOSOS loads a kernel-owned GDT from its own image before installing the IDT and before the VMM removes low-memory identity mappings.
 
@@ -27,7 +27,7 @@ See kernel/include/sosos/boot_info.hpp and docs/DEVELOPMENT.md. The BIOS path cu
 - This prototype requires BIOS INT 13h Extensions, a BIOS implementation of E820, and CPU NX support. It fails visibly on disk-read, memory-map, or NX-feature errors.
 - The stage-2 reservation is fixed at 32 sectors. The image builder rejects larger stage-2 binaries.
 - The kernel staging window is 512 KiB and begins at physical 0x10000; larger images are rejected at build time.
-- The temporary mapping is identity-mapped and limited to the first GiB. The kernel VMM later splits the first 2 MiB into 4 KiB entries, applies W^X permissions to kernel sections, and removes most low-memory identity mappings while retaining the three bootstrap page-table pages.
+- The temporary mapping is identity-mapped across 512 GiB using 512 page-directory pages in the reserved [2 MiB, 4 MiB) region. The kernel VMM splits large pages as needed, applies W^X permissions to kernel sections, and removes low-memory identity mappings after boot metadata has been consumed.
 - The loader has not yet implemented checksums, cryptographic signatures, filesystem lookup, relocation, ACPI parsing, framebuffer discovery, or secure boot.
 - UEFI is a separate future implementation. No UEFI support is claimed by this BIOS prototype.
 - QEMU serial boot tests are required before claiming that the disk image boots. Static image checks alone do not establish bootability.

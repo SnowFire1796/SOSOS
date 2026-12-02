@@ -3,8 +3,8 @@
 #include <stdint.h>
 namespace sosos::user_abi {
 inline constexpr uint32_t kVersion = 1U;
-inline constexpr uint64_t kUserAddressMin = 0x0000000000010000ULL;
-inline constexpr uint64_t kUserAddressMax = 0x00007FFFFFFFFFFFULL;
+inline constexpr uint64_t kUserAddressMin = 64ULL * 1024ULL * 1024ULL * 1024ULL;
+inline constexpr uint64_t kUserAddressMax = 65ULL * 1024ULL * 1024ULL * 1024ULL - 1ULL;
 inline constexpr uint64_t kSyscallCount = 28ULL;
 enum class Syscall : uint64_t {
     Exit = 0U, Yield = 1U, ConsoleWrite = 2U, IpcSend = 3U, IpcReceive = 4U, WaitProcess = 5U, IpcTransfer = 6U, ReapProcess = 7U, ProcessSpawn = 8U, IpcSendTimed = 9U, IpcReceiveTimed = 10U, IpcCancel = 11U, ProcessSpawnSos = 12U, EndpointCreate = 13U, ProcessGetId = 14U, ProcessStatus = 15U, ConsoleRead = 16U, ProcessList = 17U, StorageGrant = 18U, BlockInfo = 19U, BlockRead = 20U, BlockWrite = 21U, BlockFlush = 22U, ProcessSelfId = 23U, InputGrant = 24U, KeyboardRead = 25U, IpcRevoke = 26U, MouseRead = 27U

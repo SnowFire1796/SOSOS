@@ -17,7 +17,7 @@ struct InterruptGuard {
  serial_write("SOSOS: FATAL: failed to restore parent address space after ProcessSpawn\n");
  for(;;)__asm__ volatile("cli; hlt":::"memory");
 }
-constexpr uint32_t kProcessCapacity=4U;
+constexpr uint32_t kNoCurrentProcess=UINT32_MAX;
 struct ProcessSlot {
  bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
@@ -27,14 +27,33 @@ struct ProcessSlot {
  uint32_t parent_pid;
  uint32_t waiters[4];
 };
-ProcessSlot processes[kProcessCapacity]{};
-int32_t current_slot=-1;
+ProcessSlot* processes=nullptr;
+uint32_t process_capacity=0U;
+uint32_t current_slot=kNoCurrentProcess;
 uint32_t next_process_id=1U;
+bool ensure_process_capacity(uint32_t required) noexcept {
+ if(required<=process_capacity)return true;
+ uint32_t next_capacity=process_capacity==0U?4U:process_capacity;
+ while(next_capacity<required){
+  if(next_capacity>UINT32_MAX/2U){next_capacity=required;break;}
+  next_capacity*=2U;
+ }
+ if(next_capacity>UINT32_MAX/sizeof(ProcessSlot))return false;
+ auto* next=static_cast<ProcessSlot*>(
+  pmm_heap_allocate(static_cast<uint64_t>(next_capacity)*sizeof(ProcessSlot)));
+ if(next==nullptr)return false;
+ for(uint32_t i=0U;i<next_capacity;++i)
+  next[i]=i<process_capacity?processes[i]:ProcessSlot{};
+ if(processes!=nullptr&&!pmm_heap_release(processes)){
+  (void)pmm_heap_release(next);return false;
+ }
+ processes=next;process_capacity=next_capacity;return true;
+}
 bool decode(ProcessHandle handle,uint32_t* index,ProcessSlot** process) noexcept {
  const uint32_t encoded=static_cast<uint32_t>(handle);
  const uint32_t generation=static_cast<uint32_t>(handle>>32U);
- if(handle==0U||encoded==0U||encoded>kProcessCapacity||generation==0U||
-    index==nullptr||process==nullptr) return false;
+ if(handle==0U||encoded==0U||encoded>process_capacity||generation==0U||
+    index==nullptr||process==nullptr||processes==nullptr) return false;
  const uint32_t i=encoded-1U;
  if(!processes[i].used||processes[i].generation!=generation) return false;
  *index=i; *process=&processes[i]; return true;
@@ -43,12 +62,12 @@ ProcessHandle encode(uint32_t index,uint32_t generation) noexcept {
  return (static_cast<uint64_t>(generation)<<32U)|(static_cast<uint64_t>(index)+1ULL);
 }
 uint32_t allocate_process_id() noexcept {
- for(uint32_t attempt=0U;attempt<=kProcessCapacity;++attempt){
+ for(uint32_t attempt=0U;attempt<=process_capacity;++attempt){
   const uint32_t candidate=next_process_id++;
   if(next_process_id==0U)next_process_id=1U;
   if(candidate==0U)continue;
   bool in_use=false;
-  for(uint32_t i=0U;i<kProcessCapacity;++i)
+  for(uint32_t i=0U;i<process_capacity;++i)
    if(processes[i].used&&processes[i].process_id==candidate){in_use=true;break;}
   if(!in_use)return candidate;
  }
@@ -70,6 +89,7 @@ void process_task_finish(ProcessSlot& process) noexcept {
 void process_task_entry(uint64_t raw) noexcept {
  const ProcessHandle handle=raw;
  if(!scheduler_bind_current_process(handle)){
+  InterruptGuard guard;
   uint32_t failed_index=0U;ProcessSlot* failed=nullptr;
   if(decode(handle,&failed_index,&failed)){
    failed->exit_code=-1;failed->exited=true;ipc::process_cleanup(failed->process_id);
@@ -78,6 +98,7 @@ void process_task_entry(uint64_t raw) noexcept {
   return;
  }
  (void)process_run(handle);
+ InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process))return;
  if(!process->exited){
@@ -87,10 +108,10 @@ void process_task_entry(uint64_t raw) noexcept {
  process_task_finish(*process);
 }
 
-constexpr uint64_t kSosTextBase=0x40000000ULL;
-constexpr uint64_t kSosRodataBase=0x41000000ULL;
-constexpr uint64_t kSosDataBase=0x42000000ULL;
-constexpr uint64_t kSosStackTop=0x80000000ULL;
+constexpr uint64_t kSosTextBase=64ULL * 1024ULL * 1024ULL * 1024ULL;
+constexpr uint64_t kSosRodataBase=kSosTextBase+16ULL*1024ULL*1024ULL;
+constexpr uint64_t kSosDataBase=kSosTextBase+32ULL*1024ULL*1024ULL;
+constexpr uint64_t kSosStackTop=65ULL * 1024ULL * 1024ULL * 1024ULL;
 constexpr uint32_t kSosMaxArguments=8U;
 constexpr uint32_t kSosMaxStringBytes=128U;
 
@@ -174,9 +195,12 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
                              bool map_private_secret,bool expect_isolation_fault) noexcept {
  InterruptGuard guard;
  if(image==nullptr||image_size==0U||image_size>vmm::kPageSize){serial_write("SOSOS: ERROR: process_create invalid image\n");return 0U;}
- uint32_t index=kProcessCapacity;
- for(uint32_t i=0U;i<kProcessCapacity;++i) if(!processes[i].used){index=i;break;}
- if(index==kProcessCapacity){serial_write("SOSOS: ERROR: process table exhausted\n");return 0U;}
+ if(!ensure_process_capacity(process_capacity==0U?4U:process_capacity))return 0U;
+ uint32_t index=0U;
+ while(index<process_capacity&&processes[index].used)++index;
+ if(index==process_capacity){
+  if(process_capacity==UINT32_MAX||!ensure_process_capacity(process_capacity+1U))return 0U;
+ }
  ProcessSlot& process=processes[index];
  if(process.generation==0U) process.generation=1U;
  const AddressSpaceHandle space=address_space_create();
@@ -198,22 +222,49 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  return encode(index,process.generation);
 }
 bool process_run(ProcessHandle handle) noexcept {
- uint32_t index=0U; ProcessSlot* process=nullptr;
- if(!decode(handle,&index,&process)||process->exited) return false;
+ uint32_t index=0U,generation=0U;AddressSpaceHandle space=0U;
+ uint64_t entry_point=0U,user_stack_pointer=0U;
+ {
+  InterruptGuard guard;
+  ProcessSlot* process=nullptr;
+  if(!decode(handle,&index,&process)||process->exited)return false;
+  generation=process->generation;space=process->address_space;
+  entry_point=process->entry_point;user_stack_pointer=process->user_stack_pointer;
+  process->exit_code=-1;
+ }
  const uint64_t old_rsp0=tss_rsp0();
- if(old_rsp0==0U||!address_space_activate(process->address_space)) return false;
- current_slot=static_cast<int32_t>(index); process->exit_code=-1;
- const uint64_t result=sosos_enter_user(process->entry_point,process->user_stack_pointer);
+ if(old_rsp0==0U||!address_space_activate(space)) return false;
+ {
+  InterruptGuard guard;
+  if(index>=process_capacity||!processes[index].used||
+     processes[index].generation!=generation)return false;
+  current_slot=index;
+ }
+ const uint64_t result=sosos_enter_user(entry_point,user_stack_pointer);
  (void)address_space_activate_kernel();
  uint64_t flags;__asm__ volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");
+ if(index>=process_capacity||!processes[index].used||
+    processes[index].generation!=generation){
+  (void)tss_set_rsp0(old_rsp0);
+  (void)scheduler_set_current_user_rsp0(old_rsp0);
+  if((flags&(1ULL<<9U))!=0U)__asm__ volatile("sti":::"memory");
+  return false;
+ }
+ ProcessSlot& current=processes[index];
  (void)tss_set_rsp0(old_rsp0);(void)scheduler_set_current_user_rsp0(old_rsp0);
- if((flags&(1ULL<<9U))!=0U)__asm__ volatile("sti":::"memory");
- current_slot=-1;
- if(result!=static_cast<uint64_t>(process->exit_code)) return false;
- ipc::process_cleanup(process->process_id);
- process->exited=true;
- return process->exit_code==0&&
-        (!process->expect_isolation_fault||process->isolation_fault_seen);
+ current_slot=kNoCurrentProcess;
+ const bool restore=(flags&(1ULL<<9U))!=0U;
+ if(result!=static_cast<uint64_t>(current.exit_code)){
+  if(restore)__asm__ volatile("sti":::"memory");
+  return false;
+ }
+ const uint32_t finished_pid=current.process_id;
+ const int64_t exit_code=current.exit_code;
+ const bool isolation_ok=!current.expect_isolation_fault||current.isolation_fault_seen;
+ ipc::process_cleanup(finished_pid);
+ current.exited=true;
+ if(restore)__asm__ volatile("sti":::"memory");
+ return exit_code==0&&isolation_ok;
 }
 
 ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
@@ -223,9 +274,12 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  sos_image::Header header{};
  if(!sos_image::validate(image,image_size,&header)||
     !valid_launch_strings(argv,argc)||!valid_launch_strings(envp,envc))return 0U;
- uint32_t index=kProcessCapacity;
- for(uint32_t i=0U;i<kProcessCapacity;++i)if(!processes[i].used){index=i;break;}
- if(index==kProcessCapacity)return 0U;
+ if(!ensure_process_capacity(process_capacity==0U?4U:process_capacity))return 0U;
+ uint32_t index=0U;
+ while(index<process_capacity&&processes[index].used)++index;
+ if(index==process_capacity){
+  if(process_capacity==UINT32_MAX||!ensure_process_capacity(process_capacity+1U))return 0U;
+ }
  ProcessSlot& process=processes[index];
  if(process.generation==0U)process.generation=1U;
  const AddressSpaceHandle space=address_space_create();
@@ -260,16 +314,16 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
 bool process_destroy(ProcessHandle handle) noexcept {
  InterruptGuard guard;
  uint32_t index=0U; ProcessSlot* process=nullptr;
- if(!decode(handle,&index,&process)||current_slot==static_cast<int32_t>(index)) return false;
+ if(!decode(handle,&index,&process)||current_slot==index) return false;
  if(process->thread_handle!=0U&&!process->thread_finished)return false;
  ipc::process_cleanup(process->process_id);
- for(uint32_t p=0U;p<kProcessCapacity;++p)
+ for(uint32_t p=0U;p<process_capacity;++p)
   for(uint32_t w=0U;w<4U;++w)
    if(processes[p].waiters[w]==process->process_id)processes[p].waiters[w]=0U;
  if(!address_space_destroy(process->address_space)) return false;
  // A child must never retain authority to a parent PID after that parent is
  // destroyed. Orphans become kernel-owned and can only be reaped by the kernel.
- for(uint32_t child=0U;child<kProcessCapacity;++child)
+ for(uint32_t child=0U;child<process_capacity;++child)
   if(processes[child].used&&processes[child].parent_pid==process->process_id)
    processes[child].parent_pid=0U;
  process->used=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
@@ -279,9 +333,9 @@ bool process_destroy(ProcessHandle handle) noexcept {
 ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret,bool expect_fault) noexcept {
  InterruptGuard guard;
  const uint32_t parent_pid=process_current_id();
- const ProcessHandle parent_handle=(current_slot>=0&&
-     static_cast<uint32_t>(current_slot)<kProcessCapacity)
-     ?encode(static_cast<uint32_t>(current_slot),processes[static_cast<uint32_t>(current_slot)].generation):0U;
+ const ProcessHandle parent_handle=(current_slot!=kNoCurrentProcess&&
+     current_slot<process_capacity)
+     ?encode(current_slot,processes[current_slot].generation):0U;
  const ProcessHandle handle=process_create(image,image_size,secret,expect_fault);
  if(handle==0U){serial_write("SOSOS: ERROR: process_spawn create failed parent=");serial_write_hex(parent_pid);serial_write("\n");return 0U;}
  uint32_t index=0U;ProcessSlot* process=nullptr;
@@ -314,9 +368,9 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
                                 const char* const* envp,uint32_t envc) noexcept {
  InterruptGuard guard;
  const uint32_t parent_pid=process_current_id();
- const ProcessHandle parent_handle=(current_slot>=0&&
-     static_cast<uint32_t>(current_slot)<kProcessCapacity)
-     ?encode(static_cast<uint32_t>(current_slot),processes[static_cast<uint32_t>(current_slot)].generation):0U;
+ const ProcessHandle parent_handle=(current_slot!=kNoCurrentProcess&&
+     current_slot<process_capacity)
+     ?encode(current_slot,processes[current_slot].generation):0U;
  const ProcessHandle handle=process_create_sos(image,image_size,argv,argc,envp,envc);
  if(handle==0U)return 0U;
  uint32_t index=0U;ProcessSlot* process=nullptr;
@@ -349,56 +403,71 @@ bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexce
 }
 InterruptFrame* process_wait_dispatch(ProcessHandle handle,InterruptFrame* frame) noexcept {
  if(frame==nullptr)return frame;
- const uint32_t caller=process_current_id();
- uint32_t index=0U;ProcessSlot* process=nullptr;
- if(caller==0U||!decode(handle,&index,&process)||process->parent_pid!=caller){
-  frame->rax=static_cast<uint64_t>(-2LL);return frame;
+ bool should_block=false;
+ {
+  InterruptGuard guard;
+  const uint32_t caller=(current_slot==kNoCurrentProcess||current_slot>=process_capacity)?0U:processes[current_slot].process_id;
+  uint32_t index=0U;ProcessSlot* process=nullptr;
+  if(caller==0U||!decode(handle,&index,&process)||process->parent_pid!=caller){
+   frame->rax=static_cast<uint64_t>(-2LL);return frame;
+  }
+  if(process->exited&&process->thread_finished){
+   frame->rax=static_cast<uint64_t>(process->exit_code);return frame;
+  }
+  for(uint32_t i=0U;i<4U;++i)if(process->waiters[i]==caller){should_block=true;break;}
+  if(!should_block){
+   for(uint32_t i=0U;i<4U;++i)if(process->waiters[i]==0U){
+    process->waiters[i]=caller;should_block=true;break;
+   }
+  }
+  if(!should_block){frame->rax=static_cast<uint64_t>(-3LL);return frame;}
  }
- if(process->exited&&process->thread_finished){frame->rax=static_cast<uint64_t>(process->exit_code);return frame;}
- for(uint32_t i=0U;i<4U;++i)if(process->waiters[i]==caller)
-  return scheduler_block_current(frame);
- for(uint32_t i=0U;i<4U;++i)if(process->waiters[i]==0U){
-  process->waiters[i]=caller;return scheduler_block_current(frame);
- }
- frame->rax=static_cast<uint64_t>(-3LL);return frame;
+ return scheduler_block_current(frame);
 }
 bool process_is_exited(ProcessHandle handle) noexcept {
+ InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
  return decode(handle,&index,&process)&&process->exited;
 }
 bool process_exit_code(ProcessHandle handle,int64_t* code) noexcept {
+ InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(code==nullptr||!decode(handle,&index,&process)||!process->exited)return false;
  *code=process->exit_code;return true;
 }
 bool process_wake_by_id(uint32_t pid) noexcept {
- if(pid==0U)return false;
- for(uint32_t i=0U;i<kProcessCapacity;++i){ProcessSlot& p=processes[i];
-  if(p.used&&p.process_id==pid&&p.thread_handle!=0U)return thread_wake(p.thread_handle);}
+ if(pid==0U)return false;InterruptGuard guard;
+ for(uint32_t i=0U;i<process_capacity;++i){
+  ProcessSlot& p=processes[i];
+  if(p.used&&p.process_id==pid&&p.thread_handle!=0U)return thread_wake(p.thread_handle);
+ }
  return false;
 }
 bool process_context_switch(ProcessHandle handle) noexcept {
- if(handle==0U){current_slot=-1;return address_space_kernel_root()==0U||address_space_activate_kernel();}
+ InterruptGuard guard;
+ if(handle==0U){current_slot=kNoCurrentProcess;return address_space_kernel_root()==0U||address_space_activate_kernel();}
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process))return false;
- if(process->exited){current_slot=-1;return address_space_activate_kernel();}
+ if(process->exited){current_slot=kNoCurrentProcess;return address_space_activate_kernel();}
  if(!address_space_sync_kernel_mappings(process->address_space)||
     !address_space_activate(process->address_space))return false;
- current_slot=static_cast<int32_t>(index);return true;
+ current_slot=index;return true;
 }
 uint32_t process_id(ProcessHandle handle) noexcept {
- uint32_t index=0U; ProcessSlot* process=nullptr;
+ InterruptGuard guard;
+ uint32_t index=0U;ProcessSlot* process=nullptr;
  return decode(handle,&index,&process)?process->process_id:0U;
 }
 bool process_is_child(ProcessHandle handle,uint32_t parent_pid) noexcept {
+ InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
  return parent_pid!=0U&&decode(handle,&index,&process)&&process->parent_pid==parent_pid;
 }
 bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,uint32_t* count) noexcept {
- if(parent_pid==0U||count==nullptr||capacity>kProcessCapacity||(capacity!=0U&&output==nullptr))return false;
+ if(parent_pid==0U||count==nullptr||(capacity!=0U&&output==nullptr))return false;
  InterruptGuard guard;uint32_t found=0U;
- for(const auto& process:processes)if(process.used&&process.parent_pid==parent_pid){
-  if(found<capacity)output[found]=process.process_id;
+ for(uint32_t i=0U;i<process_capacity;++i)if(processes[i].used&&processes[i].parent_pid==parent_pid){
+  if(found<capacity)output[found]=processes[i].process_id;
   ++found;
  }
  *count=found;return found<=capacity;
@@ -410,8 +479,8 @@ bool process_grant_storage(ProcessHandle handle,uint32_t caller_pid) noexcept {
 }
 bool process_has_storage_access(uint32_t process_id_value) noexcept {
  if(process_id_value==0U)return false;InterruptGuard guard;
- for(const auto& process:processes)
-  if(process.used&&process.process_id==process_id_value)return process.storage_access;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&processes[i].process_id==process_id_value)return processes[i].storage_access;
  return false;
 }
 bool process_grant_input(ProcessHandle handle,uint32_t caller_pid) noexcept {
@@ -422,11 +491,12 @@ bool process_grant_input(ProcessHandle handle,uint32_t caller_pid) noexcept {
 }
 bool process_has_input_access(uint32_t process_id_value) noexcept {
  if(process_id_value==0U)return false;InterruptGuard guard;
- for(const auto& process:processes)
-  if(process.used&&process.process_id==process_id_value)return process.input_access;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&processes[i].process_id==process_id_value)return processes[i].input_access;
  return false;
 }
 AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept {
+ InterruptGuard guard;
  uint32_t index=0U; ProcessSlot* process=nullptr;
  return decode(handle,&index,&process)?process->address_space:0U;
 }
@@ -441,21 +511,24 @@ bool process_read_memory(ProcessHandle handle,void* destination,
  return space!=0U&&address_space_copy_from_user(space,destination,source,length);
 }
 bool process_isolation_fault_seen(ProcessHandle handle) noexcept {
+ InterruptGuard guard;
  uint32_t index=0U; ProcessSlot* process=nullptr;
  return decode(handle,&index,&process)&&process->isolation_fault_seen;
 }
 bool process_exists(uint32_t pid) noexcept {
  if(pid==0U)return false;
  InterruptGuard guard;
- for(uint32_t i=0U;i<kProcessCapacity;++i)
+ for(uint32_t i=0U;i<process_capacity;++i)
   if(processes[i].used&&processes[i].process_id==pid)return true;
  return false;
 }
 uint32_t process_current_id() noexcept {
- return current_slot<0?0U:processes[static_cast<uint32_t>(current_slot)].process_id;
+ InterruptGuard guard;
+ return current_slot==kNoCurrentProcess||current_slot>=process_capacity?0U:processes[current_slot].process_id;
 }
 AddressSpaceHandle process_current_address_space() noexcept {
- return current_slot<0?0U:processes[static_cast<uint32_t>(current_slot)].address_space;
+ InterruptGuard guard;
+ return current_slot==kNoCurrentProcess||current_slot>=process_capacity?0U:processes[current_slot].address_space;
 }
 bool process_copy_from_user(void* destination,uint64_t source,uint64_t length) noexcept {
  const AddressSpaceHandle space=process_current_address_space();
@@ -466,34 +539,37 @@ bool process_copy_to_user(uint64_t destination,const void* source,uint64_t lengt
  return space!=0U&&address_space_copy_to_user(space,destination,source,length);
 }
 void process_mark_ipc_timeout(uint32_t pid) noexcept {
- InterruptGuard guard;for(uint32_t i=0U;i<kProcessCapacity;++i)
+ InterruptGuard guard;for(uint32_t i=0U;i<process_capacity;++i)
   if(processes[i].used&&processes[i].process_id==pid)processes[i].ipc_timed_out=true;
 }
 void process_mark_ipc_cancelled(uint32_t pid) noexcept {
- InterruptGuard guard;for(uint32_t i=0U;i<kProcessCapacity;++i)
+ InterruptGuard guard;for(uint32_t i=0U;i<process_capacity;++i)
   if(processes[i].used&&processes[i].process_id==pid)processes[i].ipc_cancelled=true;
 }
 bool process_take_ipc_timeout(uint32_t pid) noexcept {
- InterruptGuard guard;for(uint32_t i=0U;i<kProcessCapacity;++i)
+ InterruptGuard guard;for(uint32_t i=0U;i<process_capacity;++i)
   if(processes[i].used&&processes[i].process_id==pid&&processes[i].ipc_timed_out){processes[i].ipc_timed_out=false;return true;}
  return false;
 }
 bool process_take_ipc_cancelled(uint32_t pid) noexcept {
- InterruptGuard guard;for(uint32_t i=0U;i<kProcessCapacity;++i)
+ InterruptGuard guard;for(uint32_t i=0U;i<process_capacity;++i)
   if(processes[i].used&&processes[i].process_id==pid&&processes[i].ipc_cancelled){processes[i].ipc_cancelled=false;return true;}
  return false;
 }
 void process_request_exit(InterruptFrame* frame,int64_t code) noexcept {
- if(frame==nullptr||current_slot<0) return;
- ProcessSlot& process=processes[static_cast<uint32_t>(current_slot)];
- process.exit_code=code; frame->rip=reinterpret_cast<uint64_t>(&sosos_user_exit_stub);
- frame->cs=kKernelCodeSelector; frame->ss=kKernelDataSelector; frame->rsp=tss_rsp0();
- frame->rflags=0x202U; frame->rax=static_cast<uint64_t>(code);
+ InterruptGuard guard;
+ if(frame==nullptr||current_slot==kNoCurrentProcess||current_slot>=process_capacity)return;
+ ProcessSlot& process=processes[current_slot];
+ process.exit_code=code;frame->rip=reinterpret_cast<uint64_t>(&sosos_user_exit_stub);
+ frame->cs=kKernelCodeSelector;frame->ss=kKernelDataSelector;frame->rsp=tss_rsp0();
+ frame->rflags=0x202U;frame->rax=static_cast<uint64_t>(code);
 }
 bool process_handle_user_fault(uint64_t address,uint64_t error_code,
                                uint64_t* saved_instruction_pointer) noexcept {
- if(current_slot<0||saved_instruction_pointer==nullptr) return false;
- ProcessSlot& process=processes[static_cast<uint32_t>(current_slot)];
+ InterruptGuard guard;
+ if(current_slot==kNoCurrentProcess||current_slot>=process_capacity||
+    saved_instruction_pointer==nullptr)return false;
+ ProcessSlot& process=processes[current_slot];
  if(process.expect_isolation_fault&&!process.isolation_fault_seen&&
     address==kUserSecretAddress&&(error_code&0x7ULL)==0x4ULL){
   *saved_instruction_pointer+=3ULL;process.isolation_fault_seen=true;return true;
@@ -509,7 +585,9 @@ bool process_handle_user_fault(uint64_t address,uint64_t error_code,
  return true;
 }
 uint64_t process_current_exit_code() noexcept {
- return current_slot<0?static_cast<uint64_t>(-1LL):
-        static_cast<uint64_t>(processes[static_cast<uint32_t>(current_slot)].exit_code);
+ InterruptGuard guard;
+ return current_slot==kNoCurrentProcess||current_slot>=process_capacity?
+  static_cast<uint64_t>(-1LL):static_cast<uint64_t>(processes[current_slot].exit_code);
 }
+
 }

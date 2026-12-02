@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Package a small, static ELF64 x86-64 executable into SOSOS .sos v1."""
+"""Package a static ELF64 x86-64 executable into the native SOSOS .sos v1 format.
+
+All allocated ELF sections are collected by their actual permission/type flags.
+This is important for LLVM's large code model, which emits .ltext/.lrodata/
+.ldata families instead of placing every byte in the conventional section.
+"""
 import argparse
 import pathlib
 import struct
@@ -11,10 +16,43 @@ MAX_IMAGE = 65536
 MAX_TEXT = 16 * 4096
 MAX_RODATA = 12 * 4096
 MAX_DATA_BSS = 8 * 4096
+SHT_PROGBITS = 1
 SHT_NOBITS = 8
 SHF_WRITE = 1
 SHF_ALLOC = 2
 SHF_EXECINSTR = 4
+
+
+def _span(data: bytes, sections: list[tuple], *, allow_nobits: bool = False):
+    """Build a contiguous virtual-address span, preserving section offsets."""
+    if not sections:
+        return 0, b""
+    ordered = sorted(sections, key=lambda section: section[3])
+    start = ordered[0][3]
+    end = start
+    output = bytearray()
+    for section in ordered:
+        kind, flags, address, offset, size = section[1], section[2], section[3], section[4], section[5]
+        if size == 0:
+            continue
+        if address < end:
+            raise ValueError("allocated ELF sections overlap")
+        gap = address - end
+        output.extend(bytes(gap))
+        if kind == SHT_NOBITS:
+            if not allow_nobits:
+                raise ValueError("unexpected NOBITS section in file-backed segment")
+            output.extend(bytes(size))
+        else:
+            if kind != SHT_PROGBITS:
+                raise ValueError("unsupported allocated ELF section type")
+            if offset > len(data) or size > len(data) - offset:
+                raise ValueError("allocated ELF section is outside the ELF file")
+            output.extend(data[offset:offset + size])
+        end = address + size
+        if end < address:
+            raise ValueError("ELF section address range overflow")
+    return start, bytes(output)
 
 
 def package(data: bytes, stack_pages: int = 2) -> bytes:
@@ -50,61 +88,76 @@ def package(data: bytes, stack_pages: int = 2) -> bytes:
             raise ValueError("unterminated section name")
         return names[offset:end].decode("ascii")
 
-    found = {}
+    text_sections = []
+    rodata_sections = []
+    data_sections = []
+    bss_sections = []
+    entry_is_executable = False
+
     for section in sections:
-        name = section_name(section[0])
-        if name in (".text", ".rodata", ".data", ".bss"):
-            if name in found:
-                raise ValueError(f"duplicate {name} section")
-            found[name] = section
-    if ".text" not in found:
-        raise ValueError("ELF must contain a .text section")
-    text = found[".text"]
-    if (text[2] & (SHF_ALLOC | SHF_EXECINSTR)) != (SHF_ALLOC | SHF_EXECINSTR) or text[2] & SHF_WRITE:
-        raise ValueError(".text must be allocated, executable, and read-only")
-    text_addr, text_size = text[3], text[5]
-    if text[4] > len(data) or text_size > len(data) - text[4]:
-        raise ValueError(".text is outside the ELF file")
-    if text_size == 0 or text_size > MAX_TEXT or entry < text_addr or entry - text_addr >= text_size:
-        raise ValueError("invalid .text size or entry point")
+        name_offset, kind, flags, address, offset, size = section[:6]
+        if flags & SHF_ALLOC == 0 or size == 0:
+            continue
+        name = section_name(name_offset)
+        if flags & SHF_EXECINSTR:
+            if flags & SHF_WRITE or kind != SHT_PROGBITS:
+                raise ValueError(f"invalid executable section: {name}")
+            text_sections.append(section)
+            if address <= entry < address + size:
+                entry_is_executable = True
+        elif flags & SHF_WRITE:
+            if kind == SHT_NOBITS:
+                bss_sections.append(section)
+            elif kind == SHT_PROGBITS:
+                data_sections.append(section)
+            else:
+                raise ValueError(f"unsupported writable section type: {name}")
+        else:
+            if kind != SHT_PROGBITS:
+                raise ValueError(f"unsupported read-only section type: {name}")
+            rodata_sections.append(section)
 
-    def contents(name: str, required_flags: int, forbidden_flags: int) -> tuple[bytes, int]:
-        section = found.get(name)
-        if section is None:
-            return b"", 0
-        flags, offset, size, kind = section[2], section[4], section[5], section[1]
-        if (flags & required_flags) != required_flags or flags & forbidden_flags:
-            raise ValueError(f"invalid flags on {name}")
-        if kind == SHT_NOBITS:
-            if name != ".bss":
-                raise ValueError(f"{name} cannot be NOBITS")
-            return b"", size
-        if offset > len(data) or size > len(data) - offset:
-            raise ValueError(f"{name} is outside the ELF file")
-        return data[offset:offset + size], 0
-
-    rodata, _ = contents(".rodata", SHF_ALLOC, SHF_WRITE | SHF_EXECINSTR)
-    initialized, _ = contents(".data", SHF_ALLOC | SHF_WRITE, SHF_EXECINSTR)
-    _, bss_size = contents(".bss", SHF_ALLOC | SHF_WRITE, SHF_EXECINSTR)
-    if len(rodata) > MAX_RODATA or len(initialized) + bss_size > MAX_DATA_BSS:
-        raise ValueError("read-only or writable data exceeds SOSOS v1 limits")
+    if not text_sections or not entry_is_executable:
+        raise ValueError("ELF entry point must be inside an allocated executable section")
     if stack_pages < 1 or stack_pages > 12:
         raise ValueError("stack pages must be between 1 and 12")
 
+    text_address, text = _span(data, text_sections)
+    _, rodata = _span(data, rodata_sections)
+    data_address, initialized = _span(data, data_sections)
+    bss_address, bss = _span(data, bss_sections, allow_nobits=True)
+
+    if len(text) == 0 or len(text) > MAX_TEXT:
+        raise ValueError("executable sections exceed SOSOS v1 text limits")
+    if len(rodata) > MAX_RODATA:
+        raise ValueError("read-only sections exceed SOSOS v1 limits")
+    if len(initialized) + len(bss) > MAX_DATA_BSS:
+        raise ValueError("writable sections exceed SOSOS v1 limits")
+    if bss and data_sections:
+        initialized_end = data_address + len(initialized)
+        if bss_address < initialized_end:
+            raise ValueError("BSS overlaps initialized writable data")
+        # Preserve virtual-address gaps as zero-filled writable bytes so the
+        # loader can place BSS immediately after the packaged data segment.
+        initialized += bytes(bss_address - initialized_end)
+    if bss and not data_sections:
+        data_address = bss_address
+
     cursor = HEADER.size
     text_offset = cursor
-    cursor += len(data[text[4]:text[4] + text_size])
+    cursor += len(text)
     rodata_offset = cursor if rodata else 0
     cursor += len(rodata)
     data_offset = cursor if initialized else 0
     cursor += len(initialized)
     if cursor > MAX_IMAGE:
         raise ValueError("packed image exceeds 64 KiB")
+
     header = HEADER.pack(MAGIC, 1, HEADER.size, 0x3E, 0, 1, cursor,
-                         entry - text_addr, text_offset, text_size,
+                         entry - text_address, text_offset, len(text),
                          rodata_offset, len(rodata), data_offset,
-                         len(initialized), bss_size, stack_pages, b"\0" * 6)
-    return header + data[text[4]:text[4] + text_size] + rodata + initialized
+                         len(initialized), len(bss), stack_pages, b"\0" * 6)
+    return header + text + rodata + initialized
 
 
 def main() -> int:

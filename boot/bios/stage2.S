@@ -48,7 +48,7 @@ loaded:
     movl $0, map_count
     xorl %ebx, %ebx
 e820_next:
-    cmpw $32, map_count
+    cmpw $256, map_count
     jae e820_error
     movl $0xe820, %eax
     movl $0x534d4150, %edx
@@ -98,28 +98,46 @@ protected_mode:
     movw %ax, %ss
     movw %ax, %fs
     movw %ax, %gs
+    # PML4 + PDPT + 512 page directories: a 512 GiB identity map using
+    # 2 MiB leaves. The PML4/PDPT live below 1 MiB; the directory pages occupy
+    # [2 MiB, 4 MiB), outside the bounded kernel image region.
     movl $0x90000, %edi
     xorl %eax, %eax
-    movl $(3*4096/4), %ecx
+    movl $(2*4096/4), %ecx
+    rep stosl
+    movl $0x200000, %edi
+    movl $(512*4096/4), %ecx
     rep stosl
     movl $0x91003, 0x90000
-    movl $0, 0x90004
-    movl $0x92003, 0x91000
-    movl $0, 0x91004
 
-     # The first 2 MiB remains executable for the kernel entry. All other
-     # identity-mapped 2 MiB regions are writable but NX from the outset.
-    movl $0x00000083, %eax
-    movl $0x92000, %edi
+    movl $0x200003, %eax
+    movl $0x91000, %edi
+    movl $512, %ecx
+map_pdpt:
     movl %eax, (%edi)
     movl $0, 4(%edi)
+    addl $0x1000, %eax
     addl $8, %edi
+    loop map_pdpt
+
+    # The first 2 MiB remains executable for the kernel entry. Every other
+    # identity-mapped 2 MiB region is writable but NX from the outset.
+    movl $0x00000083, %eax
+    xorl %edx, %edx
+    movl $0x200000, %edi
+    movl %eax, (%edi)
+    movl %edx, 4(%edi)
     addl $0x200000, %eax
-    movl $511, %ecx
+    adcl $0, %edx
+    addl $8, %edi
+    movl $262143, %ecx
 map_2m:
     movl %eax, (%edi)
-    movl $0x80000000, 4(%edi)
+    movl %edx, %ebx
+    orl $0x80000000, %ebx
+    movl %ebx, 4(%edi)
     addl $0x200000, %eax
+    adcl $0, %edx
     addl $8, %edi
     loop map_2m
 

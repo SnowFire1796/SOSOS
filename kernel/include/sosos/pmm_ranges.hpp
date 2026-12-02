@@ -6,7 +6,7 @@
 
 namespace sosos::memory {
 inline constexpr uint64_t kPageSize = 4096U;
-inline constexpr uint64_t kPhysicalLimit = 4ULL * 1024ULL * 1024ULL * 1024ULL;
+inline constexpr uint64_t kPhysicalLimit = 512ULL * 1024ULL * 1024ULL * 1024ULL;
 
 struct PageRange {
     uint64_t first;

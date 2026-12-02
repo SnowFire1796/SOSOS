@@ -229,15 +229,84 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     const sosos::AddressSpaceHandle as_probe=sosos::address_space_create();
     uint64_t as_frame=0U,as_translated=0U;
     const uint64_t as_permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
-    if(as_probe==0U||!sosos::address_space_allocate_page(as_probe,0x40000000ULL,as_permissions,&as_frame)||
-       !sosos::address_space_translate(as_probe,0x40000000ULL,&as_translated)||
-       as_translated!=as_frame||!sosos::address_space_unmap_page(as_probe,0x40000000ULL)||
-       sosos::address_space_translate(as_probe,0x40000000ULL,&as_translated)||
-       !sosos::address_space_destroy(as_probe)||sosos::pmm_free_pages()!=as_free_before){
-        sosos::serial_write("SOSOS: FAIL: address-space mapping ownership/unmap test\n");
+    if(as_probe==0U){
+        sosos::serial_write("SOSOS: FAIL: address-space create self-test\n");
+        sosos::halt_forever();
+    }
+    if(!sosos::address_space_allocate_page(as_probe,sosos::kUserCodeAddress,as_permissions,&as_frame)){
+        sosos::serial_write("SOSOS: FAIL: address-space allocate self-test\n");
+        sosos::halt_forever();
+    }
+    if(!sosos::address_space_translate(as_probe,sosos::kUserCodeAddress,&as_translated)||
+       as_translated!=as_frame){
+        sosos::serial_write("SOSOS: FAIL: address-space translate self-test frame=");
+        sosos::serial_write_hex(as_frame);
+        sosos::serial_write(" translated=");
+        sosos::serial_write_hex(as_translated);
+        sosos::serial_write("\n");
+        sosos::halt_forever();
+    }
+    if(!sosos::address_space_unmap_page(as_probe,sosos::kUserCodeAddress)){
+        sosos::serial_write("SOSOS: FAIL: address-space unmap self-test\n");
+        sosos::halt_forever();
+    }
+    if(sosos::address_space_translate(as_probe,sosos::kUserCodeAddress,&as_translated)){
+        sosos::serial_write("SOSOS: FAIL: address-space stale translation self-test\n");
+        sosos::halt_forever();
+    }
+    if(!sosos::address_space_destroy(as_probe)){
+        sosos::serial_write("SOSOS: FAIL: address-space destroy self-test\n");
+        sosos::halt_forever();
+    }
+    if(sosos::pmm_free_pages()!=as_free_before){
+        sosos::serial_write("SOSOS: FAIL: address-space resource reclamation before=");
+        sosos::serial_write_hex(as_free_before);
+        sosos::serial_write(" after=");
+        sosos::serial_write_hex(sosos::pmm_free_pages());
+        sosos::serial_write("\n");
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PASS: address-space mapping ownership, unmap, and reclamation\n");
+    {
+        sosos::AddressSpaceHandle stress_spaces[10U]{};
+        bool stress_ok=true;
+        for(uint32_t i=0U;i<10U&&stress_ok;++i){
+            stress_spaces[i]=sosos::address_space_create();
+            if(stress_spaces[i]==0U){stress_ok=false;break;}
+            for(uint32_t page_index=0U;page_index<70U;++page_index){
+                const uint64_t address=0x1000000000ULL+0x100000ULL+
+                    static_cast<uint64_t>(page_index)*sosos::vmm::kPageSize;
+                if(!sosos::address_space_allocate_page(stress_spaces[i],address,as_permissions)){
+                    stress_ok=false;break;
+                }
+            }
+        }
+        for(uint32_t i=0U;i<10U;++i)
+            if(stress_spaces[i]!=0U&&!sosos::address_space_destroy(stress_spaces[i]))stress_ok=false;
+        if(!stress_ok){
+            sosos::serial_write("SOSOS: FAIL: growable address-space/mapping stress\n");
+            sosos::halt_forever();
+        }
+    }
+    sosos::serial_write("SOSOS: PASS: growable address-space slots and mapping records\n");
+    {
+        const uint8_t process_probe_image[]={0xB8U,0x00U,0x00U,0x00U,0x00U,0xC3U};
+        sosos::ProcessHandle process_probes[6U]{};
+        bool process_growth_ok=true;
+        for(uint32_t i=0U;i<6U;++i){
+            process_probes[i]=sosos::process_create(process_probe_image,
+                sizeof(process_probe_image),false,false);
+            if(process_probes[i]==0U){process_growth_ok=false;break;}
+        }
+        for(uint32_t i=0U;i<6U;++i)
+            if(process_probes[i]!=0U&&!sosos::process_destroy(process_probes[i]))
+                process_growth_ok=false;
+        if(!process_growth_ok){
+            sosos::serial_write("SOSOS: FAIL: growable process table stress\n");
+            sosos::halt_forever();
+        }
+    }
+    sosos::serial_write("SOSOS: PASS: process table growth beyond four slots\n");
     if (!sosos::user_process_ipc_self_test()) {
         sosos::serial_write("SOSOS: FAIL: Ring 3, syscall, isolation, or IPC self-test\n");
         sosos::halt_forever();
@@ -290,10 +359,22 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     }
     sosos::scheduler_start();
     int64_t init_status=-1;
-    if(!sosos::process_is_exited(init_process)||
-       !sosos::process_exit_code(init_process,&init_status)||init_status!=0||
-       !sosos::process_reap(init_process,0U,&init_status)||init_status!=0){
-        sosos::serial_write("SOSOS: FAIL: Init service startup, child supervision, or reap failed\n");
+    if(!sosos::process_is_exited(init_process)){
+        sosos::serial_write("SOSOS: FAIL: Init process did not exit after boot test\n");
+        sosos::halt_forever();
+    }
+    if(!sosos::process_exit_code(init_process,&init_status)){
+        sosos::serial_write("SOSOS: FAIL: Init process exit status unavailable\n");
+        sosos::halt_forever();
+    }
+    if(init_status!=0){
+        sosos::serial_write("SOSOS: FAIL: Init process exit code=");
+        sosos::serial_write_hex(static_cast<uint64_t>(init_status));
+        sosos::serial_write("\n");
+        sosos::halt_forever();
+    }
+    if(!sosos::process_reap(init_process,0U,&init_status)||init_status!=0){
+        sosos::serial_write("SOSOS: FAIL: Init process reap failed\n");
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PASS: Ring 3 Init spawned input and console services, waited, and reaped children\n");

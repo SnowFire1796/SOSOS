@@ -225,13 +225,76 @@ public:
   return true;
  }
  bool write_file_at(const char* path,uint32_t offset,const void* input,uint32_t length) noexcept {
-  if(length!=0U&&input==nullptr)return false;
-  uint8_t content[kSectorBytes];uint32_t size=0U;
-  if(!read_file(path,content,sizeof(content),&size)||offset>size||length>sizeof(content)-offset)return false;
+  if(!mounted_||(length!=0U&&input==nullptr)||device_.write==nullptr||
+     length>UINT32_MAX-offset)return false;
+  uint32_t old_first=0U,old_size=0U,dir_sector=0U,dir_offset=0U;
+  char short_name[11U];
+  if(!find_path_entry(path,&old_first,&old_size,&dir_sector,&dir_offset,short_name))return false;
+  // A zero-byte write is a no-op, even when its offset lies beyond EOF.
+  if(length==0U)return true;
+  const uint32_t write_end=offset+length;
+  const uint32_t new_size=write_end>old_size?write_end:old_size;
+  const uint64_t cluster_bytes=static_cast<uint64_t>(geometry_.sectors_per_cluster)*kSectorBytes;
+  const uint64_t needed=(static_cast<uint64_t>(new_size)+cluster_bytes-1U)/cluster_bytes;
+  if(needed>geometry_.cluster_count)return false;
+
+  uint32_t new_first=0U,previous=0U;
+  for(uint64_t i=0U;i<needed;++i){
+   const uint32_t cluster=allocate_cluster();
+   if(cluster==0U){if(new_first!=0U)(void)free_chain(new_first);return false;}
+   if(new_first==0U)new_first=cluster;
+   else if(!set_fat_entry(previous,cluster)){(void)free_chain(new_first);return false;}
+   previous=cluster;
+  }
+
   const auto* source=static_cast<const uint8_t*>(input);
-  for(uint32_t i=0U;i<length;++i)content[offset+i]=source[i];
-  const uint32_t new_size=offset+length>size?offset+length:size;
-  return write_file(path,content,new_size);
+  uint32_t current=new_first,file_offset=0U;
+  for(uint64_t i=0U;i<needed;++i){
+   uint32_t lba=0U;
+   if(!cluster_lba(geometry_,current,&lba)){if(new_first!=0U)(void)free_chain(new_first);return false;}
+   for(uint32_t sector_index=0U;sector_index<geometry_.sectors_per_cluster;++sector_index){
+    if(file_offset>=new_size)break;
+    uint8_t sector[kSectorBytes]{};
+    const uint32_t amount=(new_size-file_offset)<kSectorBytes?(new_size-file_offset):kSectorBytes;
+    if(file_offset<old_size){
+     const uint32_t old_amount=(old_size-file_offset)<amount?(old_size-file_offset):amount;
+     uint32_t copied=0U;
+     if(!read_file_range(path,file_offset,sector,old_amount,&copied)||copied!=old_amount){
+      if(new_first!=0U)(void)free_chain(new_first);return false;
+     }
+    }
+    const uint32_t sector_end=file_offset+amount;
+    const uint32_t patch_begin=file_offset>offset?file_offset:offset;
+    const uint32_t patch_end=sector_end<write_end?sector_end:write_end;
+    if(patch_begin<patch_end)
+     for(uint32_t j=patch_begin;j<patch_end;++j)sector[j-file_offset]=source[j-offset];
+    if(!write_sector(lba+sector_index,sector)){
+     if(new_first!=0U)(void)free_chain(new_first);return false;
+    }
+    file_offset+=amount;
+   }
+   if(i+1U<needed){
+    uint32_t following=0U;
+    if(!read_fat_entry(current,&following)||!valid_next_cluster(geometry_,following)||
+       following>=0x0FFFFFF8U){if(new_first!=0U)(void)free_chain(new_first);return false;}
+    current=following;
+   }
+  }
+
+  uint8_t directory[kSectorBytes];
+  if(!read_sector(device_,geometry_,dir_sector,directory)){if(new_first!=0U)(void)free_chain(new_first);return false;}
+  uint8_t* entry=directory+dir_offset;
+  for(uint32_t i=0U;i<11U;++i)if(entry[i]!=static_cast<uint8_t>(short_name[i])){
+   if(new_first!=0U)(void)free_chain(new_first);return false;
+  }
+  entry[20]=static_cast<uint8_t>(new_first>>16U);entry[21]=static_cast<uint8_t>(new_first>>24U);
+  entry[26]=static_cast<uint8_t>(new_first);entry[27]=static_cast<uint8_t>(new_first>>8U);
+  entry[28]=static_cast<uint8_t>(new_size);entry[29]=static_cast<uint8_t>(new_size>>8U);
+  entry[30]=static_cast<uint8_t>(new_size>>16U);entry[31]=static_cast<uint8_t>(new_size>>24U);
+  if(!write_sector(dir_sector,directory)) {if(new_first!=0U)(void)free_chain(new_first);return false;}
+  if(!sosos::storage::flush(device_))return false;
+  if(old_first>=2U&&!free_chain(old_first))return false;
+  return sosos::storage::flush(device_);
  }
  bool write_file(const char* path,const void* input,uint32_t size) noexcept {
   if(!mounted_||(size!=0U&&input==nullptr)||device_.write==nullptr)return false;

@@ -52,6 +52,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     (void)sosos::user::yield();
    }
    if(!sent)return 24;
+   (void)sosos::user::yield();
   }
   sosos::user_abi::MouseReport mouse{};
   const auto mouse_result=sosos::user::mouse_read(&mouse);
@@ -66,6 +67,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     (void)sosos::user::yield();
    }
    if(!sent)return 25;
+   (void)sosos::user::yield();
   }
   if(read.value==0&&(!mouse_result.ok()||mouse_result.value==0))(void)sosos::user::yield();
  }

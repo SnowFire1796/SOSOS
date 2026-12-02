@@ -125,8 +125,8 @@ int main() {
     assert(!heap.release(p));
     assert(heap_allocator.free_pages() == 128U);
 
-    // The slab metadata cap is fail-safe: after 64 slab pages are full, a
-    // further small request falls back to a checked buddy allocation.
+    // The slab metadata table can now track every page in the 1024-page
+    // buddy arena; a 65th slab must not fall back to a one-object page block.
     BuddyAllocator slab_cap_allocator;
     uint8_t slab_cap_states[128U]{};
     alignas(4096) uint8_t slab_cap_backing[128U * 4096U]{};
@@ -134,8 +134,8 @@ int main() {
     assert(slab_cap_allocator.add_free_range(0U, 128U));
     sosos::memory::KernelHeap slab_cap_heap;
     assert(slab_cap_heap.initialize(&slab_cap_allocator));
-    void* slab_capacity_objects[64U * 127U + 1U]{};
-    for (uint32_t i = 0U; i < 64U * 127U + 1U; ++i) {
+    void* slab_capacity_objects[65U * 126U]{};
+    for (uint32_t i = 0U; i < 65U * 126U; ++i) {
         slab_capacity_objects[i] = slab_cap_heap.allocate(16U);
         assert(slab_capacity_objects[i] != nullptr);
     }
@@ -208,5 +208,5 @@ int main() {
     }
     assert(stress.free_pages() == 256U);
 
-    std::cout << "PASS: buddy split/coalesce, fragmentation, exhaustion, metadata fault injection, randomized stress, aligned arena, slab classes/capacity fallback, non-overlapping metadata, and kernel heap ownership\n";
+    std::cout << "PASS: buddy split/coalesce, fragmentation, exhaustion, metadata fault injection, randomized stress, aligned arena, dynamically linked slab classes, non-overlapping metadata, and kernel heap ownership\n";
 }

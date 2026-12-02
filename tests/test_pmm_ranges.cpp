@@ -3,6 +3,7 @@
 #include <iostream>
 
 using sosos::memory::PageRange;
+static uint8_t high_bitmap[16U * 1024U * 1024U];
 
 static bool equal(PageRange actual, uint64_t first, uint64_t end) {
     return actual.first == first && actual.end == end;
@@ -23,6 +24,21 @@ int main() {
     if (!equal(fully_covered_pages(0U, 0U), 0U, 0U)) return 9;
     if (clamp_physical_end(kPhysicalLimit - 16U, UINT64_MAX) != kPhysicalLimit) return 10;
     if (clamp_physical_end(0x1000U, 0x2000U) != 0x3000U) return 11;
+    constexpr uint64_t kAbove4GiB = 4ULL * 1024ULL * 1024ULL * 1024ULL;
+    constexpr uint64_t kAbove64GiB = 64ULL * 1024ULL * 1024ULL * 1024ULL;
+    if (!equal(fully_covered_pages(kAbove4GiB + 0x1000U, 0x3000U),
+               (kAbove4GiB / kPageSize) + 1U,
+               (kAbove4GiB / kPageSize) + 4U)) return 21;
+    if (!equal(reserved_pages(kAbove4GiB + 0x1001U, 0x1000U),
+               (kAbove4GiB / kPageSize) + 1U,
+               (kAbove4GiB / kPageSize) + 3U)) return 22;
+    if (clamp_physical_end(kAbove4GiB, 0x2000U) != kAbove4GiB + 0x2000U)
+        return 23;
+    if (!equal(fully_covered_pages(kAbove64GiB + 0x1000U, 0x3000U),
+               (kAbove64GiB / kPageSize) + 1U,
+               (kAbove64GiB / kPageSize) + 4U)) return 26;
+    if (clamp_physical_end(kAbove64GiB, 0x2000U) != kAbove64GiB + 0x2000U)
+        return 27;
 
     const uint8_t bitmap[] = {0xFFU, 0xFDU, 0xFEU, 0xFFU};
     if (find_free_page(bitmap, 0U, 32U) != 9U) return 12;
@@ -35,6 +51,15 @@ int main() {
     if(find_free_run(runs,0U,32U,8U,4U)!=4U)return 18;
     if(find_free_run(runs,0U,32U,10U,1U)!=UINT64_MAX)return 19;
     if(find_free_run(runs,7U,9U,3U,1U)!=UINT64_MAX)return 20;
+
+    for (uint32_t i = 0U; i < sizeof(high_bitmap); ++i) high_bitmap[i] = 0xFFU;
+    const uint64_t high_page = (kAbove64GiB / kPageSize) + 4U;
+    for (uint64_t page = high_page; page < high_page + 4U; ++page)
+        high_bitmap[page >> 3U] &= static_cast<uint8_t>(~(1U << (page & 7U)));
+    if (find_free_page(high_bitmap, high_page, high_page + 4U) != high_page)
+        return 24;
+    if (find_free_run(high_bitmap, high_page, high_page + 4U, 4U, 4U) != high_page)
+        return 25;
 
     // Reserved and disabled records must override overlapping usable records.
     const sosos::E820Entry map[] = {
