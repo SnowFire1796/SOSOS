@@ -65,7 +65,7 @@ ProcessHandle encode(uint32_t index,uint32_t generation) noexcept {
 void retry_pending_process_cleanup() noexcept {
  if(processes==nullptr)return;
  for(uint32_t i=0U;i<process_capacity;++i)
-  if(processes[i].used&&processes[i].cleanup_pending&&i!=current_slot)
+  if(processes[i].used&&processes[i].cleanup_pending&&processes[i].parent_pid==0U&&i!=current_slot)
    (void)process_destroy(encode(i,processes[i].generation));
 }
 uint32_t allocate_process_id() noexcept {
