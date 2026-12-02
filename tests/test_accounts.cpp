@@ -13,10 +13,11 @@ int main(){using namespace sosos::identity;
  invalid=user;invalid.permissions|=(1U<<20U);if(valid_account(invalid))return 5;
  user.locked=1U;if(has_permission(user,Permission::ReadFiles))return 6;user.locked=0U;
  Session session{};
- if(!begin_session(&session,user,9001U,10U)||!session_authorized(session,user,Permission::ReadFiles))return 7;
- if(!lock_session(&session,20U)||session_authorized(session,user,Permission::ReadFiles))return 8;
- if(unlock_session(&session,false,30U)||session.state!=SessionState::Locked)return 9;
- if(!unlock_session(&session,true,40U)||!session_authorized(session,user,Permission::ReadFiles))return 10;
- if(!end_session(&session,50U)||session_authorized(session,user,Permission::ReadFiles))return 11;
- if(begin_session(&session,user,9002U,60U)==false||session.generation!=2U)return 12;
+ if(begin_session(&session,user,9001U,false,10U))return 7;
+ if(!begin_session(&session,user,9001U,true,10U)||!session_authorized(session,user,Permission::ReadFiles))return 8;
+ if(!lock_session(&session,20U)||session_authorized(session,user,Permission::ReadFiles))return 9;
+ if(unlock_session(&session,false,30U)||session.state!=SessionState::Locked)return 10;
+ if(!unlock_session(&session,true,40U)||!session_authorized(session,user,Permission::ReadFiles))return 11;
+ if(!end_session(&session,50U)||session_authorized(session,user,Permission::ReadFiles))return 12;
+ if(begin_session(&session,user,9002U,true,60U)==false||session.generation!=2U)return 13;
  std::cout<<"PASS: account policy, permission checks, and session lifecycle\n";return EXIT_SUCCESS;}
