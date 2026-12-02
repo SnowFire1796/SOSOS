@@ -26,6 +26,7 @@ constexpr uint64_t kNoExecute = vmm::kNoExecute;
 struct MappingRecord { uint64_t virtual_address; uint64_t physical_address; };
 struct SpaceSlot {
     bool used;
+    bool destroying;
     uint32_t generation;
     uint64_t root;
     uint64_t pdpt;
@@ -106,13 +107,15 @@ uint64_t allocate_table() noexcept {
     for (uint32_t i = 0U; i < 512U; ++i) entries[i] = 0U;
     return physical;
 }
-bool decode(AddressSpaceHandle handle, uint32_t* index, SpaceSlot** slot) noexcept {
+bool decode(AddressSpaceHandle handle, uint32_t* index, SpaceSlot** slot,
+            bool allow_destroying = false) noexcept {
     const uint32_t encoded = static_cast<uint32_t>(handle);
     const uint32_t generation = static_cast<uint32_t>(handle >> 32U);
     if (handle == 0U || encoded == 0U || encoded > space_capacity || generation == 0U ||
         index == nullptr || slot == nullptr || spaces == nullptr) return false;
     const uint32_t i = encoded - 1U;
-    if (!spaces[i].used || spaces[i].generation != generation) return false;
+    if (!spaces[i].used || spaces[i].generation != generation ||
+        (spaces[i].destroying && !allow_destroying)) return false;
     *index = i; *slot = &spaces[i]; return true;
 }
 AddressSpaceHandle encode(uint32_t index, uint32_t generation) noexcept {
@@ -300,19 +303,63 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
     return leaf_count == space.mapping_count;
 }
 
-void free_space_tables(SpaceSlot& space) noexcept {
- uint64_t* pdpt=table(space.pdpt);if(pdpt==nullptr)return;
- const uint64_t pe=pdpt[kUserPdptIndex];if((pe&kPresent)==0U)return;
- uint64_t* pd=table(pe&vmm::kPhysicalAddressMask);
- if(pd!=nullptr){
-  for(uint32_t di=0U;di<512U;++di){
-   const uint64_t de=pd[di];
-   if((de&kPresent)==0U||(de&vmm::kLargePage)!=0U)continue;
-   (void)pmm_free_page(de&vmm::kPhysicalAddressMask);
-  }
-  (void)pmm_free_page(pe&vmm::kPhysicalAddressMask);
- }
- pdpt[kUserPdptIndex]=0U;
+bool free_space_tables(SpaceSlot& space) noexcept {
+    if (space.pdpt == 0U) return true;
+    uint64_t* pdpt = table(space.pdpt);
+    if (pdpt == nullptr) return false;
+
+    const uint64_t pdpt_entry = pdpt[kUserPdptIndex];
+    if ((pdpt_entry & kPresent) != 0U) {
+        if ((pdpt_entry & vmm::kLargePage) != 0U) return false;
+        const uint64_t pd_physical = pdpt_entry & vmm::kPhysicalAddressMask;
+        uint64_t* pd = table(pd_physical);
+        if (pd == nullptr) return false;
+
+        for (uint32_t di = 0U; di < 512U; ++di) {
+            const uint64_t pd_entry = pd[di];
+            if ((pd_entry & kPresent) == 0U) {
+                if (pd_entry != 0U) return false;
+                continue;
+            }
+            if ((pd_entry & vmm::kLargePage) != 0U) return false;
+            const uint64_t pt_physical = pd_entry & vmm::kPhysicalAddressMask;
+            uint64_t* pt = table(pt_physical);
+            if (pt == nullptr) return false;
+            for (uint32_t ti = 0U; ti < 512U; ++ti)
+                if (pt[ti] != 0U) return false;
+
+            // Detach first. If PMM refuses the release, restore the parent
+            // entry so the still-owned table remains reachable for retry.
+            pd[di] = 0U;
+            if (!pmm_free_page(pt_physical)) {
+                pd[di] = pd_entry;
+                return false;
+            }
+        }
+
+        pdpt[kUserPdptIndex] = 0U;
+        if (!pmm_free_page(pd_physical)) {
+            pdpt[kUserPdptIndex] = pdpt_entry;
+            return false;
+        }
+    } else if (pdpt_entry != 0U) {
+        return false;
+    }
+
+    // The PDPT also contains shared kernel mappings, but those child tables
+    // are not owned by this address space. Only the PDPT page itself is freed.
+    uint64_t* root = table(space.root);
+    if (root == nullptr) return false;
+    const uint64_t root_entry = root[0];
+    if ((root_entry & vmm::kPhysicalAddressMask) != space.pdpt ||
+        (root_entry & kPresent) == 0U) return false;
+    root[0] = 0U;
+    if (!pmm_free_page(space.pdpt)) {
+        root[0] = root_entry;
+        return false;
+    }
+    space.pdpt = 0U;
+    return true;
 }
 }
 
@@ -370,18 +417,69 @@ AddressSpaceHandle address_space_create() noexcept {
 
 bool address_space_destroy(AddressSpaceHandle handle) noexcept {
     InterruptGuard guard;
-    uint32_t index = 0U; SpaceSlot* slot = nullptr;
-    if (!decode(handle, &index, &slot) || !validate_space_ownership(*slot)) return false;
+    uint32_t index = 0U;
+    SpaceSlot* slot = nullptr;
+    if (!decode(handle, &index, &slot, true)) return false;
+    if (!slot->destroying && !validate_space_ownership(*slot)) return false;
     if (active_slot == index && !address_space_activate_kernel()) return false;
+
     const bool enabled = interrupts_disable();
-    for (uint32_t i = 0U; i < slot->mapping_count; ++i)
-        if (!pmm_free_page(slot->mappings[i].physical_address)) return false;
-    free_space_tables(*slot);
-    (void)pmm_free_page(slot->pdpt);
-    (void)pmm_free_page(slot->root);
-    if (slot->mappings != nullptr && !pmm_heap_release(slot->mappings)) return false;
-    slot->mappings = nullptr; slot->mapping_capacity = 0U;
-    slot->root = 0U; slot->pdpt = 0U; slot->mapping_count = 0U; slot->used = false;
+    slot->destroying = true;
+
+    // Each successful leaf release is committed to the ownership ledger.
+    // A later failure leaves a valid, retryable partial teardown state.
+    for (uint32_t i = 0U; i < slot->mapping_count; ++i) {
+        MappingRecord& mapping = slot->mappings[i];
+        if (mapping.physical_address == 0U) continue;
+        uint64_t* leaf = nullptr;
+        if (!walk_leaf(*slot, mapping.virtual_address, false, &leaf) ||
+            leaf == nullptr || (*leaf & kPresent) == 0U ||
+            (*leaf & vmm::kPhysicalAddressMask) != mapping.physical_address) {
+            interrupts_restore(enabled);
+            return false;
+        }
+        const uint64_t old_entry = *leaf;
+        *leaf = 0U;
+        if (!pmm_free_page(mapping.physical_address)) {
+            *leaf = old_entry;
+            interrupts_restore(enabled);
+            return false;
+        }
+        mapping.physical_address = 0U;
+    }
+
+    if (!free_space_tables(*slot)) {
+        interrupts_restore(enabled);
+        return false;
+    }
+
+    if (slot->root != 0U) {
+        uint64_t* root = table(slot->root);
+        if (root == nullptr) {
+            interrupts_restore(enabled);
+            return false;
+        }
+        const uint64_t old_entry = root[0];
+        root[0] = 0U;
+        if (!pmm_free_page(slot->root)) {
+            root[0] = old_entry;
+            interrupts_restore(enabled);
+            return false;
+        }
+        slot->root = 0U;
+    }
+
+    if (slot->mappings != nullptr) {
+        if (!pmm_heap_release(slot->mappings)) {
+            interrupts_restore(enabled);
+            return false;
+        }
+        slot->mappings = nullptr;
+    }
+    slot->mapping_capacity = 0U;
+    slot->mapping_count = 0U;
+    slot->used = false;
+    slot->destroying = false;
     ++slot->generation;
     if (slot->generation == 0U) slot->generation = 1U;
     interrupts_restore(enabled);
