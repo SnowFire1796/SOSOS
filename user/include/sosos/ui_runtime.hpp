@@ -64,11 +64,11 @@ inline bool contains(const Rect& r,int32_t x,int32_t y) noexcept {
  return static_cast<uint64_t>(static_cast<uint32_t>(x-r.x))<r.width&&
         static_cast<uint64_t>(static_cast<uint32_t>(y-r.y))<r.height;
 }
-inline bool ancestors_visible(const WidgetTree& tree,const WidgetNode& node) noexcept {
+inline bool ancestors_interactive(const WidgetTree& tree,const WidgetNode& node) noexcept {
  uint32_t parent=node.parent;
  for(uint32_t depth=0U;parent!=0U&&depth<tree.count;++depth){
   const WidgetNode* p=find_widget(tree,parent);
-  if(p==nullptr||(p->flags&kWidgetVisible)==0U)return false;
+  if(p==nullptr||(p->flags&(kWidgetVisible|kWidgetEnabled))!=(kWidgetVisible|kWidgetEnabled))return false;
   parent=p->parent;
  }
  return parent==0U;
@@ -79,7 +79,7 @@ inline uint32_t hit_test(const WidgetTree& tree,int32_t x,int32_t y) noexcept {
   const WidgetNode& node=tree.nodes[id-1U];
   if(node.id==id&&(node.flags&(kWidgetVisible|kWidgetEnabled))==
      (kWidgetVisible|kWidgetEnabled)&&contains(node.bounds,x,y)&&
-     ancestors_visible(tree,node))return id;
+     ancestors_interactive(tree,node))return id;
  }
  return kNoWidget;
 }
@@ -88,7 +88,7 @@ inline bool set_focus(WidgetTree* tree,uint32_t id) noexcept {
  WidgetNode* node=find_widget(*tree,id);
  if(node==nullptr||(node->flags&(kWidgetVisible|kWidgetEnabled|kWidgetFocusable))!=
                     (kWidgetVisible|kWidgetEnabled|kWidgetFocusable)||
-    !ancestors_visible(*tree,*node))return false;
+    !ancestors_interactive(*tree,*node))return false;
  tree->focused=id;return true;
 }
 inline bool focus_next(WidgetTree* tree) noexcept {
@@ -98,26 +98,34 @@ inline bool focus_next(WidgetTree* tree) noexcept {
   WidgetNode* node=find_widget(*tree,id);
   if(node!=nullptr&&(node->flags&(kWidgetVisible|kWidgetEnabled|kWidgetFocusable))==
                      (kWidgetVisible|kWidgetEnabled|kWidgetFocusable)&&
-     ancestors_visible(*tree,*node)){tree->focused=id;return true;}
+     ancestors_interactive(*tree,*node)){tree->focused=id;return true;}
  }
  return false;
+}
+inline bool is_descendant(const WidgetTree& tree,uint32_t candidate,uint32_t ancestor) noexcept {
+ for(uint32_t depth=0U;candidate!=0U&&depth<tree.count;++depth){
+  if(candidate==ancestor)return true;
+  const WidgetNode* node=find_widget(tree,candidate);if(node==nullptr)return false;
+  candidate=node->parent;
+ }
+ return false;
+}
+inline void clear_inactive_targets(WidgetTree& tree,uint32_t id) noexcept {
+ if(is_descendant(tree,tree.focused,id))tree.focused=0U;
+ if(is_descendant(tree,tree.pointer_capture,id))tree.pointer_capture=0U;
 }
 inline bool set_widget_visible(WidgetTree* tree,uint32_t id,bool visible) noexcept {
  if(tree==nullptr)return false;WidgetNode* node=find_widget(*tree,id);if(node==nullptr)return false;
  if(visible)node->flags|=kWidgetVisible;else node->flags&=~kWidgetVisible;
  node->flags|=kWidgetDirty;
- if(!visible){
-  const auto descendant=[&](uint32_t candidate) noexcept {
-   for(uint32_t depth=0U;candidate!=0U&&depth<tree->count;++depth){
-    if(candidate==id)return true;
-    const WidgetNode* n=find_widget(*tree,candidate);if(n==nullptr)return false;
-    candidate=n->parent;
-   }
-   return false;
-  };
-  if(descendant(tree->focused))tree->focused=0U;
-  if(descendant(tree->pointer_capture))tree->pointer_capture=0U;
- }
+ if(!visible)clear_inactive_targets(*tree,id);
+ return true;
+}
+inline bool set_widget_enabled(WidgetTree* tree,uint32_t id,bool enabled) noexcept {
+ if(tree==nullptr)return false;WidgetNode* node=find_widget(*tree,id);if(node==nullptr)return false;
+ if(enabled)node->flags|=kWidgetEnabled;else node->flags&=~kWidgetEnabled;
+ node->flags|=kWidgetDirty;
+ if(!enabled)clear_inactive_targets(*tree,id);
  return true;
 }
 inline bool set_widget_bounds(WidgetTree* tree,uint32_t id,Rect bounds) noexcept {
