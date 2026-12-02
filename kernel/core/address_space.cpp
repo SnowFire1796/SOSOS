@@ -123,6 +123,13 @@ AddressSpaceHandle encode(uint32_t index, uint32_t generation) noexcept {
     return (static_cast<uint64_t>(generation) << 32U) |
            (static_cast<uint64_t>(index) + 1ULL);
 }
+void retry_pending_destroys() noexcept {
+    if (spaces == nullptr) return;
+    for (uint32_t i = 0U; i < space_capacity; ++i) {
+        if (!spaces[i].used || !spaces[i].destroying) continue;
+        (void)address_space_destroy(encode(i, spaces[i].generation));
+    }
+}
 bool valid_user_page(uint64_t address, uint64_t permissions) noexcept {
     return user_abi::is_user_address(address) &&
            address < vmm::kLowCanonicalLimit &&
@@ -388,6 +395,9 @@ bool address_space_init() noexcept {
 AddressSpaceHandle address_space_create() noexcept {
     InterruptGuard guard;
     if (kernel_root == 0U && !address_space_init()) return 0U;
+    // A previous caller may have lost its external handle after a failed
+    // rollback. Retry internally retained teardown records before allocating.
+    retry_pending_destroys();
     const bool enabled = interrupts_disable();
     if (!ensure_space_capacity(space_capacity == 0U ? 8U : space_capacity)) {
         interrupts_restore(enabled); return 0U;
