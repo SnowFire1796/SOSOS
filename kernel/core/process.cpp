@@ -419,7 +419,8 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
  if(!address_space_sync_kernel_mappings(process->address_space)){
   (void)thread_terminate(thread);process->thread_finished=true;
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
-  (void)process_destroy(handle);return 0U;
+  if(!process_destroy(handle))process->parent_pid=0U;
+  return 0U;
  }
  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
  return handle;
