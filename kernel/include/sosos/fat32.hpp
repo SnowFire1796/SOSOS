@@ -230,6 +230,8 @@ public:
   uint32_t old_first=0U,old_size=0U,dir_sector=0U,dir_offset=0U;
   char short_name[11U];
   if(!find_path_entry(path,&old_first,&old_size,&dir_sector,&dir_offset,short_name))return false;
+  // A zero-byte write is a no-op, even when its offset lies beyond EOF.
+  if(length==0U)return true;
   const uint32_t write_end=offset+length;
   const uint32_t new_size=write_end>old_size?write_end:old_size;
   const uint64_t cluster_bytes=static_cast<uint64_t>(geometry_.sectors_per_cluster)*kSectorBytes;
