@@ -98,8 +98,6 @@ protected_mode:
     movw %ax, %ss
     movw %ax, %fs
     movw %ax, %gs
-    # PML4 + PDPT + 64 page directories: a 64 GiB identity map using
-    # 2 MiB leaves. These tables live below 1 MiB and are reserved by PMM.
     # PML4 + PDPT + 512 page directories: a 512 GiB identity map using
     # 2 MiB leaves. The PML4/PDPT live below 1 MiB; the directory pages occupy
     # [2 MiB, 4 MiB), outside the bounded kernel image region.
