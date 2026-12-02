@@ -160,13 +160,18 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
         }
         const uint32_t capacity=static_cast<uint32_t>(frame->rsi);
-        auto* ids=capacity==0U?nullptr:static_cast<uint32_t*>(
-            pmm_heap_allocate(static_cast<uint64_t>(capacity)*sizeof(uint32_t)));
-        if(capacity!=0U&&ids==nullptr){
+        uint32_t ignored=0U,total=0U;
+        if(!process_list_children(pid,nullptr,0U,&ignored,&total)){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        const uint32_t copy_capacity=capacity<total?capacity:total;
+        auto* ids=copy_capacity==0U?nullptr:static_cast<uint32_t*>(
+            pmm_heap_allocate(static_cast<uint64_t>(copy_capacity)*sizeof(uint32_t)));
+        if(copy_capacity!=0U&&ids==nullptr){
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
-        uint32_t copied=0U,total=0U;
-        if(!process_list_children(pid,ids,capacity,&copied,&total)){
+        uint32_t copied=0U;
+        if(!process_list_children(pid,ids,copy_capacity,&copied,&total)){
             if(ids!=nullptr)(void)pmm_heap_release(ids);
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
         }
