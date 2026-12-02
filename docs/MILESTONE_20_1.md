@@ -52,7 +52,13 @@ The enumeration logic is isolated in `process_list.hpp` and host-tested for zero
 
 QEMU acceptance starts five additional children alongside the three existing services, forcing the process table beyond its original initial capacity. It verifies count-only, partial-capacity, and eight-entry enumeration, validates that only direct-child PIDs are returned, then waits for and reaps all five children.
 
-### 3. Documentation and repository-state reconciliation
+### 3. PMM bitmap placement across fragmented E820 maps
+
+The two 16 MiB PMM bitmaps are now located independently. The second search excludes the first allocation, and both searches honor enabled usable E820 records while skipping reserved, disabled, and unknown overlaps. The PMM no longer requires a single 32 MiB contiguous region. A host test uses a fragmented map with a reserved overlap and verifies that the two 16 MiB extents are independently selected.
+
+Each bitmap still requires a contiguous 16 MiB extent. Fully page-scattered backing remains future allocator work.
+
+### 4. Documentation and repository-state reconciliation
 
 - BIOS boot documentation now says 256 E820 records, matching `boot/bios/stage2.S`.
 - User ABI and Process/IPC documentation describe the actual ProcessList capacity and count-query behavior.
@@ -64,7 +70,7 @@ QEMU acceptance starts five additional children alongside the three existing ser
 
 These are not silently reclassified as completed features:
 
-- PMM currently needs one contiguous 32 MiB usable physical range for its two 16 MiB bitmaps at the 512 GiB coverage target. Scatter-backed bitmap storage or a virtual metadata mapping is future allocator work.
+- PMM now finds two independent 16 MiB contiguous usable extents for its bitmaps, which removes the previous single-32-MiB-run requirement. Each bitmap still needs its own 16 MiB contiguous extent; page-scattered bitmap backing or a virtual metadata mapping remains future allocator work.
 - The buddy allocator still uses one contiguous arena.
 - Address-space teardown is single-core and uses local TLB behavior; no remote shootdown or SMP-safe reclamation is claimed.
 - The kernel does not yet expose deterministic PMM fault injection for every live-kernel teardown stage. The release-token primitive is failure-injection tested on the host; full teardown is exercised in QEMU under normal PMM operation.
@@ -79,6 +85,7 @@ These are not silently reclassified as completed features:
 - [x] ProcessList has no fixed four-child kernel buffer.
 - [x] ProcessList count-only and bounded-copy semantics are tested.
 - [x] QEMU acceptance covers more than four direct children and process-table growth.
+- [x] PMM bitmap placement uses two independent 16 MiB extents and is host-tested against fragmented E820 records.
 - [x] E820 documentation matches the 256-record bootloader limit.
 - [x] README, architecture, ABI, Process/IPC, and milestone records describe the same implementation.
 - [ ] Final branch-head static, BIOS image, and QEMU acceptance CI must pass before this follow-up is considered complete.
