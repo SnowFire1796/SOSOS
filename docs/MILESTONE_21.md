@@ -18,16 +18,16 @@ The initial renderer is a kernel-owned bring-up path, not the final service boun
 ## M21.2 — UI framework and input abstraction
 - [x] UI value types, theme primitives, widget kinds, event vocabulary, and deterministic flex layout foundation.
 - [x] Normalized pointer protocol includes mouse, touchscreen, and pen metadata.
-- [ ] Widget tree lifecycle, invalidation/damage tracking, text shaping, font rasterization, accessibility, and renderer backend.
+- [x] Bounded software surface renderer with clipping, alpha blending, line drawing, and a minimal ASCII glyph rasterizer.\n- [x] Account permission policy and session lifecycle model (credential verification remains external).\n- [ ] Widget tree lifecycle, invalidation/damage tracking, full text shaping, accessibility, and display-service renderer backend.
 - [ ] Generic HID, absolute touch, pen digitizer reports, hot-plug, and input routing.
 - [ ] Unicode, shaping, BiDi, RTL/LTR, and keyboard layouts.
 
 Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. Touch and pen are protocol groundwork only.
 
 ## M21.3 — Session, accounts, and desktop shell
-- [ ] Versioned user identity database and account format.
-- [ ] Reviewed password hashing; no custom hash or plaintext credential storage.
-- [ ] Capability-backed authorization and per-user file/process isolation.
+- [x] Initial versioned-in-source account record and role/permission policy model.\n- [x] Session create/lock/unlock/end state machine.
+- [ ] Persistent account database, reviewed password hashing, and credential verifier integration; no custom hash or plaintext credential storage.
+- [ ] Kernel-enforced capability-backed authorization and per-user file/process isolation.
 - [ ] Graphical login, session create/lock/logout, and multi-user lifecycle.
 - [ ] Interactive shell, cursor, application launch, and recovery.
 
