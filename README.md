@@ -2,7 +2,7 @@
 
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
-> **Status:** Experimental x86-64 BIOS-bootable prototype. Milestones 18–19 bring up a Ring 3 System Manager, FileSystem, Input, and Console services. QEMU acceptance verifies capability-scoped storage and keyboard input, persistent FAT32 operations, VFS mount routing, FileSystem fault/reap/restart, disk-loaded `.sos` execution, and keyboard-driven Console shell input. These remain deliberately bounded prototype mechanisms, not a production-ready OS; UEFI is not implemented.
+> **Status:** Experimental x86-64 BIOS-bootable prototype. Milestones 18–20 bring up a Ring 3 System Manager, FileSystem, Input, and Console services, with dynamic process/address-space/IPC resource tables and hardened lifecycle cleanup. QEMU acceptance verifies capability-scoped storage and keyboard input, persistent FAT32 operations, VFS mount routing, FileSystem fault/reap/restart, disk-loaded `.sos` execution, and keyboard-driven Console shell input. These remain deliberately bounded prototype mechanisms, not a production-ready OS; UEFI is not implemented.
 
 SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. Compatibility with software from other operating systems is intended to be provided by separate runtimes and ABI layers.
 
@@ -63,6 +63,8 @@ Output: build/sosos.img and build/sosos-kernel.elf. See [Development and Test En
 - [Development and test environment](docs/DEVELOPMENT.md)
 - [Milestone 18 implementation and limits](docs/MILESTONE_18.md)
 - [Milestone 19 PS/2 and USB HID input service](docs/MILESTONE_19.md)
+- [Milestone 20 system integration](docs/MILESTONE_20.md)
+- [Milestone 20.1 integration integrity follow-up](docs/MILESTONE_20_1.md)
 
 ## License
 
