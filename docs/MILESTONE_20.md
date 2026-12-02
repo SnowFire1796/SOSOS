@@ -1,6 +1,6 @@
 # Milestone 20 — SOSOS System Defragmentation
 
-**Status:** In progress  
+**Status:** Implementation complete; branch-head CI is the verification gate  
 **Base:** Milestone 19, commit `f968c95fbcfe9e4c8e408f084d6c020007f09795`  
 **Working branch:** `milestone-20-system-defragmentation`
 
@@ -98,7 +98,7 @@ The implementation pass now covers the following existing subsystems. This inven
 | Native `.sos` v1 / services | Existing fixed-layout loader, Ring 3 services, init, console, shell, and FileSystem path hardened; no ELF, relocation, dynamic linking, or package manager was added. |
 | Build / tests / documentation | Added growth, boundary, cleanup, and zero-length-write coverage; reconciled architecture, boot, process/IPC, ABI, security, roadmap, and development documentation. |
 
-The most recent verified QEMU run before the final documentation-only commits reached `SOSOS: BOOT TEST COMPLETE`, enumerated both QEMU USB HID devices, started Ring 3 services, exercised the shell, and forwarded a USB mouse report. The final branch-head CI run is still required before M20 can be marked complete.
+The most recent verified QEMU run before the final documentation-only commits reached `SOSOS: BOOT TEST COMPLETE`, enumerated both QEMU USB HID devices, started Ring 3 services, exercised the shell, and forwarded a USB mouse report. M20 remains complete only while both push and pull-request CI checks are green on the latest branch head; any subsequent code change must pass the same gate again.
 
 ## Change control
 
