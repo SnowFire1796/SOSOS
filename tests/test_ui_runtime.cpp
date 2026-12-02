@@ -19,7 +19,7 @@ int main(){using namespace sosos::ui;
  Event up{EventType::PointerUp,0U,0U,500,400,1U,0U,0,0};
  if(dispatch_pointer(&tree,up)!=second||tree.pointer_capture!=0U)return 8;
  if(!focus_next(&tree)||tree.focused!=first)return 9;
- if(!set_widget_visible(&tree,second,false)||tree.focused!=0U)return 10;
+ if(!set_focus(&tree,second)||!set_widget_visible(&tree,second,false)||tree.focused!=0U)return 10;
  if(hit_test(tree,70,60)!=first)return 11;
  if(!set_widget_bounds(&tree,first,{200,200,50U,30U})||hit_test(tree,70,60)!=panel)return 12;
  if(create_widget(&tree,999U,WidgetKind::Button,{0,0,10U,10U},kWidgetVisible,&panel))return 13;
