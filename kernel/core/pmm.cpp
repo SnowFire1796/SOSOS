@@ -26,6 +26,7 @@ bool buddy_ready = false;
 uint8_t* bitmap = nullptr;
 uint8_t* allocation_bitmap = nullptr;
 uint64_t bitmap_storage_base = 0U;
+uint64_t allocation_bitmap_storage_base = 0U;
 uint64_t free_count = 0;
 uint64_t search_hint = kFirstAllocatablePage;
 
@@ -48,39 +49,11 @@ bool allocated(uint64_t page) noexcept {
     return (allocation_bitmap[page >> 3U] & static_cast<uint8_t>(1U << (page & 7U))) != 0U;
 }
 
-uint64_t find_bitmap_storage(const E820Entry* entries, uint32_t count) noexcept {
-    if (entries == nullptr || count == 0U) return 0U;
-    const uint64_t required = kBitmapBytes * 2U;
-    for (uint32_t i = 0U; i < count; ++i) {
-        const E820Entry& usable = entries[i];
-        if (usable.type != 1U || (usable.attributes & 1U) == 0U ||
-            usable.base >= kMaxPhysical) continue;
-        uint64_t candidate = usable.base < 0x400000ULL ? 0x400000ULL : usable.base;
-        if ((candidate & (memory::kPageSize - 1U)) != 0U) {
-            candidate = (candidate + memory::kPageSize - 1U) &
-                        ~(memory::kPageSize - 1U);
-        }
-        const uint64_t usable_end = memory::clamp_physical_end(
-            usable.base, usable.length);
-        while (candidate <= usable_end && required <= usable_end - candidate) {
-            const uint64_t candidate_end = candidate + required;
-            uint64_t skip_to = 0U;
-            for (uint32_t j = 0U; j < count; ++j) {
-                const E820Entry& reserved = entries[j];
-                if (reserved.type == 1U && (reserved.attributes & 1U) != 0U)
-                    continue;
-                const uint64_t reserved_end = memory::clamp_physical_end(
-                    reserved.base, reserved.length);
-                if (candidate < reserved_end && reserved.base < candidate_end &&
-                    reserved_end > skip_to) skip_to = reserved_end;
-            }
-            if (skip_to == 0U) return candidate;
-            if (skip_to > UINT64_MAX - (memory::kPageSize - 1U)) break;
-            candidate = (skip_to + memory::kPageSize - 1U) &
-                        ~(memory::kPageSize - 1U);
-        }
-    }
-    return 0U;
+uint64_t find_bitmap_storage(const E820Entry* entries, uint32_t count,
+                                uint64_t excluded_base = 0U) noexcept {
+    return memory::find_usable_range(entries, count, kBitmapBytes, 0x400000ULL,
+                                     excluded_base,
+                                     excluded_base == 0U ? 0U : kBitmapBytes);
 }
 
 void reserve_range(uint64_t base, uint64_t length) noexcept {
@@ -109,12 +82,14 @@ void pmm_init(const BootInfoV1& info) noexcept {
     search_hint = kFirstAllocatablePage;
     const auto* entries = reinterpret_cast<const E820Entry*>(info.memory_map_address);
     bitmap_storage_base = find_bitmap_storage(entries, info.memory_map_count);
-    if (bitmap_storage_base == 0U) {
-        serial_write("SOSOS: ERROR: no contiguous usable range for PMM metadata\n");
+    allocation_bitmap_storage_base = find_bitmap_storage(
+        entries, info.memory_map_count, bitmap_storage_base);
+    if (bitmap_storage_base == 0U || allocation_bitmap_storage_base == 0U) {
+        serial_write("SOSOS: ERROR: no pair of usable PMM metadata ranges\n");
         return;
     }
     bitmap = reinterpret_cast<uint8_t*>(bitmap_storage_base);
-    allocation_bitmap = bitmap + kBitmapBytes;
+    allocation_bitmap = reinterpret_cast<uint8_t*>(allocation_bitmap_storage_base);
     for (uint64_t i = 0U; i < kBitmapBytes; ++i) {
         bitmap[i] = 0xFFU;
         allocation_bitmap[i] = 0U;
@@ -143,7 +118,8 @@ void pmm_init(const BootInfoV1& info) noexcept {
                   1ULL * 1024ULL * 1024ULL * 1024ULL);
     reserve_range(511ULL * 1024ULL * 1024ULL * 1024ULL,
                   1ULL * 1024ULL * 1024ULL * 1024ULL);
-    reserve_range(bitmap_storage_base, kBitmapBytes * 2U);
+    reserve_range(bitmap_storage_base, kBitmapBytes);
+    reserve_range(allocation_bitmap_storage_base, kBitmapBytes);
 
     // Select the largest power-of-two arena the firmware map can provide.
     // Buddy state is one byte per arena page, so its backing allocation grows
