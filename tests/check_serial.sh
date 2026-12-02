@@ -56,7 +56,7 @@ for marker in \
   'SOSOS: PASS: Ring 3 input service forwarded USB mouse report' \
   'SOSOS: PASS: temporary manager capability revoked after Hello' \
   'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
-  'SOSOS: PASS: parent-scoped ProcessList exposes only direct child PIDs' \
+  'SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering' \
   'SOSOS: PASS: Ring 3 filesystem service started' \
   'SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove' \
   'SOSOS: PASS: VFS longest-prefix /tmp RAMFS mount and file operations' \
