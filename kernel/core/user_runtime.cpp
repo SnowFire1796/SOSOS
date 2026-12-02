@@ -174,17 +174,28 @@ uint32_t build_cancel_receiver(uint8_t* code,uint64_t endpoint) noexcept {
  code[jf+1U]=static_cast<uint8_t>(static_cast<int32_t>(fail)-static_cast<int32_t>(jf+2U));return n;
 }
 uint32_t build_cancel_manager(uint8_t* code,uint64_t endpoint,uint32_t target) noexcept {
- uint32_t n=0U;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcCancel));
- mov_rdi(code,n,endpoint);mov_rsi(code,n,target);emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ // The receiver may be scheduled after this manager when the thread table wraps.
+ // Retry until its wait is registered; the bounded loop still fails if it never is.
+ uint32_t n=0U;emit8(code,n,0xB9U);emit32(code,n,0x00010000U);
+ const uint32_t retry=n;
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::IpcCancel));
+ mov_rdi(code,n,endpoint);mov_rsi(code,n,target);
+ emit8(code,n,0xCDU);emit8(code,n,0x80U);
  emit8(code,n,0x48U);emit8(code,n,0x85U);emit8(code,n,0xC0U);
- const uint32_t jf=n;emit8(code,n,0x75U);emit8(code,n,0U);
- mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
- emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
- const uint32_t fail=n;mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,UINT64_MAX);
- emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
- code[jf+1U]=static_cast<uint8_t>(static_cast<int32_t>(fail)-static_cast<int32_t>(jf+2U));return n;
+ const uint32_t success_jump=n;emit8(code,n,0x74U);emit8(code,n,0U);
+ emit8(code,n,0xFFU);emit8(code,n,0xC9U);
+ const uint32_t retry_jump=n;emit8(code,n,0x75U);emit8(code,n,0U);
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));
+ mov_rdi(code,n,UINT64_MAX);emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ const uint32_t success=n;
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));
+ mov_rdi(code,n,0U);emit8(code,n,0xCDU);emit8(code,n,0x80U);
+ emit8(code,n,0x0FU);emit8(code,n,0x0BU);
+ code[success_jump+1U]=static_cast<uint8_t>(static_cast<int32_t>(success)-static_cast<int32_t>(success_jump+2U));
+ code[retry_jump+1U]=static_cast<uint8_t>(static_cast<int32_t>(retry)-static_cast<int32_t>(retry_jump+2U));
+ return n;
 }
-
 bool user_process_ipc_self_test() noexcept {
  const uint64_t endpoint=ipc::create_endpoint();
  if(endpoint==0U) return false;
