@@ -154,22 +154,42 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         return frame;
     }
     case user_abi::Syscall::ProcessList: {
-        if(frame->rsi>4U||frame->rsi>UINT32_MAX||
+        if(frame->rsi>UINT32_MAX||
            (frame->rsi!=0U&&!user_abi::is_user_range(frame->rdi,frame->rsi*sizeof(uint32_t)))||
            !user_abi::is_user_range(frame->rdx,sizeof(uint32_t))){
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
         }
-        uint32_t ids[4U]{},count=0U;
-        if(!process_list_children(pid,ids,static_cast<uint32_t>(frame->rsi),&count)){
+        const uint32_t capacity=static_cast<uint32_t>(frame->rsi);
+        uint32_t ignored=0U,total=0U;
+        if(!process_list_children(pid,nullptr,0U,&ignored,&total)){
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
         }
-        if(count!=0U&&!process_copy_to_user(frame->rdi,ids,count*sizeof(uint32_t))){
+        const uint32_t copy_capacity=capacity<total?capacity:total;
+        auto* ids=copy_capacity==0U?nullptr:static_cast<uint32_t*>(
+            pmm_heap_allocate(static_cast<uint64_t>(copy_capacity)*sizeof(uint32_t)));
+        if(copy_capacity!=0U&&ids==nullptr){
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
-        if(!process_copy_to_user(frame->rdx,&count,sizeof(count))){
+        uint32_t copied=0U;
+        if(!process_list_children(pid,ids,copy_capacity,&copied,&total)){
+            if(ids!=nullptr)(void)pmm_heap_release(ids);
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        if(copied!=0U&&!process_copy_to_user(frame->rdi,ids,
+                                              static_cast<uint64_t>(copied)*sizeof(uint32_t))){
+            if(ids!=nullptr)(void)pmm_heap_release(ids);
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
-        frame->rax=count;
+        if(!process_copy_to_user(frame->rdx,&copied,sizeof(copied))){
+            if(ids!=nullptr)(void)pmm_heap_release(ids);
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        if(ids!=nullptr&&!pmm_heap_release(ids)){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        // RAX reports the total number of direct children; RDX reports how
+        // many entries fit in the caller's buffer. Capacity zero is a count query.
+        frame->rax=total;
         return frame;
     }
     case user_abi::Syscall::ProcessSelfId:

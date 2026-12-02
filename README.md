@@ -2,7 +2,7 @@
 
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
-> **Status:** Experimental x86-64 BIOS-bootable prototype. Milestones 18–19 bring up a Ring 3 System Manager, FileSystem, Input, and Console services. QEMU acceptance verifies capability-scoped storage and keyboard input, persistent FAT32 operations, VFS mount routing, FileSystem fault/reap/restart, disk-loaded `.sos` execution, and keyboard-driven Console shell input. These remain deliberately bounded prototype mechanisms, not a production-ready OS; UEFI is not implemented.
+> **Status:** Experimental x86-64 BIOS-bootable prototype. Milestones 18–20 bring up a Ring 3 System Manager, FileSystem, Input, and Console services, with dynamic process/address-space/IPC resource tables and hardened lifecycle cleanup. QEMU acceptance verifies capability-scoped storage and keyboard input, persistent FAT32 operations, VFS mount routing, FileSystem fault/reap/restart, disk-loaded `.sos` execution, and keyboard-driven Console shell input. These remain deliberately bounded prototype mechanisms, not a production-ready OS; UEFI is not implemented.
 
 SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. Compatibility with software from other operating systems is intended to be provided by separate runtimes and ABI layers.
 
@@ -12,7 +12,7 @@ SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. 
 - E820 discovery that rejects failed, malformed, undersized, or truncated memory maps; a versioned handoff is validated before PMM initialization.
 - x86-64 long-mode entry with a temporary 512 GiB identity map and NX enabled.
 - Freestanding C++20 kernel and Assembly interrupt/context-switch routines.
-- Hybrid PMM: a 512 GiB physical bitmap allocator plus a power-of-two buddy arena sized from the largest available aligned contiguous range (up to 1 GiB, with a 4 MiB minimum fallback). Buddy state metadata is separately allocated according to arena size. The kernel heap uses in-page slab metadata for 32–2048-byte classes and buddy-backed large allocations; it has no fixed slab-descriptor table.
+- Hybrid PMM: a 512 GiB physical bitmap allocator backed by two independently selected 16 MiB usable extents plus a power-of-two buddy arena sized from the largest available aligned contiguous range (up to 1 GiB, with a 4 MiB minimum fallback). Buddy state metadata is separately allocated according to arena size. The kernel heap uses in-page slab metadata for 32–2048-byte classes and buddy-backed large allocations; it has no fixed slab-descriptor table.
 - Dynamic 4 KiB page mapping, unmapping, protection, and translation; 2 MiB pages can be split into 4 KiB tables.
 - NX and supervisor write-protect enforcement; kernel text is read-only/executable, read-only data is NX, and writable data is NX.
 - Page-fault diagnostics and QEMU runtime checks for write protection, NX instruction-fetch faults, executable mappings, and page-table reclamation.
@@ -20,9 +20,9 @@ SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. 
 - Kernel-owned GDT with reserved Ring 3 selectors, a loaded 64-bit TSS, per-thread RSP0 selection, dedicated IST stacks for double fault, NMI, and machine check, and PMM-backed two-page kernel stacks with unmapped guard pages; descriptor/TR, stack mappings, guard faults, and IDT routing are checked at boot.
 - Growable thread table with generation-tagged handles, dynamic creation, termination, suspension, resumption, stale-handle rejection, and deferred stack reclamation. The 16,384-slot ceiling is derived from the reserved 1 GiB guarded kernel-stack virtual window.
 - Versioned x86-64 user ABI v1 with CPL3 entry, INT 0x80 syscalls (Exit, Yield, ConsoleWrite, ProcessSpawn, ProcessSpawnSos, WaitProcess, ReapProcess, IpcSend/IpcReceive and timed variants, IpcTransfer, IpcCancel, IpcRevoke, InputGrant, KeyboardRead), and page-table-checked copy-in/copy-out.
-- Growable process and address-space tables, growable per-address-space mapping records, and a growable scheduler task table bounded by the guarded kernel-stack window. The PIT-driven scheduler switches CR3 and TSS.RSP0 while preempting separate Ring 3 workloads.
+- Growable process and address-space tables, growable per-address-space mapping records, resumable address-space teardown, and a growable scheduler task table bounded by the guarded kernel-stack window. The PIT-driven scheduler switches CR3 and TSS.RSP0 while preempting separate Ring 3 workloads.
 - Growable IPC endpoint and grant tables with generation-tagged handles, Send/Receive/Transfer/Cancel rights, blocking and timed send/receive, authorized cancellation, attenuated transfer, grant revocation, endpoint closure, and process cleanup. Deliberate policy bounds remain: four grants per process, four sender and receiver waiters per endpoint, and eight queued 64-byte messages.
-- User ProcessSpawn, ProcessSpawnSos, WaitProcess, and ReapProcess syscalls with parent-child checks and generation-tagged process handles. ProcessSpawnSos validates the native x86-64 `.sos` v1 image, maps W^X text/rodata/data+BSS regions, builds argc/argv/envp/auxv on the user stack, and enters at the declared entry point.
+- User ProcessSpawn, ProcessSpawnSos, WaitProcess, ReapProcess, and dynamically sized ProcessList syscalls with parent-child checks and generation-tagged process handles. ProcessSpawnSos validates the native x86-64 `.sos` v1 image, maps W^X text/rodata/data+BSS regions, builds argc/argv/envp/auxv on the user stack, and enters at the declared entry point.
 - Per-address-space mapping limits and deterministic unmap/page-table reclamation.
 - Synchronous CPL3 exception containment: the QEMU test injects UD2, expects exit status -14, and verifies the process can be reaped.
 - ATA PIO IDENTIFY and sector I/O, FAT32 root-directory `INIT.SOS` loading for the boot path, and capability-checked one-sector block I/O syscalls delegated only to the Ring 3 FileSystem service.
@@ -63,6 +63,8 @@ Output: build/sosos.img and build/sosos-kernel.elf. See [Development and Test En
 - [Development and test environment](docs/DEVELOPMENT.md)
 - [Milestone 18 implementation and limits](docs/MILESTONE_18.md)
 - [Milestone 19 PS/2 and USB HID input service](docs/MILESTONE_19.md)
+- [Milestone 20 system integration](docs/MILESTONE_20.md)
+- [Milestone 20.1 integration integrity follow-up](docs/MILESTONE_20_1.md)
 
 ## License
 

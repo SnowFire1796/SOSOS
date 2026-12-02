@@ -10,7 +10,7 @@ CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -m
 ASFLAGS := --target=x86_64-elf -ffreestanding -fno-pic -fno-pie
 USER_CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -mgeneral-regs-only -mno-red-zone -mcmodel=large -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include -Ikernel/include
 KERNEL_OBJS := $(BUILD_DIR)/entry.o $(BUILD_DIR)/gdt.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/keyboard.o $(BUILD_DIR)/usb_uhci.o $(BUILD_DIR)/tss.o $(BUILD_DIR)/main.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/idt.o $(BUILD_DIR)/pit.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/process.o $(BUILD_DIR)/ipc.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/user_runtime.o $(BUILD_DIR)/sos_runtime.o $(BUILD_DIR)/ata_pio.o $(BUILD_DIR)/storage_service.o $(BUILD_DIR)/memory.o $(BUILD_DIR)/user_entry.o $(BUILD_DIR)/init_image.o
-.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-service-registry test-file-service-protocol test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 test-keyboard-scancode test-input-protocol test-service-registry verify-user toolchain-info
+.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-list test-resource-ownership test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-service-registry test-file-service-protocol test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 test-keyboard-scancode test-input-protocol test-service-registry verify-user toolchain-info
 all: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
 $(BUILD_DIR):
 	mkdir -p $@
@@ -101,7 +101,7 @@ $(BUILD_DIR)/test-vmm-paging: tests/test_vmm_paging.cpp kernel/include/sosos/vmm
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-vmm-paging: $(BUILD_DIR)/test-vmm-paging
 	$(BUILD_DIR)/test-vmm-paging
-test-static: verify-user test-keyboard-scancode test-input-protocol test-service-registry test-file-service-protocol test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-handle test-ipc test-memory-runs test-buddy test-sos-image
+test-static: verify-user test-keyboard-scancode test-input-protocol test-service-registry test-file-service-protocol test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-list test-resource-ownership test-process-handle test-ipc test-memory-runs test-buddy test-sos-image
 	python3 -m unittest discover -s tests -p 'test_*.py' -v
 test-qemu: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
 	set -e; command -v $(QEMU) >/dev/null || { echo 'QEMU is required for test-qemu' >&2; exit 127; }; rm -f $(BUILD_DIR)/qmp.sock $(BUILD_DIR)/serial.log; timeout 30s $(QEMU) -machine pc,accel=tcg -cpu qemu64 -m 128M -usb -device usb-kbd,id=usb-kbd -device usb-mouse,id=usb-mouse -drive format=raw,file=$(BUILD_DIR)/sosos.img -drive if=ide,index=1,format=raw,file=$(BUILD_DIR)/storage.img -display none -monitor none -qmp unix:$(BUILD_DIR)/qmp.sock,server=on,wait=off -serial file:$(BUILD_DIR)/serial.log -no-reboot -no-shutdown -d int,cpu_reset -D $(BUILD_DIR)/qemu-debug.log & qemu_pid=$$!; trap 'kill $$qemu_pid 2>/dev/null || true; wait $$qemu_pid 2>/dev/null || true' EXIT; python3 tests/qmp_keyboard.py $(BUILD_DIR)/qmp.sock $(BUILD_DIR)/serial.log; sleep 0.3; kill $$qemu_pid 2>/dev/null || true; wait $$qemu_pid 2>/dev/null || true; trap - EXIT; sh tests/check_serial.sh $(BUILD_DIR)/serial.log
@@ -148,6 +148,15 @@ $(BUILD_DIR)/test-address-space: tests/test_address_space.cpp kernel/include/sos
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-address-space: $(BUILD_DIR)/test-address-space
 	$(BUILD_DIR)/test-address-space
+$(BUILD_DIR)/test-process-list: tests/test_process_list.cpp kernel/include/sosos/process_list.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
+test-process-list: $(BUILD_DIR)/test-process-list
+	$(BUILD_DIR)/test-process-list
+
+$(BUILD_DIR)/test-resource-ownership: tests/test_resource_ownership.cpp kernel/include/sosos/resource_ownership.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
+test-resource-ownership: $(BUILD_DIR)/test-resource-ownership
+	$(BUILD_DIR)/test-resource-ownership
 $(BUILD_DIR)/test-process-handle: tests/test_process_handle.cpp kernel/include/sosos/process_handle.hpp | $(BUILD_DIR)
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
 test-process-handle: $(BUILD_DIR)/test-process-handle

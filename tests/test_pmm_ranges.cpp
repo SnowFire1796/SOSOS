@@ -82,6 +82,45 @@ int main() {
         free_pages[4] || free_pages[5] || !free_pages[6] ||
         !free_pages[9] || free_pages[10]) return 17;
 
+    // PMM's two metadata bitmaps may occupy separate usable extents. A
+    // reserved overlap must be skipped, and the second search must not reuse
+    // the first bitmap's physical range.
+    constexpr uint64_t kBitmapExtent = 16ULL * 1024ULL * 1024ULL;
+    const sosos::E820Entry fragmented_map[] = {
+        {0x400000ULL, 24ULL * 1024ULL * 1024ULL, 1U, 1U},
+        {0xC00000ULL, 4ULL * 1024ULL * 1024ULL, 2U, 1U},
+        {0x2000000ULL, kBitmapExtent, 1U, 1U},
+        {0x4000000ULL, kBitmapExtent, 1U, 1U}
+    };
+    const uint64_t first_metadata = find_usable_range(
+        fragmented_map, 4U, kBitmapExtent, 0x400000ULL);
+    if (first_metadata != 0x2000000ULL) return 28;
+    const uint64_t second_metadata = find_usable_range(
+        fragmented_map, 4U, kBitmapExtent, 0x400000ULL,
+        first_metadata, kBitmapExtent);
+    if (second_metadata != 0x4000000ULL) return 29;
+
+    constexpr uint64_t kUserWindowBase = 64ULL * 1024ULL * 1024ULL * 1024ULL;
+    constexpr uint64_t kStackWindowBase = 511ULL * 1024ULL * 1024ULL * 1024ULL;
+    constexpr uint64_t kWindowSize = 1ULL * 1024ULL * 1024ULL * 1024ULL;
+    const sosos::E820Entry virtual_window_map[] = {
+        {kUserWindowBase, kWindowSize, 1U, 1U},
+        {kUserWindowBase + kWindowSize + kBitmapExtent, kBitmapExtent, 1U, 1U},
+        {kStackWindowBase - kBitmapExtent, kBitmapExtent, 1U, 1U},
+        {kStackWindowBase, kWindowSize, 1U, 1U}
+    };
+    const uint64_t outside_user_window = find_usable_range(
+        virtual_window_map, 4U, kBitmapExtent, kUserWindowBase,
+        0U, 0U, kUserWindowBase, kWindowSize, kStackWindowBase, kWindowSize);
+    if (outside_user_window != kUserWindowBase + kWindowSize + kBitmapExtent)
+        return 30;
+    const uint64_t outside_both_windows = find_usable_range(
+        virtual_window_map, 4U, kBitmapExtent, kUserWindowBase,
+        outside_user_window, kBitmapExtent,
+        kUserWindowBase, kWindowSize, kStackWindowBase, kWindowSize);
+    if (outside_both_windows != kStackWindowBase - kBitmapExtent)
+        return 31;
+
     std::cout << "PASS: PMM range arithmetic, E820 overlap policy, and bitmap scan tests\n";
     return EXIT_SUCCESS;
 }

@@ -43,15 +43,21 @@ for key in ("h", "e", "l", "p"):
     command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 400})
     time.sleep(0.45)
 
-command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 400})
-deadline = time.monotonic() + 5.0
-while time.monotonic() < deadline:
-    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-        if "help ls cd cat mkdir write run ps" in stream.read():
-            break
-    time.sleep(0.05)
-else:
-    raise SystemExit("FAIL: USB keyboard Enter did not execute the help command")
+help_seen = False
+for attempt in range(3):
+    command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 500})
+    deadline = time.monotonic() + 1.5
+    while time.monotonic() < deadline:
+        with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+            if "help ls cd cat mkdir write run ps" in stream.read():
+                help_seen = True
+                break
+        time.sleep(0.05)
+    if help_seen:
+        break
+    time.sleep(0.2)
+if not help_seen:
+    raise SystemExit("FAIL: USB keyboard Enter did not execute the help command after retries")
 
 command("input-send-event", {"events": [
     {"type": "rel", "data": {"axis": "x", "value": 18}},

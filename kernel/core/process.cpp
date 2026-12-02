@@ -5,6 +5,7 @@
 #include "sosos/user_abi.hpp"
 #include "sosos/sos_image.hpp"
 #include "sosos/vmm_paging.hpp"
+#include "sosos/process_list.hpp"
 
 namespace sosos {
 namespace {
@@ -19,7 +20,7 @@ struct InterruptGuard {
 }
 constexpr uint32_t kNoCurrentProcess=UINT32_MAX;
 struct ProcessSlot {
- bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access;
+ bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool cleanup_pending;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
  uint64_t thread_handle;
  uint64_t entry_point;
@@ -60,6 +61,12 @@ bool decode(ProcessHandle handle,uint32_t* index,ProcessSlot** process) noexcept
 }
 ProcessHandle encode(uint32_t index,uint32_t generation) noexcept {
  return (static_cast<uint64_t>(generation)<<32U)|(static_cast<uint64_t>(index)+1ULL);
+}
+void retry_pending_process_cleanup() noexcept {
+ if(processes==nullptr)return;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&processes[i].cleanup_pending&&processes[i].parent_pid==0U&&i!=current_slot)
+   (void)process_destroy(encode(i,processes[i].generation));
 }
 uint32_t allocate_process_id() noexcept {
  for(uint32_t attempt=0U;attempt<=process_capacity;++attempt){
@@ -194,6 +201,7 @@ bool valid_launch_strings(const char* const* values,uint32_t count) noexcept {
 ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
                              bool map_private_secret,bool expect_isolation_fault) noexcept {
  InterruptGuard guard;
+ retry_pending_process_cleanup();
  if(image==nullptr||image_size==0U||image_size>vmm::kPageSize){serial_write("SOSOS: ERROR: process_create invalid image\n");return 0U;}
  if(!ensure_process_capacity(process_capacity==0U?4U:process_capacity))return 0U;
  uint32_t index=0U;
@@ -212,12 +220,23 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  if(ok&&map_private_secret) ok=address_space_allocate_page(space,kUserSecretAddress,rw_user_nx);
  if(ok) ok=address_space_copy_to_user(space,kUserCodeAddress,image,image_size);
  if(ok) ok=address_space_protect_page(space,kUserCodeAddress,vmm::kUser);
- if(!ok){serial_write("SOSOS: ERROR: process address-space mapping failed\n");(void)address_space_destroy(space);return 0U;}
+ if(!ok){
+  serial_write("SOSOS: ERROR: process address-space mapping failed\n");
+  if(!address_space_destroy(space))(void)address_space_destroy(space);
+  return 0U;
+ }
  const uint32_t new_process_id=allocate_process_id();
- if(new_process_id==0U){(void)address_space_destroy(space);return 0U;}
+ if(new_process_id==0U){
+  if(!address_space_destroy(space))(void)address_space_destroy(space);
+  return 0U;
+ }
+ if(!address_space_mark_process_owned(space)){
+  if(!address_space_destroy(space))(void)address_space_destroy(space);
+  return 0U;
+ }
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=new_process_id;
- process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.cleanup_pending=false;
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -271,6 +290,7 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
                                  const char* const* argv,uint32_t argc,
                                  const char* const* envp,uint32_t envc) noexcept {
  InterruptGuard guard;
+ retry_pending_process_cleanup();
  sos_image::Header header{};
  if(!sos_image::validate(image,image_size,&header)||
     !valid_launch_strings(argv,argc)||!valid_launch_strings(envp,envc))return 0U;
@@ -299,15 +319,25 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
           protect_user_region(space,kSosRodataBase,header.rodata_size,ro_user_nx);
  uint64_t initial_rsp=0U;
  if(ok)ok=build_initial_user_stack(space,header.stack_pages,argv,argc,envp,envc,&initial_rsp);
- if(!ok){(void)address_space_destroy(space);return 0U;}
+ if(!ok){
+  if(!address_space_destroy(space))(void)address_space_destroy(space);
+  return 0U;
+ }
  const uint32_t new_process_id=allocate_process_id();
- if(new_process_id==0U){(void)address_space_destroy(space);return 0U;}
+ if(new_process_id==0U){
+  if(!address_space_destroy(space))(void)address_space_destroy(space);
+  return 0U;
+ }
+ if(!address_space_mark_process_owned(space)){
+  if(!address_space_destroy(space))(void)address_space_destroy(space);
+  return 0U;
+ }
  process.used=true;process.exited=false;process.expect_isolation_fault=false;
  process.isolation_fault_seen=false;process.process_id=new_process_id;
  process.address_space=space;process.exit_code=-1;process.thread_handle=0U;
  process.entry_point=kSosTextBase+header.entry_offset;
  process.user_stack_pointer=initial_rsp;process.thread_finished=false;
- process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.parent_pid=0U;
+ process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.cleanup_pending=false;process.parent_pid=0U;
  for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -320,13 +350,14 @@ bool process_destroy(ProcessHandle handle) noexcept {
  for(uint32_t p=0U;p<process_capacity;++p)
   for(uint32_t w=0U;w<4U;++w)
    if(processes[p].waiters[w]==process->process_id)processes[p].waiters[w]=0U;
+ process->cleanup_pending=true;
  if(!address_space_destroy(process->address_space)) return false;
  // A child must never retain authority to a parent PID after that parent is
  // destroyed. Orphans become kernel-owned and can only be reaped by the kernel.
  for(uint32_t child=0U;child<process_capacity;++child)
   if(processes[child].used&&processes[child].parent_pid==process->process_id)
    processes[child].parent_pid=0U;
- process->used=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
+ process->used=false; process->cleanup_pending=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
  if(process->generation==0U) process->generation=1U;
  return true;
 }
@@ -357,7 +388,8 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
   serial_write("SOSOS: ERROR: process_spawn kernel-map sync failed\n");
   (void)thread_terminate(thread);process->thread_finished=true;
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
-  (void)process_destroy(handle);return 0U;
+  if(!process_destroy(handle))process->parent_pid=0U;
+  return 0U;
  }
  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
  return handle;
@@ -387,7 +419,8 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
  if(!address_space_sync_kernel_mappings(process->address_space)){
   (void)thread_terminate(thread);process->thread_finished=true;
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
-  (void)process_destroy(handle);return 0U;
+  if(!process_destroy(handle))process->parent_pid=0U;
+  return 0U;
  }
  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
  return handle;
@@ -463,14 +496,15 @@ bool process_is_child(ProcessHandle handle,uint32_t parent_pid) noexcept {
  uint32_t index=0U;ProcessSlot* process=nullptr;
  return parent_pid!=0U&&decode(handle,&index,&process)&&process->parent_pid==parent_pid;
 }
-bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,uint32_t* count) noexcept {
- if(parent_pid==0U||count==nullptr||(capacity!=0U&&output==nullptr))return false;
- InterruptGuard guard;uint32_t found=0U;
- for(uint32_t i=0U;i<process_capacity;++i)if(processes[i].used&&processes[i].parent_pid==parent_pid){
-  if(found<capacity)output[found]=processes[i].process_id;
-  ++found;
- }
- *count=found;return found<=capacity;
+bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,
+                           uint32_t* copied,uint32_t* total) noexcept {
+ InterruptGuard guard;
+ return process_detail::collect_children(
+  process_capacity,parent_pid,output,capacity,copied,total,
+  [](uint32_t index,uint32_t parent) noexcept {
+   return processes[index].used&&processes[index].parent_pid==parent;
+  },
+  [](uint32_t index) noexcept {return processes[index].process_id;});
 }
 bool process_grant_storage(ProcessHandle handle,uint32_t caller_pid) noexcept {
  uint32_t index=0U;ProcessSlot* process=nullptr;

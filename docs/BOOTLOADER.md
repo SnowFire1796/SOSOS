@@ -6,7 +6,7 @@ The x86-64 BIOS path consists of boot/bios/stage1.S and boot/bios/stage2.S.
 
 1. Stage 1 is linked at 0x7C00, is exactly 512 bytes, and ends with the 0xAA55 signature. It uses INT 13h Extensions (AH=42h) to load 32 sectors starting at LBA 1 to physical 0x8000.
 2. Stage 2 loads the flat kernel from LBA 33 to physical 0x10000, using bounded 64-sector EDD reads. The image builder rejects a kernel payload larger than 512 KiB.
-3. Stage 2 collects up to 32 E820 memory-map records at 0x6000. It fails closed if a BIOS call reports carry, returns an invalid SMAP signature, reports fewer than 20 bytes, or leaves a continuation token after the 32-record limit. An empty map is rejected.
+3. Stage 2 collects up to 256 E820 memory-map records at 0x6000. It fails closed if a BIOS call reports carry, returns an invalid SMAP signature, reports fewer than 20 bytes, or leaves a continuation token after the 256-record limit. An empty map is rejected.
 4. Stage 2 verifies CPUID extended-leaf support and the NX feature before enabling paging. A CPU without NX support is rejected with a BIOS diagnostic.
 5. Stage 2 enables A20, loads the GDT, enters protected mode, builds temporary page tables at 0x90000, and identity maps 512 GiB with 2 MiB pages. The first 2 MiB is temporarily executable so the kernel can enter; all subsequent 2 MiB regions are writable and NX.
 6. It enables PAE/PSE, EFER.LME and EFER.NXE, sets CR0.PG, enters 64-bit mode, copies the kernel to 0x100000, clears its BSS, creates BootInfoV1 at 0x5000, and jumps to the kernel entry point with the handoff pointer in RDI.

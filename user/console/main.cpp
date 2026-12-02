@@ -122,6 +122,8 @@ bool process_list(void*) noexcept {
   while(n!=0U)line[digits++]=reverse[--n];line[digits++]='\n';
   if(!sosos::user::console_write(line,digits).ok())return false;
  }
+ if(listed.value>static_cast<int64_t>(count))
+  diagnostic("ps: output truncated; increase the ProcessList buffer capacity\n");
  return true;
 }
 }

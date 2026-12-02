@@ -6,6 +6,7 @@ using AddressSpaceHandle=uint64_t;
 inline constexpr uint64_t kInvalidAddressSpace=0ULL;
 bool address_space_init() noexcept;
 AddressSpaceHandle address_space_create() noexcept;
+bool address_space_mark_process_owned(AddressSpaceHandle handle) noexcept;
 bool address_space_destroy(AddressSpaceHandle handle) noexcept;
 bool address_space_activate(AddressSpaceHandle handle) noexcept;
 bool address_space_activate_kernel() noexcept;

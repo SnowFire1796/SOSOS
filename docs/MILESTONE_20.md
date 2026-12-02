@@ -1,8 +1,8 @@
 # Milestone 20 — SOSOS System Defragmentation
 
-**Status:** Implementation complete; branch-head CI is the verification gate  
+**Status:** Merged to `main` via PR #21; merge commit `e5480c49b8ec1c875951cf0f3d664e114fb642bd`  
 **Base:** Milestone 19, commit `f968c95fbcfe9e4c8e408f084d6c020007f09795`  
-**Working branch:** `milestone-20-system-defragmentation`
+**Original working branch:** `milestone-20-system-defragmentation` (merged)
 
 ## Mission
 
@@ -98,11 +98,11 @@ The implementation pass now covers the following existing subsystems. This inven
 | Native `.sos` v1 / services | Existing fixed-layout loader, Ring 3 services, init, console, shell, and FileSystem path hardened; no ELF, relocation, dynamic linking, or package manager was added. |
 | Build / tests / documentation | Added growth, boundary, cleanup, and zero-length-write coverage; reconciled architecture, boot, process/IPC, ABI, security, roadmap, and development documentation. |
 
-The most recent verified QEMU run before the final documentation-only commits reached `SOSOS: BOOT TEST COMPLETE`, enumerated both QEMU USB HID devices, started Ring 3 services, exercised the shell, and forwarded a USB mouse report. M20 remains complete only while both push and pull-request CI checks are green on the latest branch head; any subsequent code change must pass the same gate again.
+The most recent verified QEMU run before the final documentation-only commits reached `SOSOS: BOOT TEST COMPLETE`, enumerated both QEMU USB HID devices, started Ring 3 services, exercised the shell, and forwarded a USB mouse report. At merge, both push and pull-request CI checks were green on the final M20 branch head; the merge commit also received its own successful CI run. Subsequent fixes are tracked in the separate M20.1 follow-up.
 
 ## Change control
 
-All M20 work is isolated on `milestone-20-system-defragmentation`. Do not push directly to `main`, force-update shared refs, or merge without review and successful CI. If a subsystem cannot be safely completed within the current architecture without starting an excluded future subsystem, document the blocker and preserve the existing working behavior rather than crossing the scope boundary.
+M20 was merged to `main` through PR #21 after review and successful branch-head CI. The post-merge audit identified follow-up integrity defects; these are tracked separately in `docs/MILESTONE_20_1.md` and are not retroactively described as part of the original M20 merge. The original scope exclusions remain in force.
 
 
 ## Final acceptance checklist
@@ -114,7 +114,7 @@ All M20 work is isolated on `milestone-20-system-defragmentation`. Do not push d
 - [x] IPC endpoint/grant tables grow dynamically; QEMU exercises growth beyond the initial capacities and verifies cleanup. The four-grant, four-waiter-per-direction, and eight-message mailbox limits remain deliberate policy bounds.
 - [x] CI builds the BIOS image, runs the complete static/unit suite, and boots the image in QEMU using `-machine pc,accel=tcg -cpu qemu64 -m 128M` with one virtual CPU and USB HID keyboard/mouse devices.
 - [x] The latest branch-head CI run after the scheduler reclamation fix passed build, static/unit tests, and the QEMU acceptance test.
-- [ ] Physical-machine smoke testing is not represented by CI and is not claimed by this milestone report. The 128 MiB QEMU run is the constrained-memory integration check; hardware-specific BIOS, chipset, USB, and RAM-map behavior still requires separate machine testing.
-- [x] The pull request remains isolated from `main`; no merge is performed as part of M20 preparation.
+- [x] PR #21 was merged to `main`; the merge commit passed its own CI run.
+- [ ] Physical-machine smoke testing is not represented by CI and remains outstanding. The 128 MiB QEMU run is the constrained-memory integration check; hardware-specific BIOS, chipset, USB, and RAM-map behavior still requires separate machine testing.
 
 The allocator and scheduler limits are resource and architecture bounds, not guarantees that every machine can instantiate the maximum number of objects. Allocation may fail earlier when the E820 map, contiguous-range availability, or remaining buddy pages cannot satisfy a request; callers must preserve their existing state and report failure.
