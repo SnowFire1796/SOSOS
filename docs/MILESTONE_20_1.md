@@ -29,6 +29,7 @@ A post-merge source audit found that several M20 claims were ahead of the actual
 - The user PD is detached from the PDPT before release; a failed release restores the PDPT entry.
 - The per-address-space PDPT and root are released in order, with parent references restored on failure.
 - The slot remains generation-valid but unavailable to normal operations while teardown is incomplete. A later destroy call can resume from the retained ownership state.
+- Process-owned address spaces are marked before publication and are never reclaimed by the orphan-address-space sweep. Process records retain a cleanup-pending state after teardown failure; parent-owned records remain retryable through ReapProcess, while unpublished/orphaned records are retried by the process manager.
 - Mapping metadata is released last; the slot is recycled and its generation advanced only after all owned resources have been released.
 
 The shared `resource_detail::release_owned` helper clears an ownership token only after a successful release. A host test injects a failed release followed by a successful retry. QEMU acceptance exercises normal process/address-space destruction through repeated child spawn, exit, wait, and reap.
