@@ -81,6 +81,25 @@ M20 is complete only when:
 
 The order may be adjusted only when source-level dependencies require it. Each change must remain independently buildable and testable.
 
+## M20 implementation audit and dispositions
+
+The implementation pass now covers the following existing subsystems. This inventory records the current design bounds rather than claiming unlimited capacity.
+
+| Existing subsystem | M20 disposition |
+|---|---|
+| BIOS boot / E820 | Hardened handoff validation; E820 map accepts up to 256 records. BIOS-only boot remains intentional; UEFI was not started. |
+| Bootstrap paging / VMM | Expanded the existing identity/direct map to 512 GiB; retained 2 MiB bootstrap leaves and dynamic 4 KiB page-table operations, NX, W^X, and local TLB invalidation. |
+| PMM / buddy / kernel heap | PMM bitmap covers 512 GiB. Buddy arena selects the largest available power-of-two aligned contiguous range up to 1 GiB, with a 4 MiB minimum fallback; state storage scales with arena size. Slab metadata is in-page, removing the separate fixed slab-descriptor ceiling. A single contiguous buddy arena remains a documented limitation. |
+| Kernel stacks / scheduler | Task table grows from 16 initial slots; 16,384 slots are the architectural ceiling imposed by the reserved guarded stack virtual window. Generation handles and deferred stack reclamation are retained. |
+| Process / address spaces | Process, address-space, and per-space mapping tables grow dynamically. User mappings remain in the existing 64–65 GiB window; physical/page-table allocations remain below the 512 GiB direct-map ceiling. |
+| IPC / capabilities | Endpoint and grant tables grow dynamically from 8 and 16 initial records. Deliberate policy bounds remain: four grants per process, four sender and receiver waiters per endpoint, and eight 64-byte mailbox messages. |
+| FAT32 / VFS | Existing FAT32 path supports arbitrary-offset multi-sector writes by building a replacement chain; zero-length offset writes are no-ops. VFS validates paths and caller buffers. FAT32 remains 8.3-only and has no journal or power-loss recovery. |
+| PS/2 / UHCI HID | Existing PS/2 and UHCI USB 1.1 keyboard/mouse path retained and regression-tested. No new controller family, HID class, or hot-plug support was started. |
+| Native `.sos` v1 / services | Existing fixed-layout loader, Ring 3 services, init, console, shell, and FileSystem path hardened; no ELF, relocation, dynamic linking, or package manager was added. |
+| Build / tests / documentation | Added growth, boundary, cleanup, and zero-length-write coverage; reconciled architecture, boot, process/IPC, ABI, security, roadmap, and development documentation. |
+
+The most recent verified QEMU run before the final documentation-only commits reached `SOSOS: BOOT TEST COMPLETE`, enumerated both QEMU USB HID devices, started Ring 3 services, exercised the shell, and forwarded a USB mouse report. The final branch-head CI run is still required before M20 can be marked complete.
+
 ## Change control
 
 All M20 work is isolated on `milestone-20-system-defragmentation`. Do not push directly to `main`, force-update shared refs, or merge without review and successful CI. If a subsystem cannot be safely completed within the current architecture without starting an excluded future subsystem, document the blocker and preserve the existing working behavior rather than crossing the scope boundary.
