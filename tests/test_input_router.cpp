@@ -14,20 +14,20 @@ int main() {
 
     RoutedEvent routed{};
     InputEvent key{kEventVersion, EventType::Key, static_cast<uint8_t>('A'), 0U, 0U, 0, 0};
-    if (!router.route(key, &routed) || routed.target_pid != 10U) return 7;
+    if (!router.route(key, &routed) || routed.target_client != 10U) return 7;
 
     InputEvent move{kEventVersion, EventType::Mouse, 0U, 0U, 0U, 150, 100};
-    if (!router.route(move, &routed) || routed.target_pid != 20U ||
+    if (!router.route(move, &routed) || routed.target_client != 20U ||
         router.focused() != 20U || router.captured() != 0U) return 8;
     InputEvent press{kEventVersion, EventType::Mouse, 0U, 1U, 0U, 0, 0};
-    if (!router.route(press, &routed) || routed.target_pid != 20U ||
+    if (!router.route(press, &routed) || routed.target_client != 20U ||
         router.captured() != 20U) return 9;
 
     InputEvent drag{kEventVersion, EventType::Mouse, 0U, 1U, 0U, 500, 400};
-    if (!router.route(drag, &routed) || routed.target_pid != 20U ||
+    if (!router.route(drag, &routed) || routed.target_client != 20U ||
         router.pointer_x() != 650 || router.pointer_y() != 500) return 10;
     InputEvent release{kEventVersion, EventType::Mouse, 0U, 0U, 0U, 0, 0};
-    if (!router.route(release, &routed) || routed.target_pid != 20U ||
+    if (!router.route(release, &routed) || routed.target_client != 20U ||
         router.captured() != 0U) return 11;
 
     if (!router.focus(10U) || !router.unregister_client(10U) ||
