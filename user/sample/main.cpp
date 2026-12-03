@@ -42,11 +42,11 @@ bool receive_input_reply(uint64_t endpoint,uint32_t request_id,sosos::desktop::I
  return false;
 }
 int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
- if(argc<5U)return 10;
+ if(argc<6U)return 10;
  const uint32_t display_pid=static_cast<uint32_t>(parse_decimal(argv[1]));
  const uint32_t input_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
- const uint64_t display_requests=parse_decimal(argv[3]),input_control=parse_decimal(argv[4]);
- if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U)return 11;
+ const uint64_t display_requests=parse_decimal(argv[3]),input_control=parse_decimal(argv[4]),manager=parse_decimal(argv[5]);
+ if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U)return 11;
  const auto self=sosos::user::process_self_id();
  if(!self.ok()||self.value<=0||self.value>UINT32_MAX)return 12;
  const uint32_t client_id=static_cast<uint32_t>(self.value);
@@ -106,6 +106,10 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  sosos::desktop::InputReply input_reply{};
  if(!receive_input_reply(response_endpoint,3U,&input_reply)||input_reply.status!=0||
     input_reply.client_id!=client_id)return 23;
+ const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
+  static_cast<uint16_t>(sosos::service::Service::Shell),
+  static_cast<uint16_t>(sosos::service::Operation::Hello),0xD35U,0U,0};
+ if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())return 24;
  diagnostic("SOSOS: PASS: dynamic application registered shared surface with Display and Input services\\n");
  for(;;){
   sosos::input::RoutedEvent event{};
@@ -120,7 +124,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
- if(argc==5U&&argv!=nullptr&&equal_text(argv[0],"desktop-client"))return desktop_client(argc,argv);
+ if(argc==6U&&argv!=nullptr&&equal_text(argv[0],"desktop-client"))return desktop_client(argc,argv);
  if(argc==1U&&argv!=nullptr&&equal_text(argv[0],"display-denied")){
   sosos::user_abi::DisplayInfo info{};
   const auto query=sosos::user::display_info(&info);
