@@ -700,4 +700,126 @@ bool address_space_copy_to_user(AddressSpaceHandle handle, uint64_t destination,
     return decode(handle, &index, &slot) &&
            copy_user(*slot, destination, const_cast<void*>(source), length, true);
 }
+
+uint64_t address_space_shared_create(uint32_t owner_pid,uint32_t page_count) noexcept {
+    InterruptGuard guard;
+    if (owner_pid == 0U || page_count == 0U || page_count > kSharedMaxPages) return 0U;
+    uint32_t index = 0U;
+    while (index < kSharedSlots && shared_slots[index].used) ++index;
+    if (index == kSharedSlots) return 0U;
+    SharedSlot& slot = shared_slots[index];
+    if (slot.generation == 0U) slot.generation = 1U;
+    auto* frames = static_cast<uint64_t*>(
+        pmm_heap_allocate(static_cast<uint64_t>(page_count) * sizeof(uint64_t)));
+    if (frames == nullptr) return 0U;
+    for (uint32_t i = 0U; i < page_count; ++i) frames[i] = 0U;
+    uint32_t allocated = 0U;
+    for (; allocated < page_count; ++allocated) {
+        const uint64_t frame = pmm_alloc_page_below(kDirectMapLimit);
+        if (frame == 0U) break;
+        frames[allocated] = frame;
+        auto* bytes = reinterpret_cast<volatile uint64_t*>(frame);
+        for (uint32_t word = 0U; word < 512U; ++word) bytes[word] = 0U;
+    }
+    if (allocated != page_count) {
+        for (uint32_t i = 0U; i < allocated; ++i) (void)pmm_free_page(frames[i]);
+        (void)pmm_heap_release(frames);
+        return 0U;
+    }
+    slot.used = true;
+    slot.owner_pid = owner_pid;
+    slot.page_count = page_count;
+    slot.frames = frames;
+    return encode_shared(index, slot.generation);
+}
+
+bool address_space_shared_map(uint64_t shared_handle,uint32_t owner_pid,
+                              AddressSpaceHandle target,uint64_t virtual_base,
+                              uint64_t permissions) noexcept {
+    InterruptGuard guard;
+    uint32_t shared_index = 0U;
+    SharedSlot* shared = nullptr;
+    uint32_t space_index = 0U;
+    SpaceSlot* space = nullptr;
+    if (owner_pid == 0U || !decode_shared(shared_handle, &shared_index, &shared) ||
+        shared->owner_pid != owner_pid || !decode(target, &space_index, &space) ||
+        !validate_space_ownership(*space) ||
+        (virtual_base & (vmm::kPageSize - 1U)) != 0U ||
+        !valid_user_page(virtual_base, permissions) ||
+        shared->page_count > (user_abi::kUserAddressMax - virtual_base + 1U) / vmm::kPageSize ||
+        space->mapping_count > UINT32_MAX - shared->page_count ||
+        !ensure_mapping_capacity(*space, space->mapping_count + shared->page_count))
+        return false;
+    for (uint32_t i = 0U; i < shared->page_count; ++i) {
+        const uint64_t address = virtual_base + static_cast<uint64_t>(i) * vmm::kPageSize;
+        if (!valid_user_page(address, permissions)) return false;
+        uint64_t* leaf = nullptr;
+        if (!walk_leaf(*space, address, true, &leaf) || (*leaf & kPresent) != 0U)
+            return false;
+    }
+    const bool enabled = interrupts_disable();
+    uint32_t mapped = 0U;
+    for (; mapped < shared->page_count; ++mapped) {
+        const uint64_t address = virtual_base + static_cast<uint64_t>(mapped) * vmm::kPageSize;
+        uint64_t* leaf = nullptr;
+        if (!walk_leaf(*space, address, true, &leaf) || (*leaf & kPresent) != 0U) break;
+        const uint64_t entry = vmm::make_page_entry(shared->frames[mapped], permissions);
+        if (entry == 0U) break;
+        *leaf = entry;
+        space->mappings[space->mapping_count++] = {address, shared->frames[mapped], shared_handle};
+        if (active_slot == space_index)
+            __asm__ volatile("invlpg (%0)" : : "r"(address) : "memory");
+    }
+    interrupts_restore(enabled);
+    if (mapped == shared->page_count) return true;
+    while (mapped != 0U) {
+        --mapped;
+        (void)address_space_unmap_page(target,
+            virtual_base + static_cast<uint64_t>(mapped) * vmm::kPageSize);
+    }
+    return false;
+}
+
+bool address_space_shared_revoke(uint64_t shared_handle,uint32_t owner_pid) noexcept {
+    InterruptGuard guard;
+    uint32_t shared_index = 0U;
+    SharedSlot* shared = nullptr;
+    if (owner_pid == 0U || !decode_shared(shared_handle, &shared_index, &shared) ||
+        shared->owner_pid != owner_pid) return false;
+    for (uint32_t s = 0U; s < space_capacity; ++s) {
+        if (!spaces[s].used) continue;
+        const AddressSpaceHandle address_space = encode(s, spaces[s].generation);
+        for (uint32_t m = 0U; m < spaces[s].mapping_count;) {
+            if (spaces[s].mappings[m].shared_handle != shared_handle) {
+                ++m;
+                continue;
+            }
+            const uint64_t address = spaces[s].mappings[m].virtual_address;
+            if (!address_space_unmap_page(address_space, address)) return false;
+        }
+    }
+    for (uint32_t i = 0U; i < shared->page_count; ++i) {
+        if (shared->frames[i] != 0U && !pmm_free_page(shared->frames[i])) return false;
+    }
+    if (shared->frames != nullptr && !pmm_heap_release(shared->frames)) return false;
+    shared->frames = nullptr;
+    shared->owner_pid = 0U;
+    shared->page_count = 0U;
+    shared->used = false;
+    ++shared->generation;
+    if (shared->generation == 0U) shared->generation = 1U;
+    return true;
+}
+
+void address_space_shared_revoke_owner(uint32_t owner_pid) noexcept {
+    if (owner_pid == 0U) return;
+    InterruptGuard guard;
+    for (uint32_t i = 0U; i < kSharedSlots; ++i) {
+        const SharedSlot& slot = shared_slots[i];
+        if (!slot.used || slot.owner_pid != owner_pid) continue;
+        const uint64_t handle = encode_shared(i, slot.generation);
+        (void)address_space_shared_revoke(handle, owner_pid);
+    }
+}
+
 }
