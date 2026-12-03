@@ -118,7 +118,7 @@ public:
                     focused_client_ = hit->client_id;
                 }
             }
-            target = capture_client_ != 0U ? capture_client_ : hit_pid(pointer_x_, pointer_y_);
+            target = capture_client_ != 0U ? capture_client_ : hit_client(pointer_x_, pointer_y_);
             buttons_ = event.buttons;
             if (target == 0U) return false;
             *output = {target, pointer_x_, pointer_y_, event};
@@ -159,7 +159,7 @@ private:
         }
         return best;
     }
-    uint32_t hit_pid(int32_t x, int32_t y) const noexcept {
+    uint32_t hit_client(int32_t x, int32_t y) const noexcept {
         const Client* client = hit_test(x, y);
         return client == nullptr ? 0U : client->client_id;
     }
