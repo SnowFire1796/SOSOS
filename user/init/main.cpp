@@ -277,12 +277,11 @@ bool logout_active_session() noexcept {
  if(g_session.state!=sosos::identity::SessionState::Active&&
     g_session.state!=sosos::identity::SessionState::Locked)return false;
  const uint32_t user_id=g_session.account_id;
- if(!sosos::identity::end_session(&g_session,++g_session_tick))return false;
  const sosos::user_abi::ProcessIdentity guest{
-  65534U,65534U,kIdentityPermissionReadFiles|kIdentityPermissionLaunchApps,3U,{0U,0U,0U}};
- const bool updated=sosos::user::identity_set_user(user_id,&guest).ok();
- g_session_account={};
- return updated;
+  65534U,65534U,sosos::kIdentityPermissionReadFiles|sosos::kIdentityPermissionLaunchApps,3U,{0U,0U,0U}};
+ if(!sosos::user::identity_set_user(user_id,&guest).ok())return false;
+ if(!sosos::identity::end_session(&g_session,++g_session_tick))return false;
+ g_session_account={};return true;
 }
 bool create_standard_account(const sosos::desktop::LoginSecret& secret,uint64_t requests,
                             uint64_t responses,uint32_t filesystem_pid,
