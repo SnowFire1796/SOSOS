@@ -10,7 +10,7 @@ inline constexpr uint64_t kPageSize = 4096ULL;
 inline constexpr uint32_t kMaxImageBytes = 131072U;
 inline constexpr uint32_t kMaxTextBytes = 16U * 4096U;
 inline constexpr uint32_t kMaxRodataBytes = 16U * 4096U;
-inline constexpr uint32_t kMaxDataAndBssBytes = 8U * 4096U;
+inline constexpr uint32_t kMaxDataAndBssBytes = 16U * 4096U;
 inline constexpr uint16_t kMinStackPages = 1U;
 inline constexpr uint16_t kMaxStackPages = 12U;
 
