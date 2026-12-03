@@ -225,7 +225,7 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
   if(!sosos::identity::upsert(&database,guest)){write_status("SOSOS: FAIL: seed account record\n");return false;}
   uint8_t encoded[sosos::identity::kAccountStoreMaxBytes]{};uint32_t bytes=0U;
   if(!sosos::identity::encode(database,encoded,sizeof(encoded),&bytes)||
-     !files.create("/ACCOUNTS.DB",2U)){write_status("SOSOS: FAIL: create ACCOUNTS.DB\n");return false;}
+     !files.create("/ACCOUNTS.DB",1U)){write_status("SOSOS: FAIL: create ACCOUNTS.DB\n");return false;}
   uint32_t handle=0U;if(!files.open("/ACCOUNTS.DB",sosos::storage::WriteAccess,&handle)){write_status("SOSOS: FAIL: open ACCOUNTS.DB for write\n");return false;}
   uint32_t offset=0U;bool write_ok=true;
   while(offset<bytes){
