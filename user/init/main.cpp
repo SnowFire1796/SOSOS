@@ -287,6 +287,13 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: cross-process shared-memory grant/revoke test\n");return 60;
  }
  write_status("SOSOS: PASS: owner-scoped shared memory, child mapping, child write, denied revoke, and teardown\n");
+ while(!start_service(&input,sosos_input_service_start,static_cast<uint32_t>(input_end-input_start),
+       "input","SERVICE=input",static_cast<uint16_t>(sosos::service::Service::Input),static_cast<uint64_t>(manager.value),
+       static_cast<uint64_t>(events.value),kSendRight,0U,0U,&registry)){
+  if(++input_restarts>=3U){write_status("SOSOS: FATAL: input service startup retry limit reached\\n");for(;;)delay(10000U);}
+  delay(100000U);
+ }
+ write_status("SOSOS: PASS: Ring 3 input service registered with keyboard capability and focus router\\n");
  while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
        "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),static_cast<uint64_t>(manager.value),
        static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry,
@@ -294,13 +301,6 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   if(++console_restarts>=3U){write_status("SOSOS: FATAL: console service startup retry limit reached\\n");for(;;)delay(10000U);}
   delay(100000U);
  }
- while(!start_service(&input,sosos_input_service_start,static_cast<uint32_t>(input_end-input_start),
-       "input","SERVICE=input",static_cast<uint16_t>(sosos::service::Service::Input),static_cast<uint64_t>(manager.value),
-       static_cast<uint64_t>(events.value),kSendRight,0U,0U,&registry,static_cast<uint64_t>(console.pid),0U)){
-  if(++input_restarts>=3U){write_status("SOSOS: FATAL: input service startup retry limit reached\\n");for(;;)delay(10000U);}
-  delay(100000U);
- }
- write_status("SOSOS: PASS: Ring 3 input service registered with keyboard capability and focused console client\\n");
  int64_t exit_code=0;
  const auto fs_status=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
  const auto input_status=sosos::user::process_status(static_cast<uint64_t>(input.handle),&exit_code);
@@ -379,7 +379,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
    ++input_restarts;write_status("SOSOS: WARN: input service exited; restarting\n");
    while(!start_service(&input,sosos_input_service_start,static_cast<uint32_t>(input_end-input_start),
           "input","SERVICE=input",static_cast<uint16_t>(sosos::service::Service::Input),static_cast<uint64_t>(manager.value),
-          static_cast<uint64_t>(events.value),kSendRight,0U,0U,&registry,static_cast<uint64_t>(console.pid),0U)){
+          static_cast<uint64_t>(events.value),kSendRight,0U,0U,&registry )){
     if(++input_restarts>=3U){write_status("SOSOS: WARN: input restart budget exhausted\n");for(;;)delay(10000U);}
     delay(100000U);
    }
@@ -393,15 +393,6 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
           "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),static_cast<uint64_t>(manager.value),
           static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry,static_cast<uint64_t>(events.value),kReceiveRight)){
     if(++console_restarts>=3U){write_status("SOSOS: WARN: console restart budget exhausted\n");for(;;)delay(10000U);}
-    delay(100000U);
-   }
-   reap_service(&input,&registry);
-   if(input_restarts>=3U){write_status("SOSOS: WARN: input restart budget exhausted after console restart\\n");for(;;)delay(10000U);}
-   ++input_restarts;
-   while(!start_service(&input,sosos_input_service_start,static_cast<uint32_t>(input_end-input_start),
-          "input","SERVICE=input",static_cast<uint16_t>(sosos::service::Service::Input),static_cast<uint64_t>(manager.value),
-          static_cast<uint64_t>(events.value),kSendRight,0U,0U,&registry,static_cast<uint64_t>(console.pid),0U)){
-    if(++input_restarts>=3U){write_status("SOSOS: WARN: input restart budget exhausted after console restart\\n");for(;;)delay(10000U);}
     delay(100000U);
    }
   }
