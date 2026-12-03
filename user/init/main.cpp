@@ -569,6 +569,6 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
     delay(100000U);
    }
   }
-  delay(10000U);
+  delay(100U);
  }
 }
