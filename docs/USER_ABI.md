@@ -28,8 +28,8 @@
 | RDI | Argument 0 |
 | RSI | Argument 1 |
 | RDX | Argument 2 |
-| R10 | ProcessSpawnSos argc; otherwise timed IPC timeout ticks or reserved |
-| R8 | ProcessSpawnSos envp vector |
+| R10 | ProcessSpawnSos argc; timed IPC timeout ticks; SharedMap permissions; IpcReceiveFrom sender-PID output pointer |
+| R8 | ProcessSpawnSos envp vector; IpcReceiveFrom timeout ticks |
 | R9 | ProcessSpawnSos envc |
 | RCX / R11 | Preserved by current INT 0x80 path; reserved as clobbered if SYSCALL is introduced |
 
@@ -47,7 +47,7 @@
 | 9 | IpcSendTimed | Same as IpcSend; R10=timeout in PIT ticks, -4 on expiry |
 | 10 | IpcReceiveTimed | Same as IpcReceive; R10=timeout in PIT ticks, -4 on expiry |
 | 11 | IpcCancel | RDI=endpoint, RSI=target PID; requires Cancel and returns -5 to the cancelled waiter |
-| 12 | ProcessSpawnSos | RDI=image, RSI=size (64–65536), RDX=argv vector, R10=argc, R8=envp vector, R9=envc; each vector has at most eight strings, each at most 127 bytes |
+| 12 | ProcessSpawnSos | RDI=image, RSI=size (64–131072), RDX=argv vector, R10=argc, R8=envp vector, R9=envc; each vector has at most eight strings, each at most 127 bytes |
 | 13 | EndpointCreate | RDI=initial rights; creates an endpoint owned by the caller and returns its generation-tagged handle |
 | 14 | ProcessGetId | RDI=direct-child handle; returns its PID |
 | 15 | ProcessStatus | RDI=direct-child handle, RSI=writable int64 exit-code pointer; returns 0 while running or 1 after exit |
@@ -63,6 +63,14 @@
 | 25 | KeyboardRead | RDI=output buffer, RSI=capacity (1–32); returns queued PS/2 or USB HID boot-keyboard scancodes only to an authorized process |
 | 26 | IpcRevoke | RDI=endpoint, RSI=target PID; requires Transfer and revokes that process's grant on the endpoint |
 | 27 | MouseRead | RDI=writable MouseReport pointer; returns 1 with one USB HID boot-mouse report, 0 when no report is ready; requires input capability |
+| 28 | SharedCreate | RDI=page count (1–2048); creates an owner-scoped shared-memory object |
+| 29 | SharedMap | RDI=shared handle, RSI=target PID (0=self), RDX=virtual base, R10=user/NX permissions; only the object owner may explicitly map it into a live target process |
+| 30 | SharedRevoke | RDI=shared handle; only the owner may revoke it across all address spaces |
+| 31 | DisplayGrant | RDI=direct-child handle; only the kernel-registered Init supervisor can delegate framebuffer presentation authority |
+| 32 | DisplayInfo | RDI=writable DisplayInfo pointer; returns dimensions and pixel format; this metadata query is public |
+| 33 | DisplayPresent | RDI=ARGB buffer, RSI=width, RDX=height, R10=stride in pixels; requires display authority and copies bounded chunks to the kernel-owned framebuffer |
+| 34 | IpcReceiveFrom | RDI=endpoint, RSI=payload buffer, RDX=capacity, R10=writable sender-PID pointer, R8=timeout ticks; returns the kernel-authenticated sender PID |
+| 35 | SharedInfo | RDI=shared handle, RSI=writable SharedInfo pointer; requires the object to be mapped in the caller's address space and returns its owner, mapping base, and page count |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled. Other syscalls may return subsystem-specific errors.
 
@@ -88,6 +96,6 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 
 Do not treat this experimental ABI as a compatibility guarantee until the loader, process lifecycle, capability model, error policy, and security review are complete.
 
-## Display capability
+## Display and shared-memory capabilities
 
-Syscalls 31–33 delegate a supervisor-only display capability, query framebuffer dimensions, and present an ARGB frame through kernel-validated user copies. The physical framebuffer address is never mapped into user space.
+Syscalls 28–30 create, explicitly map, inspect, and revoke owner-scoped shared-memory objects. A mapping into another process is an explicit action by the object owner; the target cannot forge or revoke the owner's object. Syscalls 31–33 delegate presentation authority from the kernel-registered supervisor, query public display metadata, and present an ARGB frame through bounded kernel-validated user copies. The physical framebuffer address is never mapped into user space. Syscall 34 provides authenticated IPC sender metadata so user-space services can bind requests to kernel-reported PIDs. Syscall 35 lets a process verify the shared-memory object mapped into its own address space before dereferencing it.
