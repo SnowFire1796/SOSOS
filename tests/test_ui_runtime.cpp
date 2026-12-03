@@ -11,6 +11,13 @@ int main(){using namespace sosos::ui;
                    kWidgetVisible|kWidgetEnabled|kWidgetFocusable,&first))return 3;
  if(!create_widget(&tree,panel,WidgetKind::Button,{60,50,100U,40U},
                    kWidgetVisible|kWidgetEnabled|kWidgetFocusable,&second))return 4;
+ if(!set_accessibility(&tree,first,AccessibilityRole::Button,"Run","Launch selected application",0U))return 15;
+ AccessibilityRole role{};const char* accessible_name=nullptr;const char* accessible_description=nullptr;uint32_t accessible_state=0U;
+ if(!accessibility_snapshot(tree,first,&role,&accessible_name,&accessible_description,&accessible_state)||
+    role!=AccessibilityRole::Button||accessible_name[0]!='R'||accessible_description[0]!='L'||accessible_state!=0U)return 16;
+ if(!set_accessibility(&tree,first,AccessibilityRole::Button,"Run",nullptr,kA11yDisabled)||
+    !accessibility_snapshot(tree,first,&role,&accessible_name,&accessible_description,&accessible_state)||
+    accessible_state!=kA11yDisabled)return 17;
  if(hit_test(tree,70,60)!=second)return 5;
  Event down{EventType::PointerDown,1U,0U,70,60,1U,0U,0,0};
  if(dispatch_pointer(&tree,down)!=second||tree.focused!=second||tree.pointer_capture!=second)return 6;
