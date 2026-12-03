@@ -279,7 +279,7 @@ bool logout_active_session() noexcept {
  const uint32_t user_id=g_session.account_id;
  const sosos::user_abi::ProcessIdentity guest{
   65534U,65534U,sosos::kIdentityPermissionReadFiles|sosos::kIdentityPermissionLaunchApps,3U,{0U,0U,0U}};
- if(!sosos::user::identity_set_user(user_id,&guest).ok())return false;
+ (void)sosos::user::identity_set_user(user_id,&guest);
  if(!sosos::identity::end_session(&g_session,++g_session_tick))return false;
  g_session_account={};return true;
 }
@@ -816,6 +816,9 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
    if(desktop_live.ok()&&desktop_live.value==1){
     const auto waited=sosos::user::wait_process(static_cast<uint64_t>(desktop_handle));
     const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(desktop_handle));
+    if(g_session.state==sosos::identity::SessionState::Active||
+       g_session.state==sosos::identity::SessionState::Locked)
+     (void)logout_active_session();
     if(!waited.ok()||!reaped.ok()||reaped.value!=0){
      write_status("SOSOS: WARN: dynamic desktop client exited with a nonzero status\n");
     }else{
