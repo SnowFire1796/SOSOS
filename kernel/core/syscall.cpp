@@ -329,7 +329,6 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
                      static_cast<uint64_t>(kErrorDenied);
         return frame;
     case user_abi::Syscall::DisplayInfo: {
-        if(!process_has_display_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
         const uint32_t width=graphics::width(),height=graphics::height();
         if(width==0U||height==0U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         const user_abi::DisplayInfo info{width,height,width,1U};
