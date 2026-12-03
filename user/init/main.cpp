@@ -112,24 +112,27 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
 }
 bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager,
                              uint32_t display_pid,uint32_t input_pid,
-                             uint64_t display_requests,uint64_t input_control) noexcept {
+                             uint64_t display_requests,uint64_t input_control,
+                             uint64_t login_endpoint) noexcept {
  if(handle==nullptr||process_pid==nullptr||sample_image_size==0U)return false;
- char display_text[24],input_text[24],display_endpoint_text[24],input_endpoint_text[24],manager_text[24],init_pid_text[24];
+ char display_text[24],input_text[24],display_endpoint_text[24],input_endpoint_text[24],manager_text[24],init_pid_text[24],login_endpoint_text[24];
  (void)decimal(display_text,display_pid);(void)decimal(input_text,input_pid);
  (void)decimal(display_endpoint_text,display_requests);(void)decimal(input_endpoint_text,input_control);
  (void)decimal(manager_text,manager);
+ (void)decimal(login_endpoint_text,login_endpoint);
  const auto self_id=sosos::user::process_self_id();
  if(!self_id.ok()||self_id.value<=0||self_id.value>UINT32_MAX)return false;
  (void)decimal(init_pid_text,static_cast<uint64_t>(self_id.value));
- const char* arguments[7]={"desktop-client",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,init_pid_text};
- const auto child=sosos::user::spawn_sos(sample_image,sample_image_size,arguments,7U,nullptr,0U);
+ const char* arguments[8]={"desktop-client",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,login_endpoint_text,init_pid_text};
+ const auto child=sosos::user::spawn_sos(sample_image,sample_image_size,arguments,8U,nullptr,0U);
  if(!child.ok())return false;
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX)return false;
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
  if(!sosos::user::ipc_transfer(display_requests,pid,kSendRight).ok()||
     !sosos::user::ipc_transfer(input_control,pid,kSendRight).ok()||
-    !sosos::user::ipc_transfer(manager,pid,kSendRight).ok()){
+    !sosos::user::ipc_transfer(manager,pid,kSendRight).ok()||
+    !sosos::user::ipc_transfer(login_endpoint,pid,kSendRight).ok()){
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
  }
@@ -151,6 +154,7 @@ bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager
   if(status.ok()&&status.value==1){(void)sosos::user::wait_process(static_cast<uint64_t>(child.value));(void)sosos::user::reap_process(static_cast<uint64_t>(child.value));}
   return false;
  }
+ if(!sosos::user::ipc_revoke(manager,pid).ok())return false;
  *handle=child.value;*process_pid=pid;return true;
 }
 bool equal_text(const char* left,const char* right) noexcept {
@@ -464,12 +468,13 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  ServiceInstance filesystem,input,console,display;
  int64_t desktop_handle=0;uint32_t desktop_pid=0U;
  const auto manager=sosos::user::endpoint_create();
+ const auto login_requests=sosos::user::endpoint_create();
  const auto requests=sosos::user::endpoint_create();
  const auto responses=sosos::user::endpoint_create();
  const auto events=sosos::user::endpoint_create();
  const auto display_requests=sosos::user::endpoint_create();
  const auto input_control=sosos::user::endpoint_create();
- if(!manager.ok()||!requests.ok()||!responses.ok()||!events.ok()||
+ if(!manager.ok()||!login_requests.ok()||!requests.ok()||!responses.ok()||!events.ok()||
     !display_requests.ok()||!input_control.ok()){write_status("SOSOS: FAIL: Init endpoint allocation\n");return 50;}
  const uintptr_t fs_start=reinterpret_cast<uintptr_t>(sosos_filesystem_service_start);
  const uintptr_t fs_end=reinterpret_cast<uintptr_t>(sosos_filesystem_service_end);
@@ -607,7 +612,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
   if(desktop_handle!=0&&desktop_pid!=0U)
-   (void)handle_login_request(static_cast<uint64_t>(manager.value),desktop_pid,desktop_handle);
+   (void)handle_login_request(static_cast<uint64_t>(login_requests.value),desktop_pid,desktop_handle);
   const auto fs_live=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
   if(fs_live.ok()&&fs_live.value==1){
    reap_service(&filesystem,&registry);
