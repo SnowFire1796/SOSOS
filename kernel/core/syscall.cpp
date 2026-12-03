@@ -292,7 +292,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
             frame->rax = static_cast<uint64_t>(kErrorInvalid); return frame;
         }
         const uint32_t target_pid = frame->rsi == 0U ? pid : static_cast<uint32_t>(frame->rsi);
-        if (target_pid != pid && !process_is_child_pid(pid, target_pid)) {
+        if (target_pid != pid && !process_exists(target_pid)) {
             frame->rax = static_cast<uint64_t>(kErrorDenied); return frame;
         }
         const AddressSpaceHandle target = process_address_space_by_id(target_pid);
