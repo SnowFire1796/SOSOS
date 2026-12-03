@@ -34,7 +34,7 @@ template <uint32_t Capacity = kMaxSurfaces>
 class Server {
     static_assert(Capacity > 0U && Capacity <= kMaxSurfaces);
 public:
-    constexpr Server() noexcept : records_{}, next_generation_(1U), damage_count_(0U), full_damage_(true), damage_regions_{} {}
+    constexpr Server() noexcept : records_{}, next_generation_(1U), damage_count_(0U), full_damage_(true), damage_regions_{}, last_damage_count_(0U), last_full_damage_(true), last_damage_regions_{} {}
     bool create(uint32_t owner_pid, const render::Surface& surface,
                 Handle* output) noexcept {
         if (owner_pid == 0U || output == nullptr || !render::valid_surface(surface) ||
@@ -167,9 +167,11 @@ public:
     }
     bool compose_incremental(render::Surface& target, uint32_t background) noexcept {
         if (!render::valid_surface(target)) return false;
+        last_damage_count_=0U;last_full_damage_=false;
         if (full_damage_) {
             if (!render::fill_rect(target,{0,0,target.width,target.height},background) ||
                 !compose(target)) return false;
+            last_full_damage_=true;
             full_damage_=false;damage_count_=0U;return true;
         }
         uint32_t order[Capacity]{};uint32_t count=0U;
@@ -181,6 +183,8 @@ public:
         for(uint32_t d=0U;d<damage_count_;++d){
             render::Rect clipped{};
             if(!render::clip_rect(damage_regions_[d],target.width,target.height,&clipped))continue;
+            if(last_damage_count_<kDamageCapacity)
+                last_damage_regions_[last_damage_count_++]=clipped;
             if(!render::fill_rect(target,clipped,background))return false;
             for(uint32_t n=0U;n<count;++n){
                 const SurfaceRecord& record=records_[order[n]];
@@ -203,6 +207,11 @@ public:
         for(uint32_t i=0U;i<Capacity;++i)records_[i].dirty=0U;
         return true;
     }
+    bool last_full_damage() const noexcept { return last_full_damage_; }
+    uint32_t last_damage_count() const noexcept { return last_damage_count_; }
+    const render::Rect* last_damage_region(uint32_t index) const noexcept {
+        return index < last_damage_count_ ? &last_damage_regions_[index] : nullptr;
+    }
     const SurfaceRecord* inspect(Handle handle) const noexcept {
         if (!valid_handle(handle) || handle.slot >= Capacity) return nullptr;
         const SurfaceRecord& record = records_[handle.slot];
@@ -216,6 +225,9 @@ private:
     uint32_t damage_count_;
     bool full_damage_;
     render::Rect damage_regions_[kDamageCapacity];
+    uint32_t last_damage_count_;
+    bool last_full_damage_;
+    render::Rect last_damage_regions_[kDamageCapacity];
     void mark_rect(int64_t x,int64_t y,uint32_t width,uint32_t height) noexcept {
         if(width==0U||height==0U)return;
         if(x<INT32_MIN||x>INT32_MAX||y<INT32_MIN||y>INT32_MAX){full_damage_=true;damage_count_=0U;return;}
