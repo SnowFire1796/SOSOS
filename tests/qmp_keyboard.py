@@ -100,5 +100,13 @@ while time.monotonic() < deadline:
     time.sleep(0.05)
 else:
     raise SystemExit("FAIL: dynamic client did not detach and revoke its shared-memory surface")
+deadline = time.monotonic() + 5.0
+while time.monotonic() < deadline:
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        if "SOSOS: PASS: Init observed and reaped the detached desktop client" in stream.read():
+            break
+    time.sleep(0.05)
+else:
+    raise SystemExit("FAIL: Init did not reap the detached desktop client")
 client.close()
 print("PASS: QMP exercised shell input, click-to-focus, application key delivery, and clean client teardown")
