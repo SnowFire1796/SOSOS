@@ -7,6 +7,7 @@
 #include "sosos/account_store.hpp"
 #include "sosos/argon2_verify.hpp"
 #include "sosos/desktop_protocol.hpp"
+#include "sosos/session.hpp"
 #include "sosos/vfs.hpp"
 #include <stdint.h>
 extern "C" const uint8_t sosos_console_service_start[];
@@ -27,6 +28,9 @@ struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;u
 uint8_t sample_image[32768U];
 uint32_t sample_image_size=0U;
 sosos::identity::AccountDatabase g_account_database{};
+sosos::identity::Session g_session{};
+sosos::identity::AccountRecord g_session_account{};
+uint64_t g_next_session_id=1U,g_session_tick=0U;
 constexpr uint64_t kAuthScratchBase=64ULL*1024ULL*1024ULL*1024ULL+256ULL*1024ULL*1024ULL;
 constexpr uint32_t kAuthScratchPages=16384U;
 constexpr uint64_t kAuthScratchBytes=64ULL*1024ULL*1024ULL;
@@ -223,6 +227,62 @@ bool persist_account_database(uint64_t requests,uint64_t responses,uint32_t file
  }
  (void)sosos::user::shared_revoke(handle);
  return success;
+}
+sosos::user_abi::ProcessIdentity identity_for_account(const sosos::identity::AccountRecord& account) noexcept {
+ return {account.id,account.id,account.permissions,static_cast<uint8_t>(account.role),{0U,0U,0U}};
+}
+bool apply_session_identity(const sosos::identity::AccountRecord& account) noexcept {
+ const auto identity=identity_for_account(account);
+ return sosos::user::identity_set_user(account.id,&identity).ok();
+}
+bool begin_or_unlock_session(const sosos::identity::AccountRecord& account,int64_t desktop_handle) noexcept {
+ ++g_session_tick;
+ if(g_session.state==sosos::identity::SessionState::Locked){
+  if(g_session.account_id!=account.id||
+     !sosos::identity::unlock_session(&g_session,true,g_session_tick))return false;
+  g_session_account=account;
+  if(!apply_session_identity(account)){
+   (void)sosos::identity::lock_session(&g_session,g_session_tick);return false;
+  }
+  return true;
+ }
+ if(g_session.state==sosos::identity::SessionState::Active){
+  if(g_session.account_id!=account.id)return false;
+  g_session_account=account;return apply_session_identity(account);
+ }
+ if(g_session.state!=sosos::identity::SessionState::Empty&&
+    g_session.state!=sosos::identity::SessionState::Ended)return false;
+ uint64_t session_id=g_next_session_id++;
+ if(session_id==0U){session_id=g_next_session_id++;if(session_id==0U)return false;}
+ if(!sosos::identity::begin_session(&g_session,account,session_id,true,g_session_tick))return false;
+ g_session_account=account;
+ const auto identity=identity_for_account(account);
+ if(!sosos::user::identity_set(static_cast<uint64_t>(desktop_handle),&identity).ok()){
+  (void)sosos::identity::end_session(&g_session,++g_session_tick);g_session_account={};return false;
+ }
+ return apply_session_identity(account);
+}
+bool lock_active_session() noexcept {
+ if(g_session.state!=sosos::identity::SessionState::Active)return false;
+ ++g_session_tick;
+ if(!sosos::identity::lock_session(&g_session,g_session_tick))return false;
+ const sosos::user_abi::ProcessIdentity locked{
+  g_session_account.id,g_session_account.id,0U,static_cast<uint8_t>(g_session_account.role),{0U,0U,0U}};
+ if(!sosos::user::identity_set_user(g_session.account_id,&locked).ok()){
+  (void)sosos::identity::unlock_session(&g_session,true,++g_session_tick);return false;
+ }
+ return true;
+}
+bool logout_active_session() noexcept {
+ if(g_session.state!=sosos::identity::SessionState::Active&&
+    g_session.state!=sosos::identity::SessionState::Locked)return false;
+ const uint32_t user_id=g_session.account_id;
+ if(!sosos::identity::end_session(&g_session,++g_session_tick))return false;
+ const sosos::user_abi::ProcessIdentity guest{
+  65534U,65534U,kIdentityPermissionReadFiles|kIdentityPermissionLaunchApps,3U,{0U,0U,0U}};
+ const bool updated=sosos::user::identity_set_user(user_id,&guest).ok();
+ g_session_account={};
+ return updated;
 }
 bool create_standard_account(const sosos::desktop::LoginSecret& secret,uint64_t requests,
                             uint64_t responses,uint32_t filesystem_pid,
