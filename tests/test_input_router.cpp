@@ -18,10 +18,10 @@ int main() {
 
     InputEvent move{kEventVersion, EventType::Mouse, 0U, 0U, 0U, 150, 100};
     if (!router.route(move, &routed) || routed.target_client != 20U ||
-        router.focused() != 20U || router.captured() != 0U) return 8;
+        router.focused() != 10U || router.captured() != 0U) return 8;
     InputEvent press{kEventVersion, EventType::Mouse, 0U, 1U, 0U, 0, 0};
     if (!router.route(press, &routed) || routed.target_client != 20U ||
-        router.captured() != 20U) return 9;
+        router.captured() != 20U || router.focused() != 20U) return 9;
 
     InputEvent drag{kEventVersion, EventType::Mouse, 0U, 1U, 0U, 500, 400};
     if (!router.route(drag, &routed) || routed.target_client != 20U ||
