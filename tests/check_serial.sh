@@ -55,6 +55,7 @@ for marker in \
   'SOSOS: PASS: Console denied direct mouse access' \
   'SOSOS: PASS: Ring 3 input service started with dynamic client registration and focus routing' \
   'SOSOS: PASS: Ring 3 input service forwarded USB mouse report' \
+  'SOSOS: PASS: Display-only process liveness capability initialized' \
   'SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC' \
   'SOSOS: PASS: untrusted Ring 3 process denied display grant and presentation; display metadata remains public' \
   'SOSOS: PASS: dynamic application registered shared surface with Display and Input services' \
