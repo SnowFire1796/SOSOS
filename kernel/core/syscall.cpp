@@ -8,6 +8,7 @@
 #include "sosos/block_device.hpp"
 #include "sosos/keyboard.hpp"
 #include "sosos/usb_uhci.hpp"
+#include "sosos/vmm_paging.hpp"
 
 namespace sosos {
 namespace {
@@ -276,6 +277,35 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=ipc::transfer(frame->rdi,pid,static_cast<uint32_t>(frame->rsi),
                                  static_cast<uint8_t>(frame->rdx))?0U:
                   static_cast<uint64_t>(kErrorDenied);
+        return frame;
+    case user_abi::Syscall::SharedCreate: {
+        if (frame->rdi == 0U || frame->rdi > 64U) {
+            frame->rax = static_cast<uint64_t>(kErrorInvalid); return frame;
+        }
+        const uint64_t handle = address_space_shared_create(pid, static_cast<uint32_t>(frame->rdi));
+        frame->rax = handle == 0U ? static_cast<uint64_t>(kErrorFault) : handle;
+        return frame;
+    }
+    case user_abi::Syscall::SharedMap: {
+        if (frame->rsi > UINT32_MAX || frame->r10 > UINT64_MAX) {
+            frame->rax = static_cast<uint64_t>(kErrorInvalid); return frame;
+        }
+        const uint32_t target_pid = frame->rsi == 0U ? pid : static_cast<uint32_t>(frame->rsi);
+        if (target_pid != pid && !process_is_child_pid(pid, target_pid)) {
+            frame->rax = static_cast<uint64_t>(kErrorDenied); return frame;
+        }
+        const AddressSpaceHandle target = process_address_space_by_id(target_pid);
+        const uint64_t permissions = frame->r10;
+        if (target == 0U || (permissions & vmm::kUser) == 0U ||
+            (permissions & vmm::kNoExecute) == 0U ||
+            !address_space_shared_map(frame->rdi, pid, target, frame->rdx, permissions)) {
+            frame->rax = static_cast<uint64_t>(kErrorDenied); return frame;
+        }
+        frame->rax = 0U; return frame;
+    }
+    case user_abi::Syscall::SharedRevoke:
+        frame->rax = address_space_shared_revoke(frame->rdi, pid) ? 0U :
+                     static_cast<uint64_t>(kErrorDenied);
         return frame;
     case user_abi::Syscall::IpcSend:
     case user_abi::Syscall::IpcSendTimed: {
