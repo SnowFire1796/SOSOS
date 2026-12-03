@@ -20,6 +20,7 @@ HandleOwner handle_owners[64U]{};
 constexpr uint32_t kReadFiles=1U<<0U;
 constexpr uint32_t kWriteFiles=1U<<1U;
 constexpr uint32_t kManageUsers=1U<<6U;
+constexpr uint64_t kReplaceSharedBase=64ULL*1024ULL*1024ULL*1024ULL+320ULL*1024ULL*1024ULL;
 bool has_permission(uint32_t pid,uint32_t permission) noexcept {
  const auto result=sosos::user::permission_check(pid,permission);
  return result.ok()&&result.value==1;
@@ -246,6 +247,23 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     copy_info(result,info);for(uint32_t i=0U;i<sizeof(result->name);++i)result->name[i]=name[i];
     status=0;reply_bytes=sizeof(*result);
    }
+   break;
+  }
+  case sosos::service::Operation::ReplaceShared:{
+   if(header->payload_bytes!=36U)break;
+   const auto* request=reinterpret_cast<const sosos::service::filesystem::ReplaceSharedRequest*>(buffer);
+   char path[24U];
+   if(!copy_path(path,request->path,sizeof(request->path))||!account_database_path(path)||
+      !has_permission(sender_pid,kManageUsers)||request->shared_handle==0U||
+      request->bytes==0U||request->bytes>8192U)break;
+   sosos::user_abi::SharedInfo shared{};
+   const uint32_t required_pages=(request->bytes+4095U)/4096U;
+   if(!sosos::user::shared_info(request->shared_handle,&shared).ok()||
+      shared.owner_pid!=sender_pid||shared.page_count!=required_pages)break;
+   constexpr uint64_t map_permissions=sosos::vmm::kUser|sosos::vmm::kNoExecute;
+   if(!sosos::user::shared_map(request->shared_handle,0U,kReplaceSharedBase,map_permissions).ok())break;
+   const auto* bytes=reinterpret_cast<const void*>(static_cast<uintptr_t>(kReplaceSharedBase));
+   status=vfs.replace(path,bytes,request->bytes)?0:-1;
    break;
   }
   default:break;
