@@ -19,9 +19,9 @@ uint64_t parse_decimal(const char* text) noexcept {
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
- if(argc==4U&&argv!=nullptr&&equal_text(argv[1],"shared-test")){
-  const uint64_t address=parse_decimal(argv[2]);
-  const uint64_t handle=parse_decimal(argv[3]);
+ if(argc==3U&&argv!=nullptr&&equal_text(argv[0],"shared-test")){
+  const uint64_t address=parse_decimal(argv[1]);
+  const uint64_t handle=parse_decimal(argv[2]);
   if(address==0U||handle==0U)return 2;
   auto* shared=reinterpret_cast<volatile uint32_t*>(static_cast<uintptr_t>(address));
   shared[0]=0x534F534FU;
