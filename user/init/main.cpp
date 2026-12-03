@@ -307,7 +307,7 @@ bool filesystem_restart_test(ServiceInstance* filesystem,sosos::services::Regist
 extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noexcept {
  sosos::services::Registry registry;
  ServiceInstance filesystem,input,console,display;
- int64_t desktop_handle=0;uint32_t desktop_pid=0U,desktop_restarts=0U;
+ int64_t desktop_handle=0;uint32_t desktop_pid=0U;
  const auto manager=sosos::user::endpoint_create();
  const auto requests=sosos::user::endpoint_create();
  const auto responses=sosos::user::endpoint_create();
