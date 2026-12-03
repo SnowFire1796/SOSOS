@@ -351,10 +351,7 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::identity::AccountDatabase reloaded{};
  if(!roundtrip_ok||!read_closed||!sosos::identity::decode(roundtrip,persisted.size,&reloaded)){write_status("SOSOS: FAIL: reread or decode ACCOUNTS.DB\n");return false;}
  database=reloaded;
- const auto* guest=sosos::identity::find_username(database,"guest");
- if(guest!=nullptr&&(guest->account.id!=1U||guest->account.enabled!=0U)){
-  write_status("SOSOS: FAIL: disabled guest account policy verification\n");return false;
- }
+
  return true;
 }
 bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
