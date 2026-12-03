@@ -5,12 +5,13 @@ namespace sosos::user_abi {
 inline constexpr uint32_t kVersion = 1U;
 inline constexpr uint64_t kUserAddressMin = 64ULL * 1024ULL * 1024ULL * 1024ULL;
 inline constexpr uint64_t kUserAddressMax = 65ULL * 1024ULL * 1024ULL * 1024ULL - 1ULL;
-inline constexpr uint64_t kSyscallCount = 31ULL;
+inline constexpr uint64_t kSyscallCount = 34ULL;
 enum class Syscall : uint64_t {
-    Exit = 0U, Yield = 1U, ConsoleWrite = 2U, IpcSend = 3U, IpcReceive = 4U, WaitProcess = 5U, IpcTransfer = 6U, ReapProcess = 7U, ProcessSpawn = 8U, IpcSendTimed = 9U, IpcReceiveTimed = 10U, IpcCancel = 11U, ProcessSpawnSos = 12U, EndpointCreate = 13U, ProcessGetId = 14U, ProcessStatus = 15U, ConsoleRead = 16U, ProcessList = 17U, StorageGrant = 18U, BlockInfo = 19U, BlockRead = 20U, BlockWrite = 21U, BlockFlush = 22U, ProcessSelfId = 23U, InputGrant = 24U, KeyboardRead = 25U, IpcRevoke = 26U, MouseRead = 27U, SharedCreate = 28U, SharedMap = 29U, SharedRevoke = 30U
+    Exit = 0U, Yield = 1U, ConsoleWrite = 2U, IpcSend = 3U, IpcReceive = 4U, WaitProcess = 5U, IpcTransfer = 6U, ReapProcess = 7U, ProcessSpawn = 8U, IpcSendTimed = 9U, IpcReceiveTimed = 10U, IpcCancel = 11U, ProcessSpawnSos = 12U, EndpointCreate = 13U, ProcessGetId = 14U, ProcessStatus = 15U, ConsoleRead = 16U, ProcessList = 17U, StorageGrant = 18U, BlockInfo = 19U, BlockRead = 20U, BlockWrite = 21U, BlockFlush = 22U, ProcessSelfId = 23U, InputGrant = 24U, KeyboardRead = 25U, IpcRevoke = 26U, MouseRead = 27U, SharedCreate = 28U, SharedMap = 29U, SharedRevoke = 30U, DisplayGrant = 31U, DisplayInfo = 32U, DisplayPresent = 33U
 };
 struct BlockInfo { uint64_t sector_count;uint32_t sector_size;uint32_t reserved; };
 struct MouseReport { uint8_t buttons;int8_t delta_x;int8_t delta_y;uint8_t reserved; };
+struct DisplayInfo { uint32_t width;uint32_t height;uint32_t stride_pixels;uint32_t format; };
 struct SyscallFrame { uint64_t number; uint64_t arg0; uint64_t arg1; uint64_t arg2; uint64_t arg3; uint64_t arg4; uint64_t arg5; };
 struct ReturnContext { uint64_t instruction_pointer; uint64_t stack_pointer; uint64_t rflags; };
 inline constexpr uint64_t kRflagsCarry=1ULL<<0U, kRflagsParity=1ULL<<2U, kRflagsAdjust=1ULL<<4U, kRflagsZero=1ULL<<6U, kRflagsSign=1ULL<<7U, kRflagsOverflow=1ULL<<11U, kRflagsInterruptEnable=1ULL<<9U, kRflagsReservedOne=1ULL<<1U;
@@ -22,6 +23,7 @@ constexpr bool valid_return_context(const ReturnContext& context) noexcept { ret
 constexpr bool is_known_syscall(uint64_t number) noexcept { return number<kSyscallCount; }
 static_assert(sizeof(BlockInfo)==16U);
 static_assert(sizeof(MouseReport)==4U);
+static_assert(sizeof(DisplayInfo)==16U);
 static_assert(sizeof(SyscallFrame)==7U*sizeof(uint64_t));
 static_assert(__builtin_offsetof(SyscallFrame,number)==0U);
 static_assert(__builtin_offsetof(SyscallFrame,arg0)==8U);
