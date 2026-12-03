@@ -875,15 +875,30 @@ bool address_space_shared_revoke(uint64_t shared_handle,uint32_t owner_pid) noex
     return true;
 }
 
-void address_space_shared_revoke_owner(uint32_t owner_pid) noexcept {
-    if (owner_pid == 0U) return;
+bool address_space_shared_cleanup_process(uint32_t process_id) noexcept {
+    if (process_id == 0U) return false;
     InterruptGuard guard;
     for (uint32_t i = 0U; i < kSharedSlots; ++i) {
-        const SharedSlot& slot = shared_slots[i];
-        if (!slot.used || slot.owner_pid != owner_pid) continue;
-        const uint64_t handle = encode_shared(i, slot.generation);
-        (void)address_space_shared_revoke(handle, owner_pid);
+        SharedSlot& slot = shared_slots[i];
+        if (!slot.used) continue;
+        if (slot.owner_pid == process_id) {
+            const uint64_t handle = encode_shared(i, slot.generation);
+            if (!address_space_shared_revoke(handle, process_id)) return false;
+            continue;
+        }
+        // Grants are PID-scoped capabilities. Reclaim them when a recipient
+        // exits so service restarts cannot exhaust the bounded grant table.
+        for (uint32_t grant = 0U; grant < slot.grant_count;) {
+            if (slot.grant_pids[grant] != process_id) {
+                ++grant;
+                continue;
+            }
+            for (uint32_t next = grant + 1U; next < slot.grant_count; ++next)
+                slot.grant_pids[next - 1U] = slot.grant_pids[next];
+            slot.grant_pids[--slot.grant_count] = 0U;
+        }
     }
+    return true;
 }
 
 }
