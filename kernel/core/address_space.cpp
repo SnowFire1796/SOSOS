@@ -26,7 +26,7 @@ constexpr uint64_t kUser = vmm::kUser;
 constexpr uint64_t kNoExecute = vmm::kNoExecute;
 struct MappingRecord { uint64_t virtual_address; uint64_t physical_address; uint64_t shared_handle; };
 constexpr uint32_t kSharedSlots = 16U;
-constexpr uint32_t kSharedMaxPages = 64U;
+constexpr uint32_t kSharedMaxPages = 2048U;
 struct SharedSlot {
     bool used;
     uint32_t generation;
