@@ -82,6 +82,9 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         return frame;
     }
     case user_abi::Syscall::ProcessSpawn: {
+        if(!process_has_identity_permission(pid,pid,kIdentityPermissionLaunchApps)){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
         if(frame->rsi==0U||frame->rsi>4096U){
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
         }
@@ -98,6 +101,9 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         return frame;
     }
     case user_abi::Syscall::ProcessSpawnSos: {
+        if(!process_has_identity_permission(pid,pid,kIdentityPermissionLaunchApps)){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
         if(frame->rsi<sizeof(sos_image::Header)||frame->rsi>sos_image::kMaxImageBytes||
            frame->r10>8U||frame->r9>8U){
             frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
@@ -156,6 +162,9 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         return frame;
     }
     case user_abi::Syscall::ProcessList: {
+        if(!process_has_identity_permission(pid,pid,kIdentityPermissionViewProcesses)){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
         if(frame->rsi>UINT32_MAX||
            (frame->rsi!=0U&&!user_abi::is_user_range(frame->rdi,frame->rsi*sizeof(uint32_t)))||
            !user_abi::is_user_range(frame->rdx,sizeof(uint32_t))){
