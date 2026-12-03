@@ -49,7 +49,8 @@ for attempt in range(3):
     deadline = time.monotonic() + 1.5
     while time.monotonic() < deadline:
         with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-            if "SOSOS: PASS: Input Service decoded and forwarded Enter" in stream.read() and "help ls cd mkdir write run ps" in stream.read():
+            serial_text = stream.read()
+            if "SOSOS: PASS: Input Service decoded and forwarded Enter" in serial_text and "help ls cd mkdir write run ps" in serial_text:
                 help_seen = True
                 break
         time.sleep(0.05)
