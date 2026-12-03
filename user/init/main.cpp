@@ -439,7 +439,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  if(!display_denial_smoke_test()){
   write_status("SOSOS: FAIL: untrusted process accessed or delegated display capability\n");return 61;
  }
- write_status("SOSOS: PASS: untrusted Ring 3 process denied display info, grant, and presentation\n");
+ write_status("SOSOS: PASS: untrusted Ring 3 process denied display grant and presentation; display metadata remains public\n");
  int64_t exit_code=0;
  const auto fs_status=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
  const auto input_status=sosos::user::process_status(static_cast<uint64_t>(input.handle),&exit_code);
