@@ -6,7 +6,7 @@ int main(){using namespace sosos::text;
  uint8_t font_bytes[53U]{};
  auto put32=[&](uint32_t offset,uint32_t value){font_bytes[offset]=static_cast<uint8_t>(value);font_bytes[offset+1U]=static_cast<uint8_t>(value>>8U);font_bytes[offset+2U]=static_cast<uint8_t>(value>>16U);font_bytes[offset+3U]=static_cast<uint8_t>(value>>24U);};
  put32(0U,0x864AB572U);put32(8U,32U);put32(12U,1U);put32(16U,2U);put32(20U,8U);put32(24U,8U);put32(28U,8U);
- font_bytes[32U]=0x7EU;font_bytes[40U]=0x18U;
+ font_bytes[32U]=0xFFU;font_bytes[40U]=0x18U;
  uint32_t cursor=48U;font_bytes[cursor++]='A';font_bytes[cursor++]=0xFFU;
  font_bytes[cursor++]=0xD8U;font_bytes[cursor++]=0xB3U;font_bytes[cursor++]=0xFFU;
  Psf2Font font{};if(!open_psf2(font_bytes,sizeof(font_bytes),&font))return 1;
