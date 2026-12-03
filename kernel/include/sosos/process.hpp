@@ -37,7 +37,9 @@ bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacit
 bool process_grant_storage(ProcessHandle handle,uint32_t caller_pid) noexcept;
 bool process_has_storage_access(uint32_t process_id) noexcept;
 bool process_grant_input(ProcessHandle handle,uint32_t caller_pid) noexcept;
+bool process_grant_display(ProcessHandle handle,uint32_t caller_pid) noexcept;
 bool process_has_input_access(uint32_t process_id) noexcept;
+bool process_has_display_access(uint32_t process_id) noexcept;
 AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept;
 AddressSpaceHandle process_address_space_by_id(uint32_t process_id) noexcept;
 bool process_is_child_pid(uint32_t parent_pid,uint32_t child_pid) noexcept;
