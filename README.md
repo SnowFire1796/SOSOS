@@ -2,7 +2,7 @@
 
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
-> **Status:** Experimental x86-64 BIOS-bootable prototype. Milestones 18–21 bring up a Ring 3 System Manager, FileSystem, Input, Console, and Display services. M21 adds a shared-memory multi-client software compositor, owner-controlled cross-process mappings, focus-aware per-client input routing, persistent account-record storage, and a QEMU-launched Ring 3 application that registers a surface, receives mouse focus, and receives keyboard events. These remain deliberately bounded prototype mechanisms, not a production-ready OS; UEFI is not implemented.
+> **Status:** Experimental x86-64 BIOS-bootable prototype. Milestones 18–21 bring up a Ring 3 System Manager, FileSystem, Input, Console, and Display services. M21 adds a shared-memory multi-client software compositor with incremental damage repaint, owner-controlled cross-process mappings, focus-aware per-client input routing, persistent account-record storage, strict UTF-8/PSF2 font and bounded directional-run foundations, accessibility metadata, and a vetted Argon2id verification primitive. A QEMU-launched Ring 3 application registers a surface, receives mouse focus, and receives keyboard events. These remain deliberately bounded prototype mechanisms, not a production-ready OS; UEFI is not implemented.
 
 SOSOS is not a Linux distribution and does not use the Linux or Windows kernel. Compatibility with software from other operating systems is intended to be provided by separate runtimes and ABI layers.
 
