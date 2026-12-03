@@ -228,7 +228,7 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
   uint32_t handle=0U;if(!files.open("/ACCOUNTS.DB",sosos::storage::WriteAccess,&handle))return false;
   uint32_t offset=0U;bool write_ok=true;
   while(offset<bytes){
-   uint32_t amount=bytes-offset;if(amount>24U)amount=24U;
+   uint32_t amount=bytes-offset;if(amount>12U)amount=12U;
    if(!files.write(handle,offset,encoded+offset,amount)){write_ok=false;break;}
    offset+=amount;
   }
