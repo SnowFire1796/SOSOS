@@ -782,6 +782,27 @@ bool address_space_shared_map(uint64_t shared_handle,uint32_t owner_pid,
     return false;
 }
 
+bool address_space_shared_info(uint64_t shared_handle,uint32_t process_id,
+                               uint64_t* mapping_base,uint32_t* page_count,
+                               uint32_t* owner_pid) noexcept {
+    InterruptGuard guard;
+    uint32_t shared_index=0U;SharedSlot* shared=nullptr;
+    const AddressSpaceHandle target=process_address_space_by_id(process_id);
+    uint32_t space_index=0U;SpaceSlot* space=nullptr;
+    if(process_id==0U||mapping_base==nullptr||page_count==nullptr||owner_pid==nullptr||
+       target==0U||!decode_shared(shared_handle,&shared_index,&shared)||
+       !decode(target,&space_index,&space)||!validate_space_ownership(*space))return false;
+    uint32_t found=0U;uint64_t base=0U;uint64_t previous=0U;
+    for(uint32_t i=0U;i<space->mapping_count;++i){
+        const MappingRecord& mapping=space->mappings[i];
+        if(mapping.shared_handle!=shared_handle)continue;
+        if(found==0U)base=mapping.virtual_address;
+        else if(mapping.virtual_address!=previous+vmm::kPageSize)return false;
+        previous=mapping.virtual_address;++found;
+    }
+    if(found!=shared->page_count)return false;
+    *mapping_base=base;*page_count=found;*owner_pid=shared->owner_pid;return true;
+}
 bool address_space_shared_revoke(uint64_t shared_handle,uint32_t owner_pid) noexcept {
     InterruptGuard guard;
     uint32_t shared_index = 0U;
