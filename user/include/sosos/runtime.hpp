@@ -42,7 +42,7 @@ inline Result ipc_revoke(uint64_t endpoint,uint32_t target_process) noexcept{ret
 inline Result console_write(const char* data,uint32_t length) noexcept{return syscall(2U,reinterpret_cast<uint64_t>(data),0U,length);}
 inline Result console_read(char* data,uint32_t capacity) noexcept{return syscall(16U,reinterpret_cast<uint64_t>(data),0U,capacity);}
 inline Result ipc_send(uint64_t endpoint,const void* data,uint32_t length) noexcept{return syscall(3U,endpoint,reinterpret_cast<uint64_t>(data),length);}
-inline Result ipc_receive(uint64_t endpoint,void* data,uint32_t capacity) noexcept{return syscall(4U,endpoint,reinterpret_cast<uint64_t>(data),capacity);}
+inline Result ipc_receive(uint64_t endpoint,void* data,uint32_t capacity) noexcept{return syscall(4U,endpoint,reinterpret_cast<uint64_t>(data),capacity);}\ninline Result ipc_receive_from(uint64_t endpoint,void* data,uint32_t capacity,uint32_t* sender) noexcept{return syscall(34U,endpoint,reinterpret_cast<uint64_t>(data),capacity,reinterpret_cast<uint64_t>(sender));}
 inline Result ipc_receive_timed(uint64_t endpoint,void* data,uint32_t capacity,uint64_t timeout) noexcept{return syscall(10U,endpoint,reinterpret_cast<uint64_t>(data),capacity,timeout);}
 inline Result wait_process(uint64_t process) noexcept{return syscall(5U,process);}
 inline Result reap_process(uint64_t process) noexcept{return syscall(7U,process);}
