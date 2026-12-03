@@ -207,9 +207,9 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::identity::initialize(&database);
  sosos::service::filesystem::InfoPayload info{};
  if(files.stat("/ACCOUNTS.DB",&info)){
-  if(info.type!=2U||info.size>sosos::identity::kAccountStoreMaxBytes){write_status("SOSOS: FAIL: existing account database metadata invalid\\n");return false;}
+  if(info.type!=2U||info.size>sosos::identity::kAccountStoreMaxBytes){write_status("SOSOS: FAIL: existing account database metadata invalid\n");return false;}
   uint8_t stored[sosos::identity::kAccountStoreMaxBytes]{};uint32_t handle=0U;
-  if(!files.open("/ACCOUNTS.DB",sosos::storage::ReadAccess,&handle)){write_status("SOSOS: FAIL: existing account database open\\n");return false;}
+  if(!files.open("/ACCOUNTS.DB",sosos::storage::ReadAccess,&handle)){write_status("SOSOS: FAIL: existing account database open\n");return false;}
   uint32_t offset=0U;bool read_ok=true;
   while(offset<info.size){
    uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
@@ -217,16 +217,16 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
    offset+=count;
   }
   const bool closed=files.close(handle);
-  if(!read_ok||!closed||!sosos::identity::decode(stored,info.size,&database)){write_status("SOSOS: FAIL: existing account database decode\\n");return false;}
+  if(!read_ok||!closed||!sosos::identity::decode(stored,info.size,&database)){write_status("SOSOS: FAIL: existing account database decode\n");return false;}
  }else{
   sosos::identity::StoredAccount guest{};
   guest.account={1U,sosos::identity::Role::Guest,0U,0U,0U,
    sosos::identity::default_permissions(sosos::identity::Role::Guest),{'g','u','e','s','t',0}};
-  if(!sosos::identity::upsert(&database,guest)){write_status("SOSOS: FAIL: seed account record\\n");return false;}
+  if(!sosos::identity::upsert(&database,guest)){write_status("SOSOS: FAIL: seed account record\n");return false;}
   uint8_t encoded[sosos::identity::kAccountStoreMaxBytes]{};uint32_t bytes=0U;
   if(!sosos::identity::encode(database,encoded,sizeof(encoded),&bytes)||
-     !files.create("/ACCOUNTS.DB",2U)){write_status("SOSOS: FAIL: create ACCOUNTS.DB\\n");return false;}
-  uint32_t handle=0U;if(!files.open("/ACCOUNTS.DB",sosos::storage::WriteAccess,&handle)){write_status("SOSOS: FAIL: open ACCOUNTS.DB for write\\n");return false;}
+     !files.create("/ACCOUNTS.DB",2U)){write_status("SOSOS: FAIL: create ACCOUNTS.DB\n");return false;}
+  uint32_t handle=0U;if(!files.open("/ACCOUNTS.DB",sosos::storage::WriteAccess,&handle)){write_status("SOSOS: FAIL: open ACCOUNTS.DB for write\n");return false;}
   uint32_t offset=0U;bool write_ok=true;
   while(offset<bytes){
    uint32_t amount=bytes-offset;if(amount>12U)amount=12U;
@@ -234,16 +234,16 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
    offset+=amount;
   }
   const bool closed=files.close(handle);
-  if(!write_ok||!closed){write_status("SOSOS: FAIL: write ACCOUNTS.DB chunks\\n");return false;}
+  if(!write_ok||!closed){write_status("SOSOS: FAIL: write ACCOUNTS.DB chunks\n");return false;}
   sosos::service::filesystem::InfoPayload created{};
-  if(!files.stat("/ACCOUNTS.DB",&created)||created.size!=bytes){write_status("SOSOS: FAIL: stat ACCOUNTS.DB after write\\n");return false;}
-  if(!sosos::identity::decode(encoded,bytes,&database)){write_status("SOSOS: FAIL: decode encoded account DB\\n");return false;}
+  if(!files.stat("/ACCOUNTS.DB",&created)||created.size!=bytes){write_status("SOSOS: FAIL: stat ACCOUNTS.DB after write\n");return false;}
+  if(!sosos::identity::decode(encoded,bytes,&database)){write_status("SOSOS: FAIL: decode encoded account DB\n");return false;}
  }
  sosos::service::filesystem::InfoPayload persisted{};
  if(!files.stat("/ACCOUNTS.DB",&persisted)||persisted.type!=2U||
-    persisted.size>sosos::identity::kAccountStoreMaxBytes){write_status("SOSOS: FAIL: account DB persisted file metadata\\n");return false;}
+    persisted.size>sosos::identity::kAccountStoreMaxBytes){write_status("SOSOS: FAIL: account DB persisted file metadata\n");return false;}
  uint8_t roundtrip[sosos::identity::kAccountStoreMaxBytes]{};uint32_t read_handle=0U;
- if(!files.open("/ACCOUNTS.DB",sosos::storage::ReadAccess,&read_handle)){write_status("SOSOS: FAIL: reopen ACCOUNTS.DB\\n");return false;}
+ if(!files.open("/ACCOUNTS.DB",sosos::storage::ReadAccess,&read_handle)){write_status("SOSOS: FAIL: reopen ACCOUNTS.DB\n");return false;}
  uint32_t read_offset=0U;bool roundtrip_ok=true;
  while(read_offset<persisted.size){
   uint32_t amount=persisted.size-read_offset;if(amount>24U)amount=24U;uint32_t count=0U;
@@ -254,10 +254,11 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  }
  const bool read_closed=files.close(read_handle);
  sosos::identity::AccountDatabase reloaded{};
- if(!roundtrip_ok||!read_closed||!sosos::identity::decode(roundtrip,persisted.size,&reloaded)){write_status("SOSOS: FAIL: reread or decode ACCOUNTS.DB\\n");return false;}
+ if(!roundtrip_ok||!read_closed||!sosos::identity::decode(roundtrip,persisted.size,&reloaded)){write_status("SOSOS: FAIL: reread or decode ACCOUNTS.DB\n");return false;}
  database=reloaded;
  const auto* guest=sosos::identity::find_username(database,"guest");
- if(guest==nullptr||guest->account.id!=1U||guest->account.enabled!=0U){write_status("SOSOS: FAIL: account DB guest record verification\\n");return false;}\n return true;
+ if(guest==nullptr||guest->account.id!=1U||guest->account.enabled!=0U){write_status("SOSOS: FAIL: account DB guest record verification\n");return false;}
+ return true;
 }
 bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
@@ -549,9 +550,9 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
     const auto waited=sosos::user::wait_process(static_cast<uint64_t>(desktop_handle));
     const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(desktop_handle));
     if(!waited.ok()||!reaped.ok()||reaped.value!=0){
-     write_status("SOSOS: WARN: dynamic desktop client exited with a nonzero status\\n");
+     write_status("SOSOS: WARN: dynamic desktop client exited with a nonzero status\n");
     }else{
-     write_status("SOSOS: PASS: Init observed and reaped the detached desktop client\\n");
+     write_status("SOSOS: PASS: Init observed and reaped the detached desktop client\n");
     }
     desktop_handle=0;
    }
