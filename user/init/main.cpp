@@ -300,7 +300,7 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
     !sosos::user::shared_info(request.shared_handle,&shared).ok()||
     shared.owner_pid!=sender_pid||shared.page_count!=1U||
     static_cast<uint64_t>(shared.page_count)*4096ULL<sizeof(sosos::desktop::LoginSecret)){
-  send_login_result(request.response_endpoint,header->request_id,-1);return true;
+  send_login_result(request.response_endpoint,header->request_id,-1,response_operation);return true;
  }
  sosos::desktop::LoginSecret secret{};
  const auto* source=reinterpret_cast<const volatile uint8_t*>(static_cast<uintptr_t>(input_base));
