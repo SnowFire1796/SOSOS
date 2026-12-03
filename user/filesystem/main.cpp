@@ -115,6 +115,9 @@ bool fat_create(void* context,const char* path,uint32_t type) noexcept {
  if(context==nullptr||type>1U)return false;auto& volume=*static_cast<sosos::storage::fat32::Volume*>(context);
  return type==0U?volume.create_directory(path):volume.create_file(path);
 }
+bool fat_replace(void* context,const char* path,const void* input,uint32_t bytes) noexcept {
+ return context!=nullptr&&static_cast<sosos::storage::fat32::Volume*>(context)->write_file(path,input,bytes);
+}
 bool fat_remove(void* context,const char* path) noexcept {
  if(context==nullptr)return false;auto& volume=*static_cast<sosos::storage::fat32::Volume*>(context);
  return volume.remove_file(path)||volume.remove_directory(path);
@@ -140,7 +143,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(!filesystem.mount(block,0U))return 47;
  sosos::storage::RamFs<8U,256U,15U> ramfs;
  sosos::storage::Vfs vfs(generation);
- const sosos::storage::FileSystemOps fat_ops{fat_stat,fat_read,fat_write,fat_list,fat_create,fat_remove};
+ const sosos::storage::FileSystemOps fat_ops{fat_stat,fat_read,fat_write,fat_list,fat_create,fat_remove,fat_replace};
  const auto ram_ops=sosos::storage::ramfs_operations<8U,256U,15U>();
  if(!vfs.mount("/",&filesystem,fat_ops)||!vfs.mount("/tmp",&ramfs,ram_ops))return 48;
  // Startup is read-only with respect to the persistent volume.
