@@ -23,9 +23,9 @@ uint32_t pages_for(uint64_t pixels) noexcept {
  return pages>2048ULL?0U:static_cast<uint32_t>(pages);
 }
 uint64_t parse_handle(const char* text) noexcept {
- if(text==nullptr||text[0]=='\\0')return 0U;
+ if(text==nullptr||text[0]=='\0')return 0U;
  uint64_t value=0U;
- for(uint32_t i=0U;text[i]!='\\0';++i){
+ for(uint32_t i=0U;text[i]!='\0';++i){
   if(text[i]<'0'||text[i]>'9')return 0U;
   const uint64_t digit=static_cast<uint64_t>(text[i]-'0');
   if(value>(UINT64_MAX-digit)/10U)return 0U;
@@ -34,7 +34,7 @@ uint64_t parse_handle(const char* text) noexcept {
  return value;
 }
 void diagnostic(const char* text) noexcept {
- uint32_t length=0U;while(text[length]!='\\0')++length;
+ uint32_t length=0U;while(text[length]!='\0')++length;
  (void)sosos::user::console_write(text,length);
 }
 bool reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t status,
