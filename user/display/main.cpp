@@ -105,7 +105,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))continue;
   const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
   if(header->version!=sosos::service::kProtocolVersion||
-     header->service!=static_cast<uint16_t>(sosos::service::Service::Display)||
+     header->service!=static_cast<uint16_t>(sosos::service::Service::Display)||header->status!=0||header->request_id==0U||
      static_cast<uint64_t>(header->payload_bytes)+sizeof(*header)!=static_cast<uint64_t>(received.value))continue;
   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Reserve)&&
      received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayReserve))){
