@@ -416,6 +416,18 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
     delay(100000U);
    }
   }
+  const auto display_live=sosos::user::process_status(static_cast<uint64_t>(display.handle),&exit_code);
+  if(display_live.ok()&&display_live.value==1){
+   reap_service(&display,&registry);
+   if(display_restarts>=3U){write_status("SOSOS: WARN: display restart budget exhausted\\n");for(;;)delay(10000U);}
+   ++display_restarts;write_status("SOSOS: WARN: display service exited; restarting\\n");
+   while(!start_service(&display,sosos_display_service_start,static_cast<uint32_t>(display_end-display_start),
+          "display","SERVICE=display",static_cast<uint16_t>(sosos::service::Service::Display),static_cast<uint64_t>(manager.value),
+          0U,0U,0U,0U,&registry)){
+    if(++display_restarts>=3U){write_status("SOSOS: WARN: display restart budget exhausted\\n");for(;;)delay(10000U);}
+    delay(100000U);
+   }
+  }
   delay(10000U);
  }
 }
