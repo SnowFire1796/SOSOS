@@ -10,7 +10,7 @@ bool verifier_stub(void*,const uint8_t* password,uint32_t bytes,const char* phc,
 }
 int main(){
  using namespace sosos::identity;
- static constexpr char phc[]="$argon2id$v=19$m=32768,t=3,p=1$c2FsdHNhbHQ$YWJjZGVmZ2hpamtsbW5vcA";
+ static constexpr char phc[]="$argon2id$v=19$m=65536,t=3,p=1$c2FsdHNhbHQ$YWJjZGVmZ2hpamtsbW5vcA";
  AccountDatabase database{};initialize(&database);
  StoredAccount alice{};alice.account={42U,Role::Standard,1U,0U,0U,
   default_permissions(Role::Standard),{'a','l','i','c','e',0}};
