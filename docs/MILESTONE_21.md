@@ -17,7 +17,7 @@
 - [x] QEMU screenshot acceptance checks the Ring 3 Display Service output (minimum 800x600, accent stripe, and background pixels), paired with a serial marker emitted only after the present syscall succeeds.
 - [x] QEMU Ring 3 parent/child shared-memory integration test: child writes to a kernel-granted shared page, unauthorized child revocation is denied, parent verifies data and revokes the mapping.
 
-The supervised Display Service now owns two shared-memory-backed surfaces and composes them in Ring 3. It presents through a kernel-mediated syscall: only Init (PID 1) can delegate the capability, user pointers are range-checked and copied row-by-row, and the physical framebuffer remains kernel-only. The current service has one built-in surface; dynamic client grants, multi-client lifecycle, and Input-to-Display routing remain open. Composition currently redraws every visible surface in stable z-order; damage is tracked but not yet used for incremental repaint.
+The supervised Display Service now owns two shared-memory-backed surfaces and composes them in Ring 3. It presents through a kernel-mediated syscall: only the kernel-registered Init supervisor can delegate the capability, user pointers are range-checked and copied row-by-row, and the physical framebuffer remains kernel-only. The current service has one built-in surface; dynamic client grants, multi-client lifecycle, and Input-to-Display routing remain open. Composition currently redraws every visible surface in stable z-order; damage is tracked but not yet used for incremental repaint.
 
 ## M21.2 — UI framework and input abstraction
 - [x] UI value types, theme primitives, widget kinds, event vocabulary, and deterministic flex layout.
