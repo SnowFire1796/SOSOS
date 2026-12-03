@@ -11,7 +11,7 @@ inline bool is_account_database_path(const char* path,uint32_t capacity) noexcep
     static constexpr char expected[]="ACCOUNTS.DB";
     if(path==nullptr||capacity==0U)return false;
     uint32_t length=0U;
-    while(length<capacity&&path[length]!='\\0')++length;
+    while(length<capacity&&path[length]!='\0')++length;
     if(length==capacity)return false;
 
     uint32_t cursor=0U;
