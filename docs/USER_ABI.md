@@ -87,7 +87,7 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 ## Scope and limitations
 
 - x86-64 BIOS prototype only; no ARM64, RISC-V, or UEFI implementation.
-- Process and address-space tables grow dynamically from initial capacities of four and eight; mapping records grow dynamically. The scheduler grows from 16 initial slots and is bounded by 16,384 guarded kernel-stack slots. IPC endpoint and grant tables grow from initial capacities of eight and 16; the per-process grant quota remains four, and each endpoint retains four sender and four receiver waiters.
+- Process and address-space tables grow dynamically from initial capacities of four and eight; mapping records grow dynamically. The scheduler grows from 16 initial slots and is bounded by 16,384 guarded kernel-stack slots. IPC endpoint and grant tables grow from initial capacities of eight and 16; the per-process grant quota is 64, and each endpoint retains four sender and four receiver waiters.
 - User mappings are restricted to the 64–65 GiB window; there is no general virtual-memory layout, demand paging, COW, or shared-memory IPC.
 - ProcessSpawn is a legacy raw-image path. ProcessSpawnSos loads the fixed-layout x86-64 .sos v1 format, creates argv/envp and a minimal auxiliary vector, and starts at its declared entry point. Init can load a disk-backed .sos image through FileSystem IPC. There is no ELF, relocation, PIE, dynamic linker, or shared-library support.
 - FAT32 is 8.3-only with bounded directory chains and limited write semantics. /tmp is a small volatile RAMFS. No journaling or power-loss recovery is provided.
