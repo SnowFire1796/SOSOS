@@ -53,7 +53,7 @@ for marker in \
   'SOSOS: PASS: Console denied direct storage access' \
   'SOSOS: PASS: Console denied direct keyboard access' \
   'SOSOS: PASS: Console denied direct mouse access' \
-  'SOSOS: PASS: Ring 3 input service started with delegated keyboard capability' \
+  'SOSOS: PASS: Ring 3 input service started with dynamic client registration and focus routing' \
   'SOSOS: PASS: Ring 3 input service forwarded USB mouse report' \
   'SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC' \
   'SOSOS: PASS: untrusted Ring 3 process denied display info, grant, and presentation' \
