@@ -170,7 +170,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       }else if(pending_logout){
        session_locked=false;login_success=false;create_mode=false;password_focus=false;
        username_length=0U;password_length=0U;
-       for(auto& byte:username)byte='\\0';for(auto& byte:password)byte=0U;
+       for(auto& byte:username)byte='\0';for(auto& byte:password)byte=0U;
        login_status="ENTER YOUR CREDENTIALS";
       }
      }else login_status="SESSION ACTION FAILED";
@@ -237,7 +237,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       else if(key==9U&&!session_locked&&!session_pending){password_focus=!password_focus;(void)request_redraw();}
       else if(key==8U){
        if(password_focus&&password_length!=0U)password[--password_length]=0U;
-       else if(!password_focus&&username_length!=0U)username[--username_length]='\\0';
+       else if(!password_focus&&username_length!=0U)username[--username_length]='\0';
        (void)request_redraw();
       }else if(key==10U&&!session_pending){
        if(!password_focus){password_focus=true;login_status="ENTER PASSWORD";}
@@ -274,7 +274,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        else if(!session_locked&&!password_focus&&username_length+1U<sizeof(username)){
         char value=static_cast<char>(key);
         if(value>='A'&&value<='Z')value=static_cast<char>(value-'A'+'a');
-        username[username_length++]=value;username[username_length]='\\0';
+        username[username_length++]=value;username[username_length]='\0';
        }
        (void)request_redraw();
       }
