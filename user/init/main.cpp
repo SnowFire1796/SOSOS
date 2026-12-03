@@ -209,8 +209,7 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  sosos::user_abi::SharedInfo shared{};
  constexpr uint64_t input_base=64ULL*1024ULL*1024ULL*1024ULL+192ULL*1024ULL*1024ULL;
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
- if(!sosos::user::shared_grant(request.shared_handle,static_cast<uint32_t>(sosos::user::process_self_id().value)).ok()||
-    !sosos::user::shared_map(request.shared_handle,0U,input_base,permissions).ok()||
+ if(!sosos::user::shared_map(request.shared_handle,0U,input_base,permissions).ok()||
     !sosos::user::shared_info(request.shared_handle,&shared).ok()||
     shared.owner_pid!=sender_pid||shared.page_count==0U||
     static_cast<uint64_t>(shared.page_count)*4096ULL<sizeof(sosos::desktop::LoginSecret)){
@@ -495,6 +494,10 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: persistent account database load/create/validation\n");return 63;
  }
  write_status("SOSOS: PASS: persistent account database serialization and FAT32 storage\n");
+ if(!initialize_authentication_memory())
+  write_status("SOSOS: WARN: Argon2id authentication scratch unavailable; graphical login will fail closed\n");
+ else
+  write_status("SOSOS: PASS: Argon2id verifier scratch reserved in isolated shared memory\n");
  write_status("SOSOS: PASS: VFS longest-prefix /tmp RAMFS mount and file operations\n");
  if(!filesystem_restart_test(&filesystem,&registry,static_cast<uint64_t>(manager.value),
     static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),
@@ -602,6 +605,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, and display services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
+  if(desktop_handle!=0&&desktop_pid!=0U)
+   (void)handle_login_request(static_cast<uint64_t>(manager.value),desktop_pid,desktop_handle);
   const auto fs_live=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
   if(fs_live.ok()&&fs_live.value==1){
    reap_service(&filesystem,&registry);
