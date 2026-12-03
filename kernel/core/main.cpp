@@ -9,6 +9,7 @@
 #include "sosos/storage_service.hpp"
 #include "sosos/sos_image.hpp"
 #include "sosos/usb_uhci.hpp"
+#include "sosos/graphics.hpp"
 
 extern "C" const uint8_t sosos_init_image_start[];
 extern "C" const uint8_t sosos_init_image_end[];
@@ -176,6 +177,11 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     sosos::serial_write("SOSOS: PASS: PS/2 keyboard controller and IRQ1 input path initialized\n");
     sosos::serial_write("SOSOS: PASS: IDT IST assignments validated\n");
     sosos::serial_write("SOSOS: initializing dynamic VMM\n");
+    // Capture the BootInfo framebuffer descriptor before VMM removes the low identity map.
+    if (!sosos::graphics::initialize(*info)) {
+        sosos::serial_write("SOSOS: FATAL: invalid framebuffer descriptor\n");
+        sosos::halt_forever();
+    }
     if (!sosos::vmm_init()) {
         sosos::serial_write("SOSOS: FATAL: dynamic VMM initialization failed\n");
         sosos::halt_forever();
@@ -186,6 +192,8 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
         sosos::halt_forever();
     }
     sosos::serial_write("SOSOS: PASS: dynamic VMM map/unmap, W^X, NX and page-fault recovery\n");
+    sosos::graphics::draw_core_desktop();
+    sosos::serial_write("SOSOS: PASS: VBE framebuffer initialized and core desktop rendered\n");
 
     if(sosos::usb_uhci_init()){
         sosos::serial_write("SOSOS: PASS: PCI UHCI USB host controller initialized\n");
