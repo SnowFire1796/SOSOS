@@ -76,7 +76,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!object.ok()||object.value==0)return 17;
  const uint64_t shared_handle=static_cast<uint64_t>(object.value);
  if(!sosos::user::shared_map(shared_handle,0U,local_base,permissions).ok()||
-    !sosos::user::shared_map(shared_handle,display_pid,reserve_reply.mapping_base,permissions).ok()){
+    !sosos::user::shared_grant(shared_handle,display_pid).ok()){
   (void)sosos::user::shared_revoke(shared_handle);return 18;
  }
  auto* pixel=reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(local_base));
