@@ -314,6 +314,13 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
                   static_cast<uint64_t>(kErrorFault);
         return frame;
     }
+    case user_abi::Syscall::ProcessAlive: {
+        if(!process_has_display_access(pid)||frame->rdi==0U||frame->rdi>UINT32_MAX){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        frame->rax=process_exists(static_cast<uint32_t>(frame->rdi))?1U:0U;
+        return frame;
+    }
     case user_abi::Syscall::SharedGrant: {
         if(frame->rsi>UINT32_MAX||!address_space_shared_grant(frame->rdi,pid,static_cast<uint32_t>(frame->rsi))){
             frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
