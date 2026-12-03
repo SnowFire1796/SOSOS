@@ -525,6 +525,19 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
     delay(100000U);
    }
   }
+  if(desktop_handle!=0){
+   const auto desktop_live=sosos::user::process_status(static_cast<uint64_t>(desktop_handle),&exit_code);
+   if(desktop_live.ok()&&desktop_live.value==1){
+    const auto waited=sosos::user::wait_process(static_cast<uint64_t>(desktop_handle));
+    const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(desktop_handle));
+    if(!waited.ok()||!reaped.ok()||reaped.value!=0){
+     write_status("SOSOS: WARN: dynamic desktop client exited with a nonzero status\\n");
+    }else{
+     write_status("SOSOS: PASS: Init observed and reaped the detached desktop client\\n");
+    }
+    desktop_handle=0;
+   }
+  }
   const auto display_live=sosos::user::process_status(static_cast<uint64_t>(display.handle),&exit_code);
   if(display_live.ok()&&display_live.value==1){
    reap_service(&display,&registry);
