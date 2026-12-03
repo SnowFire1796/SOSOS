@@ -35,7 +35,7 @@ void handle_control(uint64_t control,sosos::input::Router<sosos::desktop::kMaxCl
  if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))return;
  const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
  if(header->version!=sosos::service::kProtocolVersion||
-    header->service!=static_cast<uint16_t>(sosos::service::Service::Input)||
+    header->service!=static_cast<uint16_t>(sosos::service::Service::Input)||header->status!=0||header->request_id==0U||
     static_cast<uint64_t>(header->payload_bytes)+sizeof(*header)!=static_cast<uint64_t>(received.value))return;
  if(header->operation==static_cast<uint16_t>(sosos::desktop::InputOperation::Register)&&
     received.value==static_cast<int64_t>(sizeof(sosos::desktop::InputRegister))){
