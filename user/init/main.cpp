@@ -22,7 +22,7 @@ void delay(uint32_t iterations) noexcept;
 constexpr uint8_t kSendRight=1U;
 constexpr uint8_t kReceiveRight=2U;
 struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;uint16_t service_id; };
-uint8_t sample_image[4096U];
+uint8_t sample_image[32768U];
 uint32_t sample_image_size=0U;
 uint32_t decimal(char* output,uint64_t value) noexcept {
  char reverse[24];uint32_t count=0U;
