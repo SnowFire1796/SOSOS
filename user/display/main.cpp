@@ -1,5 +1,6 @@
 #include "sosos/runtime.hpp"
 #include "sosos/service_protocol.hpp"
+#include "sosos/desktop_protocol.hpp"
 #include "sosos/software_renderer.hpp"
 #include "sosos/display_service.hpp"
 #include "sosos/vmm_paging.hpp"
@@ -7,112 +8,164 @@
 
 namespace {
 constexpr uint64_t kCanvasBase=64ULL*1024ULL*1024ULL*1024ULL+64ULL*1024ULL*1024ULL;
-constexpr uint64_t kWindowBase=kCanvasBase+16ULL*1024ULL*1024ULL;
 constexpr uint64_t kPermissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
-
+struct ClientSlot {
+ bool reserved;bool attached;uint16_t reserved16;
+ uint32_t owner_pid;uint32_t width;uint32_t height;uint32_t stride;
+ uint32_t pages;uint64_t mapping_base;uint64_t shared_handle;
+ sosos::display::Handle surface;
+};
 uint32_t pages_for(uint64_t pixels) noexcept {
-    if(pixels==0U||pixels>1920ULL*1080ULL)return 0U;
-    const uint64_t bytes=pixels*sizeof(uint32_t);
-    const uint64_t pages=(bytes+4095ULL)/4096ULL;
-    return pages>2048ULL?0U:static_cast<uint32_t>(pages);
+ if(pixels==0U||pixels>1920ULL*1080ULL)return 0U;
+ const uint64_t bytes=pixels*sizeof(uint32_t);
+ const uint64_t pages=(bytes+4095ULL)/4096ULL;
+ return pages>2048ULL?0U:static_cast<uint32_t>(pages);
+}
+uint64_t parse_handle(const char* text) noexcept {
+ if(text==nullptr||text[0]=='\\0')return 0U;
+ uint64_t value=0U;
+ for(uint32_t i=0U;text[i]!='\\0';++i){
+  if(text[i]<'0'||text[i]>'9')return 0U;
+  const uint64_t digit=static_cast<uint64_t>(text[i]-'0');
+  if(value>(UINT64_MAX-digit)/10U)return 0U;
+  value=value*10U+digit;
+ }
+ return value;
 }
 void diagnostic(const char* text) noexcept {
-    uint32_t length=0U;while(text[length]!='\0')++length;
-    (void)sosos::user::console_write(text,length);
+ uint32_t length=0U;while(text[length]!='\\0')++length;
+ (void)sosos::user::console_write(text,length);
+}
+bool reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t status,
+           uint32_t slot,uint64_t base) noexcept {
+ if(endpoint==0U)return false;
+ const sosos::desktop::DisplayReply response{
+  {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
+   operation,request_id,static_cast<uint32_t>(sizeof(sosos::desktop::DisplayReply)-sizeof(sosos::service::MessageHeader)),status},
+  status,slot,base};
+ return sosos::user::ipc_send(endpoint,&response,static_cast<uint32_t>(sizeof(response))).ok();
 }
 bool send_hello(uint64_t manager) noexcept {
-    const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
-        static_cast<uint16_t>(sosos::service::Service::Display),
-        static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
-    for(uint32_t attempt=0U;attempt<100000U;++attempt){
-        if(sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())return true;
-        (void)sosos::user::yield();
-    }
-    return false;
+ const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
+  static_cast<uint16_t>(sosos::service::Service::Display),
+  static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
+ for(uint32_t attempt=0U;attempt<100000U;++attempt){
+  if(sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())return true;
+  (void)sosos::user::yield();
+ }
+ return false;
 }
 }
-
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
-    if(argc<2U)return 20;
-    uint64_t manager=0U;
-    for(uint32_t i=0U;argv[1][i]!='\0';++i){
-        if(argv[1][i]<'0'||argv[1][i]>'9')return 21;
-        const uint64_t digit=static_cast<uint64_t>(argv[1][i]-'0');
-        if(manager>(UINT64_MAX-digit)/10U)return 21;
-        manager=manager*10U+digit;
-    }
-    if(manager==0U)return 21;
-
-    sosos::user_abi::DisplayInfo info{};
-    if(!sosos::user::display_info(&info).ok()||info.format!=1U||
-       info.width<800U||info.height<600U||info.width>1920U||info.height>1080U||
-       info.stride_pixels<info.width)return 22;
-    const uint64_t canvas_pixels=static_cast<uint64_t>(info.stride_pixels)*info.height;
-    const uint32_t canvas_pages=pages_for(canvas_pixels);
-    const uint32_t window_width=info.width*3U/4U;
-    const uint32_t window_height=info.height*3U/5U;
-    const uint32_t window_pages=pages_for(static_cast<uint64_t>(window_width)*window_height);
-    if(canvas_pages==0U||window_pages==0U)return 23;
-
-    const auto canvas_object=sosos::user::shared_create(canvas_pages);
-    if(!canvas_object.ok()||canvas_object.value==0)return 24;
-    const uint64_t canvas_handle=static_cast<uint64_t>(canvas_object.value);
-    const auto window_object=sosos::user::shared_create(window_pages);
-    if(!window_object.ok()||window_object.value==0){
-        (void)sosos::user::shared_revoke(canvas_handle);return 25;
-    }
-    const uint64_t window_handle=static_cast<uint64_t>(window_object.value);
-    if(!sosos::user::shared_map(canvas_handle,0U,kCanvasBase,kPermissions).ok()||
-       !sosos::user::shared_map(window_handle,0U,kWindowBase,kPermissions).ok()){
-        (void)sosos::user::shared_revoke(window_handle);
-        (void)sosos::user::shared_revoke(canvas_handle);return 26;
-    }
-
-    auto* canvas_pixels_ptr=reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(kCanvasBase));
-    auto* window_pixels_ptr=reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(kWindowBase));
-    sosos::render::Surface canvas{canvas_pixels_ptr,static_cast<uint64_t>(canvas_pages)*1024ULL,
-        info.width,info.height,info.stride_pixels};
-    sosos::render::Surface window{window_pixels_ptr,static_cast<uint64_t>(window_pages)*1024ULL,
-        window_width,window_height,window_width};
-    const uint32_t background=0xFF141926U,panel=0xFF1F2738U,light=0xFF2C374CU;
-    const uint32_t accent=0xFF7497FFU,white=0xFFEFF3FAU,muted=0xFFA3B1C7U,dark=0xFF0E131EU;
-    if(!sosos::render::fill_rect(canvas,{0,0,info.width,info.height},background)||
-       !sosos::render::fill_rect(canvas,{0,0,info.width,42U},panel)||
-       !sosos::render::fill_rect(canvas,{0,0,5U,info.height},accent)||
-       !sosos::render::fill_rect(window,{0,0,window_width,window_height},panel)||
-       !sosos::render::fill_rect(window,{0,0,window_width,38U},light)||
-       !sosos::render::fill_rect(window,{0,0,4U,window_height},accent)){
-        (void)sosos::user::shared_revoke(window_handle);
-        (void)sosos::user::shared_revoke(canvas_handle);return 27;
-    }
-    (void)sosos::render::draw_text(canvas,24,14,"SOSOS DISPLAY SERVICE",white,1U);
-    (void)sosos::render::draw_text(canvas,static_cast<int32_t>(info.width)-190,16,"M21 / RING 3",muted,1U);
-    (void)sosos::render::fill_rect(window,{8,46,window_width-16U,window_height-54U},dark);
-    (void)sosos::render::draw_text(window,20,13,"DISPLAY SERVICE ONLINE",white,2U);
-    (void)sosos::render::draw_text(window,28,82,"SHARED SURFACE COMPOSITION",white,1U);
-    (void)sosos::render::draw_text(window,28,108,"KERNEL-MEDIATED PRESENT",muted,1U);
-    (void)sosos::render::draw_text(window,28,134,"NO USER FRAMEBUFFER MAPPING",accent,1U);
-
-    const auto self=sosos::user::process_self_id();
-    if(!self.ok()||self.value<=0||self.value>UINT32_MAX){
-        (void)sosos::user::shared_revoke(window_handle);
-        (void)sosos::user::shared_revoke(canvas_handle);return 28;
-    }
-    sosos::display::Server<4U> server;
-    sosos::display::Handle window_surface{};
-    if(!server.create(static_cast<uint32_t>(self.value),window,&window_surface)||
-       !server.set_z_order(static_cast<uint32_t>(self.value),window_surface,10U)||
-       !server.set_position(static_cast<uint32_t>(self.value),window_surface,
-          static_cast<int32_t>((info.width-window_width)/2U),
-          static_cast<int32_t>((info.height-window_height)/2U))||
-       !server.damage(static_cast<uint32_t>(self.value),window_surface,
-          {0,0,window_width,window_height})||
-       !server.compose(canvas)||
-       !sosos::user::display_present(canvas.pixels,canvas.width,canvas.height,canvas.stride).ok()){
-        (void)sosos::user::shared_revoke(window_handle);
-        (void)sosos::user::shared_revoke(canvas_handle);return 29;
-    }
-    if(!send_hello(manager))return 30;
-    diagnostic("SOSOS: PASS: supervised Ring 3 Display Service composed shared surfaces and presented through the kernel capability path\n");
-    for(;;)(void)sosos::user::yield();
+ if(argc<3U)return 20;
+ const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]);
+ if(manager==0U||requests==0U)return 21;
+ sosos::user_abi::DisplayInfo info{};
+ if(!sosos::user::display_info(&info).ok()||info.format!=1U||
+    info.width<800U||info.height<600U||info.width>1920U||info.height>1080U||
+    info.stride_pixels<info.width)return 22;
+ const uint64_t canvas_pixels=static_cast<uint64_t>(info.stride_pixels)*info.height;
+ const uint32_t canvas_pages=pages_for(canvas_pixels);
+ if(canvas_pages==0U)return 23;
+ const auto canvas_object=sosos::user::shared_create(canvas_pages);
+ if(!canvas_object.ok()||canvas_object.value==0)return 24;
+ const uint64_t canvas_handle=static_cast<uint64_t>(canvas_object.value);
+ if(!sosos::user::shared_map(canvas_handle,0U,kCanvasBase,kPermissions).ok()){
+  (void)sosos::user::shared_revoke(canvas_handle);return 25;
+ }
+ auto* pixels=reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(kCanvasBase));
+ sosos::render::Surface canvas{pixels,static_cast<uint64_t>(canvas_pages)*1024ULL,
+  info.width,info.height,info.stride_pixels};
+ sosos::display::Server<sosos::desktop::kMaxClients> server;
+ ClientSlot slots[sosos::desktop::kMaxClients]{};
+ auto redraw=[&]() noexcept -> bool {
+  if(!sosos::render::fill_rect(canvas,{0,0,info.width,info.height},0xFF141926U)||
+     !sosos::render::fill_rect(canvas,{0,0,info.width,42U},0xFF1F2738U)||
+     !sosos::render::fill_rect(canvas,{0,0,5U,info.height},0xFF7497FFU)||
+     !sosos::render::draw_text(canvas,24,14,"SOSOS DISPLAY SERVICE",0xFFEFF3FAU,1U))return false;
+  return server.compose(canvas)&&
+   sosos::user::display_present(canvas.pixels,canvas.width,canvas.height,canvas.stride).ok();
+ };
+ if(!redraw())return 26;
+ if(!send_hello(manager))return 27;
+ diagnostic("SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC\n");
+ for(;;){
+  alignas(8) uint8_t packet[64U]{};
+  uint32_t sender=0U;
+  const auto received=sosos::user::ipc_receive_from(requests,packet,sizeof(packet),&sender);
+  if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))continue;
+  const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
+  if(header->version!=sosos::service::kProtocolVersion||
+     header->service!=static_cast<uint16_t>(sosos::service::Service::Display)||
+     static_cast<uint64_t>(header->payload_bytes)+sizeof(*header)!=static_cast<uint64_t>(received.value))continue;
+  if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Reserve)&&
+     received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayReserve))){
+   sosos::desktop::DisplayReserve request{};for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
+   const uint64_t bytes=static_cast<uint64_t>(request.stride)*request.height*sizeof(uint32_t);
+   uint32_t slot=0U;while(slot<sosos::desktop::kMaxClients&&slots[slot].reserved)++slot;
+   const bool valid=sender!=0U&&request.response_endpoint!=0U&&request.width!=0U&&request.height!=0U&&
+    request.width<=1920U&&request.height<=1080U&&request.stride>=request.width&&
+    bytes<=sosos::desktop::kSurfaceStrideBytes&&pages_for(static_cast<uint64_t>(request.stride)*request.height)!=0U&&
+    request.x>=-1920&&request.x<=1920&&request.y>=-1080&&request.y<=1080&&slot<sosos::desktop::kMaxClients;
+   if(!valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-1U,UINT32_MAX,0U);continue;}
+   const uint64_t base=sosos::desktop::surface_base(slot);
+   slots[slot]={true,false,0U,sender,request.width,request.height,request.stride,0U,base,0U,{}};
+   if(!reply(request.response_endpoint,header->operation,header->request_id,0,slot,base))slots[slot]={};
+   continue;
+  }
+  if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Attach)&&
+     received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayAttach))){
+   sosos::desktop::DisplayAttach request{};for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
+   const bool slot_valid=request.slot<sosos::desktop::kMaxClients;
+   if(!slot_valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-1,request.slot,0U);continue;}
+   ClientSlot& slot=slots[request.slot];
+   sosos::user_abi::SharedInfo shared{};
+   const bool mapped=sosos::user::shared_info(request.shared_handle,&shared).ok();
+   const uint64_t required=static_cast<uint64_t>(request.stride)*request.height*sizeof(uint32_t);
+   const bool valid=slot.reserved&&!slot.attached&&slot.owner_pid==sender&&
+    request.mapping_base==slot.mapping_base&&request.width==slot.width&&request.height==slot.height&&
+    request.stride==slot.stride&&mapped&&shared.owner_pid==sender&&shared.mapping_base==slot.mapping_base&&
+    static_cast<uint64_t>(shared.page_count)*4096ULL>=required&&request.shared_handle!=0U;
+   if(!valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-2,request.slot,0U);continue;}
+   const sosos::render::Surface surface{reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(slot.mapping_base)),
+    static_cast<uint64_t>(shared.page_count)*1024ULL,slot.width,slot.height,slot.stride};
+   sosos::display::Handle handle{};
+   const bool created=server.create(sender,surface,&handle)&&server.set_position(sender,handle,0,0)&&
+    server.set_z_order(sender,handle,static_cast<uint32_t>(request.slot)+1U)&&
+    server.damage(sender,handle,{0,0,slot.width,slot.height});
+   if(!created){(void)reply(request.response_endpoint,header->operation,header->request_id,-3,request.slot,0U);continue;}
+   slot.attached=true;slot.pages=shared.page_count;slot.shared_handle=request.shared_handle;slot.surface=handle;
+   const bool presented=redraw();
+   (void)reply(request.response_endpoint,header->operation,header->request_id,presented?0:-4,request.slot,slot.mapping_base);
+   continue;
+  }
+  if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Move)&&
+     received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayControl))){
+   sosos::desktop::DisplayControl request{};for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
+   const bool valid=request.slot<sosos::desktop::kMaxClients&&slots[request.slot].reserved&&
+    slots[request.slot].attached&&slots[request.slot].owner_pid==sender;
+   const bool moved=valid&&server.set_position(sender,slots[request.slot].surface,request.x,request.y)&&
+    server.set_z_order(sender,slots[request.slot].surface,request.z_order)&&
+    server.damage(sender,slots[request.slot].surface,{0,0,slots[request.slot].width,slots[request.slot].height});
+   const bool presented=moved&&redraw();
+   (void)reply(request.response_endpoint,header->operation,header->request_id,presented?0:-1,request.slot,0U);
+   continue;
+  }
+  if((header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage)||
+      header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach))&&
+     received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayControl))){
+   sosos::desktop::DisplayControl request{};for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
+   const bool valid=request.slot<sosos::desktop::kMaxClients&&slots[request.slot].reserved&&
+    slots[request.slot].attached&&slots[request.slot].owner_pid==sender;
+   bool done=false;
+   if(valid&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage))
+    done=server.damage(sender,slots[request.slot].surface,{0,0,slots[request.slot].width,slots[request.slot].height})&&redraw();
+   if(valid&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)){
+    done=server.destroy(sender,slots[request.slot].surface);
+    if(done)slots[request.slot]={};
+    done=done&&redraw();
+   }
+   (void)reply(request.response_endpoint,header->operation,header->request_id,done?0:-1,request.slot,0U);
+  }
+ }
 }
