@@ -35,7 +35,7 @@ Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The I
 ## M21.3 — Accounts, sessions, and graphical login
 - [x] Account record type with role and explicit permission-bitmask policy.
 - [x] Session create/lock/unlock/end state machine with an external credential-verifier boundary.
-- [x] Versioned, bounded persistent account database at `/ACCOUNTS.DB`, stored through the Ring 3 FileSystem service with corruption detection, account uniqueness checks, and a host-tested external credential-verifier callback boundary.
+- [x] Versioned, bounded persistent account database at `/ACCOUNTS.DB`, stored through the Ring 3 FileSystem service with corruption detection, account uniqueness checks, bounded Argon2id PHC syntax/cost validation (8–32 MiB, 1–6 iterations, 1–4 lanes), and a host-tested external credential-verifier callback boundary.
 - [ ] Integration with a reviewed password-hash verifier (e.g. vetted Argon2id), secure salt generation, and interactive credential provisioning; no custom password hash or plaintext password storage.
 - [ ] Kernel-enforced capability-backed authorization and per-user file/process isolation.
 - [ ] Graphical login, session create/lock/logout, and multi-user lifecycle.
