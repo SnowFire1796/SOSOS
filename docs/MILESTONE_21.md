@@ -13,11 +13,11 @@
 - [x] Live Ring 3 Display Service uses bounded shared-memory canvas/window surfaces; surface pointers are derived from its own mapped objects, never supplied by an untrusted client.
 - [x] Kernel-mediated presentation syscall validates the delegated Display capability, dimensions, stride, user range, and copies each row to the kernel-owned framebuffer; physical framebuffer memory is never mapped into user space.
 - [x] Init supervises a Ring 3 Display Service, delegates its display capability, and requires a successful present before its Hello handshake.
-- [ ] Connect dynamic client-owned shared surfaces and focus-aware input routing to the Display Service; current composition has one built-in surface client.
+- [x] Dynamic client-owned shared surfaces: clients reserve bounded mapping slots, map their own shared-memory objects into the Display Service, attach/detach surfaces, move them, and request full-surface damage; owner exit revokes mappings and the compositor removes stale surfaces before composition.
 - [x] QEMU screenshot acceptance checks the Ring 3 Display Service output (minimum 800x600, accent stripe, and background pixels), paired with a serial marker emitted only after the present syscall succeeds.
 - [x] QEMU Ring 3 parent/child shared-memory integration test: child writes to a kernel-granted shared page, unauthorized child revocation is denied, parent verifies data and revokes the mapping.
 
-The supervised Display Service now owns two shared-memory-backed surfaces and composes them in Ring 3. It presents through a kernel-mediated syscall: only the kernel-registered Init supervisor can delegate the capability, user pointers are range-checked and copied row-by-row, and the physical framebuffer remains kernel-only. The current service has one built-in surface; dynamic client grants, multi-client lifecycle, and Input-to-Display routing remain open. Composition currently redraws every visible surface in stable z-order; damage is tracked but not yet used for incremental repaint.
+The supervised Display Service owns a shared-memory desktop canvas and supports up to 32 dynamically registered client surfaces. A client reserves a compositor slot, receives a bounded virtual mapping address, maps its own shared-memory object into the compositor address space, and attaches it. The server verifies the mapping through SharedInfo before dereferencing it. Move, damage, and detach requests are owner-checked. The kernel retains the physical framebuffer mapping and accepts only delegated presentation calls. Composition is still full-frame in stable z-order; incremental damage-region repaint is not implemented.
 
 ## M21.2 — UI framework and input abstraction
 - [x] UI value types, theme primitives, widget kinds, event vocabulary, and deterministic flex layout.
@@ -27,15 +27,16 @@ The supervised Display Service now owns two shared-memory-backed surfaces and co
 - [ ] Full text shaping, Unicode, BiDi/RTL/LTR, accessibility semantics, and font service.
 - [x] Bounded host-tested input-routing policy: per-client bounds/z-order, focus-directed key delivery, pointer hit testing, drag capture, and client teardown.
 - [x] Ring 3 Input service routes live keyboard and mouse events through the policy to the logical Console client over its existing IPC event channel.
-- [ ] Multi-client registration/focus management and per-client IPC routing integrated with the Display Service.
+- [x] Multi-client registration/focus management and per-client IPC routing: each application registers its bounds, z-order, and event endpoint with the Input Service; pointer hit-testing, click-to-focus, capture, key routing, and stale endpoint cleanup are live.
 - [ ] Generic HID, absolute touch, pen digitizer reports, and hot-plug.
 
-Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The live Ring 3 Input service uses one stable logical Console client; dynamic multi-client registration and Display Service integration are still open. Touch and pen support is protocol groundwork only.
+Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The Input Service handles a logical Console client and dynamically registered application clients. QEMU acceptance launches a real Ring 3 application, registers its display and input surfaces, clicks it to focus, and verifies a subsequent keyboard event reaches that process. Touch, pen, generic HID, and hot-plug remain intentionally deferred.
 
 ## M21.3 — Accounts, sessions, and graphical login
 - [x] Account record type with role and explicit permission-bitmask policy.
 - [x] Session create/lock/unlock/end state machine with an external credential-verifier boundary.
-- [ ] Persistent account database and integration with a reviewed password-hash verifier (e.g. a vetted Argon2id implementation); no custom password hash or plaintext credential storage.
+- [x] Versioned, bounded persistent account database at `/ACCOUNTS.DB`, stored through the Ring 3 FileSystem service with corruption detection, account uniqueness checks, and a host-tested external credential-verifier callback boundary.
+- [ ] Integration with a reviewed password-hash verifier (e.g. vetted Argon2id), secure salt generation, and interactive credential provisioning; no custom password hash or plaintext password storage.
 - [ ] Kernel-enforced capability-backed authorization and per-user file/process isolation.
 - [ ] Graphical login, session create/lock/logout, and multi-user lifecycle.
 - [ ] Interactive desktop shell, cursor, application launch, and recovery.
