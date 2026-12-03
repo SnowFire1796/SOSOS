@@ -324,7 +324,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         return frame;
     }
     case user_abi::Syscall::ProcessAlive: {
-        if((!process_has_display_access(pid)&&!process_has_storage_access(pid))||frame->rdi==0U||frame->rdi>UINT32_MAX){
+        if((!process_has_display_access(pid)&&!process_has_storage_access(pid)&&!process_has_input_access(pid))||frame->rdi==0U||frame->rdi>UINT32_MAX){
             frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
         }
         frame->rax=process_exists(static_cast<uint32_t>(frame->rdi))?1U:0U;
