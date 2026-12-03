@@ -201,7 +201,8 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  const auto received=sosos::user::ipc_receive_from(manager,packet,sizeof(packet),&sender_pid,0U);
  if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))return false;
  const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
- if(header->service!=static_cast<uint16_t>(sosos::service::Service::Shell)||
+ if(header->version!=sosos::service::kProtocolVersion||header->status!=0||header->request_id==0U||
+    header->service!=static_cast<uint16_t>(sosos::service::Service::Shell)||
     header->operation!=static_cast<uint16_t>(sosos::service::Operation::LoginSubmit)||
     header->payload_bytes!=sizeof(sosos::desktop::LoginSubmitPayload)||
     received.value!=static_cast<int64_t>(sizeof(sosos::service::MessageHeader)+sizeof(sosos::desktop::LoginSubmitPayload)))
@@ -217,7 +218,7 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
  if(!sosos::user::shared_map(request.shared_handle,0U,input_base,permissions).ok()||
     !sosos::user::shared_info(request.shared_handle,&shared).ok()||
-    shared.owner_pid!=sender_pid||shared.page_count==0U||
+    shared.owner_pid!=sender_pid||shared.page_count!=1U||
     static_cast<uint64_t>(shared.page_count)*4096ULL<sizeof(sosos::desktop::LoginSecret)){
   send_login_result(request.response_endpoint,header->request_id,-1);return true;
  }
