@@ -58,6 +58,7 @@ for marker in \
   'SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC' \
   'SOSOS: PASS: untrusted Ring 3 process denied display info, grant, and presentation' \
   'SOSOS: PASS: dynamic application registered shared surface with Display and Input services' \
+  'SOSOS: PASS: persistent account database serialization and FAT32 storage' \
   'SOSOS: PASS: Init launched dynamic Ring 3 desktop client' \
   'SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application' \
   'SOSOS: PASS: temporary manager capability revoked after Hello' \
