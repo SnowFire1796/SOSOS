@@ -40,7 +40,7 @@ bool account_database_path(const char* path) noexcept {
  }
  cursor+=static_cast<uint32_t>(sizeof(expected)-1U);
  while(path[cursor]=='/')++cursor;
- return path[cursor]=='\\0';
+ return path[cursor]=='\0';
 }
 bool remember_handle(uint32_t handle,uint32_t pid,uint32_t required_permission) noexcept {
  if(handle==0U||pid==0U)return false;
