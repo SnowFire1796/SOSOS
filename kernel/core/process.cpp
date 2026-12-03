@@ -534,6 +534,22 @@ AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept {
  uint32_t index=0U; ProcessSlot* process=nullptr;
  return decode(handle,&index,&process)?process->address_space:0U;
 }
+AddressSpaceHandle process_address_space_by_id(uint32_t pid) noexcept {
+ if(pid==0U)return 0U;
+ InterruptGuard guard;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&processes[i].process_id==pid&&!processes[i].exited)
+   return processes[i].address_space;
+ return 0U;
+}
+bool process_is_child_pid(uint32_t parent_pid,uint32_t child_pid) noexcept {
+ if(parent_pid==0U||child_pid==0U)return false;
+ InterruptGuard guard;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&processes[i].process_id==child_pid)
+   return processes[i].parent_pid==parent_pid&&!processes[i].exited;
+ return false;
+}
 bool process_write_memory(ProcessHandle handle,uint64_t destination,
                           const void* source,uint64_t length) noexcept {
  const AddressSpaceHandle space=process_address_space(handle);
