@@ -29,7 +29,7 @@
 - ProcessSpawn accepts a bounded raw in-memory image. ProcessSpawnSos validates and loads the fixed-layout native `.sos` v1 format with W^X segments and an argv/envp/auxv initial stack. ELF loading, relocations, PIE, shared libraries, and dynamic linking remain unimplemented.
 - Initial endpoint creation and grant administration remain kernel-managed; there is no general object-capability table or user grant-creation API.
 - The PMM selects the largest available power-of-two aligned buddy arena up to 1 GiB, with a 4 MiB minimum fallback. Buddy state storage scales with arena size. The kernel heap uses in-page slab metadata for seven 32–2048-byte classes plus page-granular large allocations; it has no fixed slab-descriptor table.
-- No per-process memory/CPU quotas, demand paging, COW, shared-memory IPC, or general resource-accounting policy.
+- No per-process memory/CPU quotas, demand paging, COW, or general resource-accounting policy. A bounded owner-scoped shared-memory capability API is implemented for explicit recipient mappings and the Ring 3 Display Service; it is not a generic shared-memory message transport.
 - Single CPU only. Local interrupt masking is not SMP-safe; no remote TLB shootdown or APIC/SMP scheduler.
 - Kernel faults, NMI, double fault, and machine check remain fatal. Only the tested synchronous CPL3 fault path is contained.
 
@@ -37,7 +37,7 @@
 
 1. ELF64 loading, relocations/PIE, shared libraries, and dynamic linking; the fixed-layout native `.sos` v1 loader and initial arguments/environment are implemented.
 2. General capability object handles, endpoint ownership, and user-space grant management.
-3. Per-process memory/CPU quotas, demand paging, COW, and shared-memory IPC.
+3. Per-process memory/CPU quotas, demand paging, COW, and general-purpose shared-memory transport beyond the current owner-scoped capability API.
 4. Shared-memory IPC and stronger backpressure/denial-of-service policy.
 5. SMP-safe locks, per-CPU entry stacks, and remote TLB shootdown.
 6. Broader fuzzing, sanitizer-backed host tests, and formal security review.
