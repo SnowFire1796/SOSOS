@@ -299,7 +299,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         const uint64_t permissions = frame->r10;
         if (target == 0U || (permissions & vmm::kUser) == 0U ||
             (permissions & vmm::kNoExecute) == 0U ||
-            !address_space_shared_map(frame->rdi, pid, target, frame->rdx, permissions)) {
+            !address_space_shared_map(frame->rdi,pid,target_pid,target,frame->rdx,permissions)) {
             frame->rax = static_cast<uint64_t>(kErrorDenied); return frame;
         }
         frame->rax = 0U; return frame;
@@ -313,6 +313,12 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=process_copy_to_user(frame->rsi,&info,sizeof(info))?0U:
                   static_cast<uint64_t>(kErrorFault);
         return frame;
+    }
+    case user_abi::Syscall::SharedGrant: {
+        if(frame->rsi>UINT32_MAX||!address_space_shared_grant(frame->rdi,pid,static_cast<uint32_t>(frame->rsi))){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        frame->rax=0U;return frame;
     }
     case user_abi::Syscall::SharedRevoke:
         frame->rax = address_space_shared_revoke(frame->rdi, pid) ? 0U :
