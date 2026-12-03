@@ -61,5 +61,6 @@ jobs:
             build/filesystem.sos
             build/storage.img
             build/serial.log
+            build/sosos.ppm
             build/qemu-debug.log
           if-no-files-found: ignore
