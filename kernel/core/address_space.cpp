@@ -801,7 +801,9 @@ bool address_space_shared_revoke(uint64_t shared_handle,uint32_t owner_pid) noex
         }
     }
     for (uint32_t i = 0U; i < shared->page_count; ++i) {
-        if (shared->frames[i] != 0U && !pmm_free_page(shared->frames[i])) return false;
+        if (shared->frames[i] == 0U) continue;
+        if (!pmm_free_page(shared->frames[i])) return false;
+        shared->frames[i] = 0U;
     }
     if (shared->frames != nullptr && !pmm_heap_release(shared->frames)) return false;
     shared->frames = nullptr;
