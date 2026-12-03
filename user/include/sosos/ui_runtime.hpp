@@ -7,9 +7,12 @@ inline constexpr uint32_t kWidgetVisible=1U<<0U;
 inline constexpr uint32_t kWidgetEnabled=1U<<1U;
 inline constexpr uint32_t kWidgetFocusable=1U<<2U;
 inline constexpr uint32_t kWidgetDirty=1U<<3U;
+enum class AccessibilityRole:uint8_t { None,Window,Group,Label,Button,TextField,List,ListItem,Image,Slider,Checkbox,Menu,MenuItem,Dialog };
+inline constexpr uint32_t kA11yDisabled=1U<<0U,kA11ySelected=1U<<1U,kA11yExpanded=1U<<2U,
+ kA11yChecked=1U<<3U,kA11yBusy=1U<<4U,kA11yHidden=1U<<5U;
 struct WidgetNode {
  uint32_t id;uint32_t parent;uint32_t first_child;uint32_t next_sibling;
- Rect bounds;WidgetKind kind;uint32_t flags;
+ Rect bounds;WidgetKind kind;uint32_t flags;AccessibilityRole accessibility_role;const char* accessible_name;const char* accessible_description;uint32_t accessibility_state;
 };
 struct WidgetTree {
  WidgetNode* nodes;uint32_t capacity;uint32_t count;uint32_t root;
@@ -47,7 +50,7 @@ inline bool create_widget(WidgetTree* tree,uint32_t parent_id,WidgetKind kind,
     kind>WidgetKind::ScrollView||tree->count>=tree->capacity)return false;
  WidgetNode* parent=find_widget(*tree,parent_id);if(parent==nullptr)return false;
  const uint32_t id=tree->count+1U;
- tree->nodes[id-1U]={id,parent_id,0U,0U,bounds,kind,flags|kWidgetDirty};
+ tree->nodes[id-1U]={id,parent_id,0U,0U,bounds,kind,flags|kWidgetDirty,AccessibilityRole::None,nullptr,nullptr,0U};
  if(parent->first_child==0U)parent->first_child=id;
  else{
   WidgetNode* sibling=find_widget(*tree,parent->first_child);
@@ -58,6 +61,26 @@ inline bool create_widget(WidgetTree* tree,uint32_t parent_id,WidgetKind kind,
   sibling->next_sibling=id;
  }
  ++tree->count;*id_out=id;return true;
+}
+inline bool set_accessibility(WidgetTree* tree,uint32_t id,AccessibilityRole role,
+                               const char* name,const char* description,
+                               uint32_t state) noexcept {
+ if(tree==nullptr||(static_cast<uint8_t>(role)>static_cast<uint8_t>(AccessibilityRole::Dialog))||
+    (state&~(kA11yDisabled|kA11ySelected|kA11yExpanded|kA11yChecked|kA11yBusy|kA11yHidden))!=0U||
+    (role!=AccessibilityRole::None&&name==nullptr))return false;
+ WidgetNode* node=find_widget(*tree,id);if(node==nullptr)return false;
+ node->accessibility_role=role;node->accessible_name=name;
+ node->accessible_description=description;node->accessibility_state=state;
+ node->flags|=kWidgetDirty;return true;
+}
+inline bool accessibility_snapshot(const WidgetTree& tree,uint32_t id,
+                                   AccessibilityRole* role,const char** name,
+                                   const char** description,uint32_t* state) noexcept {
+ const WidgetNode* node=find_widget(tree,id);
+ if(node==nullptr||role==nullptr||name==nullptr||description==nullptr||state==nullptr)return false;
+ if((node->flags&kWidgetVisible)==0U||(node->accessibility_state&kA11yHidden)!=0U)return false;
+ *role=node->accessibility_role;*name=node->accessible_name;
+ *description=node->accessible_description;*state=node->accessibility_state;return true;
 }
 inline bool contains(const Rect& r,int32_t x,int32_t y) noexcept {
  if(x<r.x||y<r.y)return false;
