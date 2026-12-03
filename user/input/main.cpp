@@ -5,6 +5,17 @@
 #include "sosos/input_router.hpp"
 #include <stdint.h>
 namespace {
+uint64_t parse_handle(const char* text) noexcept {
+ if(text==nullptr||text[0]=='\0')return 0U;
+ uint64_t value=0U;
+ for(uint32_t i=0U;text[i]!='\0';++i){
+  if(text[i]<'0'||text[i]>'9')return 0U;
+  const uint64_t digit=static_cast<uint64_t>(text[i]-'0');
+  if(value>(UINT64_MAX-digit)/10U)return 0U;
+  value=value*10U+digit;
+ }
+ return value;
+}
 void diagnostic(const char* text) noexcept {
  uint32_t size=0U;while(text[size]!='\0')++size;
  (void)sosos::user::console_write(text,size);
