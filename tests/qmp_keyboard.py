@@ -84,5 +84,14 @@ else:
     raise SystemExit("FAIL: focused keyboard event was not delivered to the registered application")
 time.sleep(0.3)
 command("screendump", {"filename": screenshot_path})
+command("send-key", {"keys": [{"type": "qcode", "data": "q"}], "hold-time": 400})
+deadline = time.monotonic() + 5.0
+while time.monotonic() < deadline:
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        if "SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory" in stream.read():
+            break
+    time.sleep(0.05)
+else:
+    raise SystemExit("FAIL: dynamic client did not detach and revoke its shared-memory surface")
 client.close()
-print("PASS: QMP injected help<Enter> through USB keyboard and relative motion through USB mouse")
+print("PASS: QMP exercised shell input, click-to-focus, application key delivery, and clean client teardown")
