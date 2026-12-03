@@ -47,7 +47,7 @@ bool require_path_permission(uint32_t pid,const char* path,bool write) noexcept 
  if(write&&account_database_path(path))return has_permission(pid,kManageUsers);
  return has_permission(pid,write?kWriteFiles:kReadFiles);
 }
-void reclaim_dead_handles() noexcept {
+void reclaim_dead_handles(sosos::storage::Vfs& vfs) noexcept {
  for(auto& owner:handle_owners)if(owner.handle!=0U){
   const auto alive=sosos::user::process_alive(owner.process_id);
   if(!alive.ok()||alive.value==0){
@@ -244,6 +244,6 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   default:break;
   }
   (void)reply(responses,header->operation,header->request_id,status,output,reply_bytes);
-  if((header->request_id&0x3FU)==0U)reclaim_dead_handles();
+  if((header->request_id&0x3FU)==0U)reclaim_dead_handles(vfs);
  }
 }
