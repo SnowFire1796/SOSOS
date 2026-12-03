@@ -179,7 +179,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      if(pending_secret_handle!=0U)(void)sosos::user::shared_revoke(pending_secret_handle);
      pending_secret_handle=0U;login_pending=false;
      if(result.status==0){login_success=true;session_locked=false;login_status=create_mode?"ACCOUNT CREATED":"LOGIN SUCCESSFUL";}
-     else{login_status=session_locked?"UNLOCK FAILED":"LOGIN FAILED";password_length=0U;for(auto& byte:password)byte=0U;}
+     else{login_status=session_locked?"UNLOCK FAILED":(create_mode?"ACCOUNT SETUP FAILED":"LOGIN FAILED");password_length=0U;for(auto& byte:password)byte=0U;}
      (void)request_redraw();
     }
    }else if(received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))){
