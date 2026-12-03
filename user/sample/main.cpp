@@ -1,6 +1,11 @@
 #include "sosos/runtime.hpp"
 #include <stdint.h>
 namespace {
+bool equal_text(const char* left,const char* right) noexcept {
+ if(left==nullptr||right==nullptr)return false;
+ uint32_t i=0U;while(left[i]!='\\0'&&left[i]==right[i])++i;
+ return left[i]==right[i];
+}
 uint64_t parse_decimal(const char* text) noexcept {
  if(text==nullptr||text[0]=='\0')return 0U;
  uint64_t value=0U;
@@ -14,15 +19,15 @@ uint64_t parse_decimal(const char* text) noexcept {
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
- if(argc==3U&&argv!=nullptr&&argv[1]!=nullptr&&argv[2]!=nullptr&&
-    argv[1][0]=='s'&&argv[1][1]=='h'&&argv[1][2]=='a'&&argv[1][3]=='r'&&
-    argv[1][4]=='e'&&argv[1][5]=='d'&&argv[1][6]=='-'&&argv[1][7]=='t'&&
-    argv[1][8]=='e'&&argv[1][9]=='s'&&argv[1][10]=='t'&&argv[1][11]=='\0'){
+ if(argc==4U&&argv!=nullptr&&equal_text(argv[1],"shared-test")){
   const uint64_t address=parse_decimal(argv[2]);
-  if(address==0U)return 2;
+  const uint64_t handle=parse_decimal(argv[3]);
+  if(address==0U||handle==0U)return 2;
   auto* shared=reinterpret_cast<volatile uint32_t*>(static_cast<uintptr_t>(address));
   shared[0]=0x534F534FU;
   shared[1]=0x4D323153U;
+  // A mapped child may write its granted pages, but cannot revoke its parent's object.
+  if(sosos::user::shared_revoke(handle).value!=-2)return 3;
   return 0;
  }
  static constexpr char message[]="SOSOS: PASS: disk-loaded sample application executed\n";
