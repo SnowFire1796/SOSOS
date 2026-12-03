@@ -15,7 +15,7 @@ bool block_write(void*,uint64_t lba,uint32_t count,const void* input) noexcept {
 }
 bool block_flush(void*) noexcept { return sosos::user::block_flush().ok(); }
 
-struct HandleOwner { uint32_t handle; uint32_t process_id; };
+struct HandleOwner { uint32_t handle; uint32_t process_id; uint32_t required_permission; };
 HandleOwner handle_owners[64U]{};
 constexpr uint32_t kReadFiles=1U<<0U;
 constexpr uint32_t kWriteFiles=1U<<1U;
@@ -35,14 +35,20 @@ bool account_database_path(const char* path) noexcept {
  }
  return true;
 }
-bool remember_handle(uint32_t handle,uint32_t pid) noexcept {
+bool remember_handle(uint32_t handle,uint32_t pid,uint32_t required_permission) noexcept {
  if(handle==0U||pid==0U)return false;
- for(auto& owner:handle_owners)if(owner.handle==0U){owner={handle,pid};return true;}
+ for(auto& owner:handle_owners)if(owner.handle==0U){owner={handle,pid,required_permission};return true;}
  return false;
 }
 bool owns_handle(uint32_t handle,uint32_t pid) noexcept {
  if(handle==0U||pid==0U)return false;
  for(const auto& owner:handle_owners)if(owner.handle==handle)return owner.process_id==pid;
+ return false;
+}
+bool handle_permission_allowed(uint32_t handle,uint32_t pid) noexcept {
+ for(const auto& owner:handle_owners)if(owner.handle==handle)
+  return owner.process_id==pid&&
+   (owner.required_permission==0U||has_permission(pid,owner.required_permission));
  return false;
 }
 void forget_handle(uint32_t handle) noexcept {
@@ -208,7 +214,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
       ((request->access&1U)!=0U&&!has_permission(sender_pid,kReadFiles)))break;
    const uint32_t handle=vfs.open(path,static_cast<uint8_t>(request->access));
    if(handle!=0U){
-    if(!remember_handle(handle,sender_pid)){(void)vfs.close(handle);break;}
+    if(!remember_handle(handle,sender_pid,account_database_path(path)?kManageUsers:0U)){(void)vfs.close(handle);break;}
     for(uint32_t j=0U;j<sizeof(handle);++j)output[j]=reinterpret_cast<const uint8_t*>(&handle)[j];
     status=0;reply_bytes=sizeof(handle);
    }
@@ -223,7 +229,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   case sosos::service::Operation::Read:{
    if(header->payload_bytes!=12U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::ReadRequest*>(buffer);
-   if(request->count>sosos::service::filesystem::kReadChunkBytes||!owns_handle(request->handle,sender_pid)||
+   if(request->count>sosos::service::filesystem::kReadChunkBytes||!owns_handle(request->handle,sender_pid)||!handle_permission_allowed(request->handle,sender_pid)||
       !has_permission(sender_pid,kReadFiles))break;
    uint32_t count=0U;
    if(vfs.read(request->handle,request->offset,output,request->count,&count)){status=0;reply_bytes=count;}
@@ -232,7 +238,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   case sosos::service::Operation::Write:{
    if(header->payload_bytes!=24U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::WriteRequest*>(buffer);
-   if(request->count>sosos::service::filesystem::kWriteChunkBytes||!owns_handle(request->handle,sender_pid)||
+   if(request->count>sosos::service::filesystem::kWriteChunkBytes||!owns_handle(request->handle,sender_pid)||!handle_permission_allowed(request->handle,sender_pid)||
       !has_permission(sender_pid,kWriteFiles))break;
    status=vfs.write(request->handle,request->offset,request->bytes,request->count)?0:-1;break;
   }
