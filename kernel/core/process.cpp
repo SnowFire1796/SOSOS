@@ -312,7 +312,7 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  const uint64_t stack_bytes=static_cast<uint64_t>(header.stack_pages)*vmm::kPageSize;
  bool ok=map_user_region(space,kSosTextBase,header.text_size,rw_user_nx,16U)&&
          map_user_region(space,kSosRodataBase,header.rodata_size,rw_user_nx,16U)&&
-         map_user_region(space,kSosDataBase,data_bytes,rw_user_nx,8U)&&
+         map_user_region(space,kSosDataBase,data_bytes,rw_user_nx,16U)&&
          map_user_region(space,kSosStackTop-stack_bytes,stack_bytes,rw_user_nx,12U);
  if(ok)ok=copy_image_region(space,kSosTextBase,image,header.text_offset,header.text_size)&&
           copy_image_region(space,kSosRodataBase,image,header.rodata_offset,header.rodata_size)&&
