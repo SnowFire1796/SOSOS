@@ -31,6 +31,7 @@ struct ProcessSlot {
 ProcessSlot* processes=nullptr;
 uint32_t process_capacity=0U;
 uint32_t current_slot=kNoCurrentProcess;
+uint32_t supervisor_pid=0U;
 uint32_t next_process_id=1U;
 bool ensure_process_capacity(uint32_t required) noexcept {
  if(required<=process_capacity)return true;
@@ -359,6 +360,7 @@ bool process_destroy(ProcessHandle handle) noexcept {
  for(uint32_t child=0U;child<process_capacity;++child)
   if(processes[child].used&&processes[child].parent_pid==process->process_id)
    processes[child].parent_pid=0U;
+ if(process->process_id==supervisor_pid)supervisor_pid=0U;
  process->used=false; process->cleanup_pending=false; process->display_access=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
  if(process->generation==0U) process->generation=1U;
  return true;
@@ -531,16 +533,18 @@ bool process_has_input_access(uint32_t process_id_value) noexcept {
   if(processes[i].used&&processes[i].process_id==process_id_value)return processes[i].input_access;
  return false;
 }
+bool process_set_supervisor(ProcessHandle handle) noexcept {
+ InterruptGuard guard;
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(supervisor_pid!=0U||!decode(handle,&index,&process)||process->parent_pid!=0U||
+    process->exited)return false;
+ supervisor_pid=process->process_id;return supervisor_pid!=0U;
+}
 bool process_grant_display(ProcessHandle handle,uint32_t caller_pid) noexcept {
  InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
- if(caller_pid==0U||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
- bool supervisor=false;
- for(uint32_t i=0U;i<process_capacity;++i){
-  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==caller_pid&&
-     processes[i].parent_pid==0U){supervisor=true;break;}
- }
- if(!supervisor)return false;
+ if(caller_pid==0U||caller_pid!=supervisor_pid||
+    !decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
  process->display_access=true;return true;
 }
 bool process_has_display_access(uint32_t process_id_value) noexcept {
