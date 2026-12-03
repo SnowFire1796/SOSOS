@@ -47,8 +47,9 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  const uint32_t display_pid=static_cast<uint32_t>(parse_decimal(argv[1]));
  const uint32_t input_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t display_requests=parse_decimal(argv[3]),input_control=parse_decimal(argv[4]),manager=parse_decimal(argv[5]);
- const uint32_t init_pid=static_cast<uint32_t>(parse_decimal(argv[6]));
- if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U||init_pid==0U)return 11;
+ const uint64_t init_pid_value=parse_decimal(argv[6]);
+ if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U||init_pid_value==0U||init_pid_value>UINT32_MAX)return 11;
+ const uint32_t init_pid=static_cast<uint32_t>(init_pid_value);
  const auto self=sosos::user::process_self_id();
  if(!self.ok()||self.value<=0||self.value>UINT32_MAX)return 12;
  const uint32_t client_id=static_cast<uint32_t>(self.value);
