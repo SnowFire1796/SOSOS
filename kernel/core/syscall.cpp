@@ -401,6 +401,47 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         }
         frame->rax=0U;return frame;
     }
+    case user_abi::Syscall::DisplayPresentRect: {
+        if(!process_has_display_access(pid)){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        const uint32_t screen_width=graphics::width(),screen_height=graphics::height();
+        if(screen_width==0U||screen_height==0U||screen_width>1920U||screen_height>1080U||
+           frame->rsi>UINT32_MAX||frame->rdx>UINT32_MAX||frame->r10==0U||frame->r10>1920U||
+           frame->r8==0U||frame->r8>1080U||frame->r9>4096U){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        const uint32_t x=static_cast<uint32_t>(frame->rsi);
+        const uint32_t y=static_cast<uint32_t>(frame->rdx);
+        const uint32_t width=static_cast<uint32_t>(frame->r10);
+        const uint32_t height=static_cast<uint32_t>(frame->r8);
+        const uint32_t stride=static_cast<uint32_t>(frame->r9);
+        if(stride<screen_width||x>screen_width||width>screen_width-x||
+           y>screen_height||height>screen_height-y){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        const uint64_t last_pixel=(static_cast<uint64_t>(y)+height-1U)*stride+
+                                  static_cast<uint64_t>(x)+width;
+        if(last_pixel>UINT64_MAX/sizeof(uint32_t)||
+           !user_abi::is_user_range(frame->rdi,last_pixel*sizeof(uint32_t))){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        uint32_t chunk[256U];
+        for(uint32_t row=0U;row<height;++row){
+            for(uint32_t column=0U;column<width;){
+                const uint32_t count=(width-column)>256U?256U:(width-column);
+                const uint64_t source_pixel=(static_cast<uint64_t>(y+row)*stride)+x+column;
+                const uint64_t source_offset=source_pixel*sizeof(uint32_t);
+                if(!process_copy_from_user(chunk,frame->rdi+source_offset,
+                                           static_cast<uint64_t>(count)*sizeof(uint32_t))||
+                   !graphics::present_span(y+row,x+column,chunk,count)){
+                    frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+                }
+                column+=count;
+            }
+        }
+        frame->rax=0U;return frame;
+    }
 case user_abi::Syscall::IpcSend:
     case user_abi::Syscall::IpcSendTimed: {
         const bool timed=number==user_abi::Syscall::IpcSendTimed;
