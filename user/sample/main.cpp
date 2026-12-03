@@ -188,7 +188,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
     if(event.target_client==client_id&&sosos::input::valid(event.event)&&
        event.event.type==sosos::input::EventType::Key){
      const uint8_t key=event.event.ascii;
-     if(key=='q'&&(login_success||session_locked)&&!session_pending){
+     if((key=='q'||key=='Q')&&(login_success||session_locked)&&!session_pending){
       const sosos::desktop::SessionControlPayload payload{static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
       const sosos::service::MessageHeader header_request{
        sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
@@ -198,7 +198,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       if(sosos::user::ipc_send(login_endpoint,&request,static_cast<uint32_t>(sizeof(request))).ok()){
        session_pending=true;pending_logout=true;login_status="LOGGING OUT";(void)request_redraw();
       }else login_status="LOGOUT REQUEST FAILED";
-     }else if(key=='q'&&!login_success&&!session_locked&&!session_pending){
+     }else if((key=='q'||key=='Q')&&!login_success&&!session_locked&&!session_pending){
       sosos::desktop::InputUnregister unregister{
        {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Input),
         static_cast<uint16_t>(sosos::desktop::InputOperation::Unregister),4U,
@@ -220,7 +220,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       diagnostic("SOSOS: PASS: login client detached surfaces and revoked shared memory\n");
       return 0;
      }
-     if(key=='l'&&login_success&&!session_pending){
+     if((key=='l'||key=='L')&&login_success&&!session_pending){
       const sosos::desktop::SessionControlPayload payload{response_endpoint};
       const sosos::service::MessageHeader header_request{
        sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
