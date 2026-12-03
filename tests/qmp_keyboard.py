@@ -62,8 +62,6 @@ if not help_seen:
 command("input-send-event", {"events": [
     {"type": "rel", "data": {"axis": "x", "value": 120}},
     {"type": "rel", "data": {"axis": "y", "value": 110}},
-    {"type": "btn", "data": {"down": True, "button": "left"}},
-    {"type": "btn", "data": {"down": False, "button": "left"}},
 ]})
 deadline = time.monotonic() + 3.0
 while time.monotonic() < deadline:
@@ -73,6 +71,14 @@ while time.monotonic() < deadline:
     time.sleep(0.05)
 else:
     raise SystemExit("FAIL: QMP mouse motion did not reach the Ring 3 Input service")
+command("input-send-event", {"events": [
+    {"type": "btn", "data": {"down": True, "button": "left"}},
+]})
+time.sleep(0.2)
+command("input-send-event", {"events": [
+    {"type": "btn", "data": {"down": False, "button": "left"}},
+]})
+time.sleep(0.2)
 command("send-key", {"keys": [{"type": "qcode", "data": "z"}], "hold-time": 400})
 deadline = time.monotonic() + 5.0
 while time.monotonic() < deadline:
