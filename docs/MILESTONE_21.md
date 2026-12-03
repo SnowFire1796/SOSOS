@@ -44,6 +44,12 @@ Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The I
 - [ ] Graphical login, session create/lock/logout, and multi-user lifecycle.
 - [ ] Interactive desktop shell, cursor, application launch, and recovery.
 
+
+### Offline account provisioning
+Build the host-side provisioner with `make account-provisioner`, then create an account database using an interactive hidden-password prompt and the host OS CSPRNG:
+`build/account-provisioner <username> <admin|standard|guest> build/ACCOUNTS.DB`
+Embed it in the FAT32 image with `make ACCOUNT_DB=build/ACCOUNTS.DB`. The provisioner uses Argon2id v1.3 (64 MiB, 3 passes, one lane) and never accepts a password on the command line. The boot-time FileSystem smoke test validates and opens the supplied database.
+
 ## Security and performance requirements
 - Software rendering is the required baseline; GPU acceleration is not claimed.
 - Initial BIOS display target is at least 800x600. Applications use logical dimensions and scale-aware layout.
