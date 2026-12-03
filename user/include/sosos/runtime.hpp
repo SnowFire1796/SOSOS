@@ -33,6 +33,15 @@ inline Result shared_revoke(uint64_t handle) noexcept{return syscall(30U,handle)
 inline Result shared_info(uint64_t handle,user_abi::SharedInfo* info) noexcept{return syscall(35U,handle,reinterpret_cast<uint64_t>(info));}
 inline Result shared_grant(uint64_t handle,uint32_t target_pid) noexcept{return syscall(36U,handle,target_pid);}
 inline Result process_alive(uint32_t pid) noexcept{return syscall(37U,pid);}
+inline Result identity_set(uint64_t child_handle,const user_abi::ProcessIdentity* identity) noexcept {
+ return syscall(38U,child_handle,reinterpret_cast<uint64_t>(identity));
+}
+inline Result identity_get(uint32_t pid,user_abi::ProcessIdentity* identity) noexcept {
+ return syscall(39U,pid,reinterpret_cast<uint64_t>(identity));
+}
+inline Result permission_check(uint32_t pid,uint32_t permission) noexcept {
+ return syscall(40U,pid,permission);
+}
 inline Result display_grant(uint64_t child_handle) noexcept{return syscall(31U,child_handle);}
 inline Result display_info(user_abi::DisplayInfo* info) noexcept{return syscall(32U,reinterpret_cast<uint64_t>(info));}
 inline Result display_present(const uint32_t* pixels,uint32_t width,uint32_t height,uint32_t stride) noexcept{return syscall(33U,reinterpret_cast<uint64_t>(pixels),width,height,stride);}
