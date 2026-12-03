@@ -321,6 +321,36 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=process_exists(static_cast<uint32_t>(frame->rdi))?1U:0U;
         return frame;
     }
+    case user_abi::Syscall::IdentitySet: {
+        user_abi::ProcessIdentity requested{};
+        if(!process_is_child(frame->rdi,pid)||
+           !process_copy_from_user(&requested,frame->rsi,sizeof(requested))){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        const ProcessIdentity identity{requested.user_id,requested.group_id,requested.permissions,
+                                        requested.role,{requested.reserved[0],requested.reserved[1],requested.reserved[2]}};
+        frame->rax=process_set_identity(frame->rdi,pid,identity)?0U:static_cast<uint64_t>(kErrorDenied);
+        return frame;
+    }
+    case user_abi::Syscall::IdentityGet: {
+        if(frame->rdi>UINT32_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        ProcessIdentity identity{};
+        if(!process_get_identity(static_cast<uint32_t>(frame->rdi),pid,&identity)){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        const user_abi::ProcessIdentity result{identity.user_id,identity.group_id,identity.permissions,
+                                                identity.role,{identity.reserved[0],identity.reserved[1],identity.reserved[2]}};
+        frame->rax=process_copy_to_user(frame->rsi,&result,sizeof(result))?0U:static_cast<uint64_t>(kErrorFault);
+        return frame;
+    }
+    case user_abi::Syscall::PermissionCheck: {
+        if(frame->rdi>UINT32_MAX||frame->rsi>UINT32_MAX){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        frame->rax=process_has_identity_permission(static_cast<uint32_t>(frame->rdi),pid,
+                                                    static_cast<uint32_t>(frame->rsi))?1U:0U;
+        return frame;
+    }
     case user_abi::Syscall::SharedGrant: {
         if(frame->rsi>UINT32_MAX||!address_space_shared_grant(frame->rdi,pid,static_cast<uint32_t>(frame->rsi))){
             frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
