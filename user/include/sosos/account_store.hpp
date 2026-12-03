@@ -19,7 +19,7 @@ struct AccountDatabase {
 using CredentialVerifyFn=bool(*)(void* context,const uint8_t* password,uint32_t password_bytes,
                                   const char* phc,uint32_t phc_bytes) noexcept;
 constexpr uint32_t serialized_size(uint32_t count) noexcept {
- return count>kMaxAccounts?0U:kAccountStoreHeaderBytes+count*kAccountRecordBytes+4U;
+ return count>kMaxAccounts?0U:kAccountStoreHeaderBytes+count*kAccountRecordBytes+8U;
 }
 inline uint32_t string_length(const char* text,uint32_t capacity) noexcept {
  if(text==nullptr)return capacity;
@@ -53,7 +53,7 @@ inline bool valid_verifier_phc(const char* phc) noexcept {
  return i-hash_start>=16U;
 }
 inline bool valid_stored_account(const StoredAccount& entry) noexcept {
- if(!valid_account(entry.account)||string_length(entry.verifier_phc,kVerifierBytes)>=kVerifierBytes)return false;
+ if(!valid_account(entry.account)||entry.account.id==UINT32_MAX||string_length(entry.verifier_phc,kVerifierBytes)>=kVerifierBytes)return false;
  const uint32_t length=string_length(entry.verifier_phc,kVerifierBytes);
  return entry.account.enabled==0U?length==0U||valid_verifier_phc(entry.verifier_phc):
         valid_verifier_phc(entry.verifier_phc);
@@ -75,11 +75,13 @@ inline const StoredAccount* find_username(const AccountDatabase& database,const 
 }
 inline bool upsert(AccountDatabase* database,const StoredAccount& entry) noexcept {
  if(database==nullptr||database->count>kMaxAccounts||!valid_stored_account(entry))return false;
+ uint32_t existing=UINT32_MAX;
  for(uint32_t i=0U;i<database->count;++i){
   const AccountRecord& current=database->accounts[i].account;
-  if(current.id==entry.account.id){database->accounts[i]=entry;return true;}
-  if(current.id!=entry.account.id&&find_by_username(&current,1U,entry.account.username)!=nullptr)return false;
+  if(current.id==entry.account.id)existing=i;
+  else if(find_by_username(&current,1U,entry.account.username)!=nullptr)return false;
  }
+ if(existing!=UINT32_MAX){database->accounts[existing]=entry;return true;}
  if(database->count==kMaxAccounts)return false;
  database->accounts[database->count++]=entry;
  if(entry.account.id>=database->next_id)database->next_id=entry.account.id==UINT32_MAX?UINT32_MAX:entry.account.id+1U;
@@ -143,7 +145,7 @@ inline bool encode(const AccountDatabase& database,uint8_t* output,uint32_t capa
  *written=cursor;return cursor==total;
 }
 inline bool decode(const uint8_t* bytes,uint32_t length,AccountDatabase* output) noexcept {
- if(bytes==nullptr||output==nullptr||length<kAccountStoreHeaderBytes+4U)return false;
+ if(bytes==nullptr||output==nullptr||length<kAccountStoreHeaderBytes+8U)return false;
  const uint8_t magic[8U]={'S','O','S','A','C','C','T','1'};
  for(uint32_t i=0U;i<8U;++i)if(bytes[i]!=magic[i])return false;
  if(read_u32(bytes+8U)!=kAccountStoreVersion)return false;
