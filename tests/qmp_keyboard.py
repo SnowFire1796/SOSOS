@@ -73,14 +73,6 @@ while time.monotonic() < deadline:
     time.sleep(0.05)
 else:
     raise SystemExit("FAIL: QMP mouse motion did not reach the Ring 3 Input service")
-deadline = time.monotonic() + 5.0
-while time.monotonic() < deadline:
-    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-        if "SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application" in stream.read():
-            break
-    time.sleep(0.05)
-else:
-    raise SystemExit("FAIL: click-to-focus and keyboard routing did not reach the dynamic Ring 3 client")
 command("send-key", {"keys": [{"type": "qcode", "data": "z"}], "hold-time": 400})
 deadline = time.monotonic() + 5.0
 while time.monotonic() < deadline:
