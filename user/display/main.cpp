@@ -133,7 +133,9 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Reserve)&&
      received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayReserve))){
    sosos::desktop::DisplayReserve request{};for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
-   const uint64_t bytes=static_cast<uint64_t>(request.stride)*request.height*sizeof(uint32_t);
+   const uint64_t pixels=static_cast<uint64_t>(request.stride)*request.height;
+   const uint64_t bytes=pixels*sizeof(uint32_t);
+   const uint32_t required_pages=pages_for(pixels);
    uint32_t slot=0U;while(slot<sosos::desktop::kMaxClients&&slots[slot].reserved)++slot;
    const auto owner_alive=sosos::user::process_alive(sender);
    const bool alive=owner_alive.ok()&&owner_alive.value==1;
@@ -142,11 +144,11 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    }
    const bool valid=alive&&sender!=0U&&request.response_endpoint!=0U&&request.width!=0U&&request.height!=0U&&
     request.width<=1920U&&request.height<=1080U&&request.stride>=request.width&&
-    bytes<=sosos::desktop::kSurfaceStrideBytes&&pages_for(static_cast<uint64_t>(request.stride)*request.height)!=0U&&
+    bytes<=sosos::desktop::kSurfaceStrideBytes&&required_pages!=0U&&
     request.x>=-1920&&request.x<=1920&&request.y>=-1080&&request.y<=1080&&slot<sosos::desktop::kMaxClients;
    if(!valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-1,UINT32_MAX,0U);continue;}
    const uint64_t base=sosos::desktop::surface_base(slot);
-   slots[slot]={true,false,0U,sender,request.width,request.height,request.stride,0U,request.x,request.y,request.z_order,base,0U,{}};
+   slots[slot]={true,false,0U,sender,request.width,request.height,request.stride,required_pages,request.x,request.y,request.z_order,base,0U,{}};
    if(!reply(request.response_endpoint,header->operation,header->request_id,0,slot,base))slots[slot]={};
    continue;
   }
@@ -165,7 +167,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    // Check the grant owner and allocation size before mapping at the reserved VA.
    sosos::user_abi::SharedInfo shared{};
    const bool metadata_valid=sosos::user::shared_info(request.shared_handle,&shared).ok()&&
-    shared.owner_pid==sender&&shared.page_count!=0U&&
+    shared.owner_pid==sender&&shared.page_count==slot.pages&&
     static_cast<uint64_t>(shared.page_count)*4096ULL>=required&&shared.mapping_base==0U;
    if(!metadata_valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-2,request.slot,0U);continue;}
    if(!sosos::user::shared_map(request.shared_handle,0U,slot.mapping_base,kClientPermissions).ok()||
