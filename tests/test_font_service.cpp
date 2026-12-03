@@ -12,7 +12,7 @@ int main(){using namespace sosos::text;
  Psf2Font font{};if(!open_psf2(font_bytes,sizeof(font_bytes),&font))return 1;
  GlyphBitmap glyph{};if(!psf2_lookup(&font,0x0633U,&glyph)||glyph.width!=8U||glyph.height!=8U||glyph.bitpacked==0U)return 2;
  if(psf2_lookup(&font,0x10FFFFU,&glyph))return 3;
- uint32_t pixels[32U*16U]{};render::Surface surface{pixels,32U*16U,32U,16U,32U};
+ uint32_t pixels[32U*16U]{};sosos::render::Surface surface{pixels,32U*16U,32U,16U,32U};
  const FontFace face=make_psf2_face(&font);
  if(!draw_utf8(surface,face,0,0,"A",1U,0xFFFFFFFFU))return 4;
  if(pixels[0]!=0xFFFFFFFFU)return 5;
