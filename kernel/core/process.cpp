@@ -532,7 +532,7 @@ bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacit
 }
 bool process_grant_storage(ProcessHandle handle,uint32_t caller_pid) noexcept {
  uint32_t index=0U;ProcessSlot* process=nullptr;
- if(caller_pid==0U||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
+ if(caller_pid==0U||caller_pid!=supervisor_pid||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
  InterruptGuard guard;process->storage_access=true;return true;
 }
 bool process_has_storage_access(uint32_t process_id_value) noexcept {
@@ -544,7 +544,7 @@ bool process_has_storage_access(uint32_t process_id_value) noexcept {
 bool process_grant_input(ProcessHandle handle,uint32_t caller_pid) noexcept {
  InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
- if(caller_pid==0U||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
+ if(caller_pid==0U||caller_pid!=supervisor_pid||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
  process->input_access=true;return true;
 }
 bool process_has_input_access(uint32_t process_id_value) noexcept {
