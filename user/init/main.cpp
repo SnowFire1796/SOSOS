@@ -311,19 +311,28 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   if(++console_restarts>=3U){write_status("SOSOS: FATAL: console service startup retry limit reached\n");for(;;)delay(10000U);}
   delay(100000U);
  }
+ while(!start_service(&display,sosos_display_service_start,static_cast<uint32_t>(display_end-display_start),
+       "display","SERVICE=display",static_cast<uint16_t>(sosos::service::Service::Display),static_cast<uint64_t>(manager.value),
+       0U,0U,0U,0U,&registry)){
+  if(++display_restarts>=3U){write_status("SOSOS: FATAL: display service startup retry limit reached\n");for(;;)delay(10000U);}
+  delay(100000U);
+ }
+ write_status("SOSOS: PASS: Ring 3 Display Service granted a supervised framebuffer presentation capability\n");
  int64_t exit_code=0;
  const auto fs_status=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
  const auto input_status=sosos::user::process_status(static_cast<uint64_t>(input.handle),&exit_code);
  const auto console_status=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
+ const auto display_status=sosos::user::process_status(static_cast<uint64_t>(display.handle),&exit_code);
  const auto denied_status=sosos::user::process_status(0U,&exit_code);
- if(!fs_status.ok()||fs_status.value!=0||!input_status.ok()||input_status.value!=0||!console_status.ok()||console_status.value!=0||denied_status.value!=-2){
-  write_status("SOSOS: FAIL: ProcessStatus values fs/console/denied\n");
-  write_number(fs_status.value);write_number(input_status.value);write_number(console_status.value);write_number(denied_status.value);return 52;
+ if(!fs_status.ok()||fs_status.value!=0||!input_status.ok()||input_status.value!=0||
+    !console_status.ok()||console_status.value!=0||!display_status.ok()||display_status.value!=0||denied_status.value!=-2){
+  write_status("SOSOS: FAIL: ProcessStatus values fs/input/console/display/denied\n");
+  write_number(fs_status.value);write_number(input_status.value);write_number(console_status.value);write_number(display_status.value);write_number(denied_status.value);return 52;
  }
  write_status("SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles\n");
  uint32_t query_count=99U;
  const auto count_query=sosos::user::process_list(nullptr,0U,&query_count);
- if(!count_query.ok()||count_query.value!=3||query_count!=0U){
+ if(!count_query.ok()||count_query.value!=4||query_count!=0U){
   write_status("SOSOS: FAIL: ProcessList zero-capacity count query\n");return 54;
  }
  int64_t list_growth_handles[5U]{};
@@ -338,16 +347,17 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  }
  uint32_t short_ids[4U]{},short_count=0U;
  const auto short_list=sosos::user::process_list(short_ids,4U,&short_count);
- if(!short_list.ok()||short_list.value!=8||short_count!=4U){
+ if(!short_list.ok()||short_list.value!=9||short_count!=4U){
   write_status("SOSOS: FAIL: ProcessList bounded partial result\n");return 59;
  }
- uint32_t child_ids[8U]{},child_count=0U;
- const auto listed=sosos::user::process_list(child_ids,8U,&child_count);
- bool found_filesystem=false,found_input=false,found_console=false,found_growth[5U]{};
+ uint32_t child_ids[9U]{},child_count=0U;
+ const auto listed=sosos::user::process_list(child_ids,9U,&child_count);
+ bool found_filesystem=false,found_input=false,found_console=false,found_display=false,found_growth[5U]{};
  for(uint32_t i=0U;i<child_count;++i){
   if(child_ids[i]==filesystem.pid)found_filesystem=true;
   if(child_ids[i]==input.pid)found_input=true;
   if(child_ids[i]==console.pid)found_console=true;
+  if(child_ids[i]==display.pid)found_display=true;
   for(uint32_t j=0U;j<5U;++j){
    const auto pid=sosos::user::process_id(static_cast<uint64_t>(list_growth_handles[j]));
    if(pid.ok()&&child_ids[i]==static_cast<uint32_t>(pid.value))found_growth[j]=true;
@@ -367,7 +377,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   }
  }
  write_status("SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering\n");
- write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, and console services\n");
+ write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, and display services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
   const auto fs_live=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
