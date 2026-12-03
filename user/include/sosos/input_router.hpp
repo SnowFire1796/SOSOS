@@ -14,14 +14,14 @@ struct Rect {
     uint32_t height;
 };
 struct Client {
-    uint32_t pid;
+    uint32_t client_id;
     uint32_t z_order;
     Rect bounds;
     uint8_t active;
     uint8_t reserved[3];
 };
 struct RoutedEvent {
-    uint32_t target_pid;
+    uint32_t target_client;
     int32_t pointer_x;
     int32_t pointer_y;
     InputEvent event;
@@ -46,40 +46,40 @@ class Router {
 public:
     constexpr Router(uint32_t width, uint32_t height) noexcept
         : clients_{}, display_width_(width), display_height_(height),
-          pointer_x_(0), pointer_y_(0), focused_pid_(0U),
-          capture_pid_(0U), buttons_(0U) {}
+          pointer_x_(0), pointer_y_(0), focused_client_(0U),
+          capture_client_(0U), buttons_(0U) {}
 
     bool valid() const noexcept {
         return display_width_ != 0U && display_height_ != 0U &&
             display_width_ <= static_cast<uint32_t>(INT32_MAX) &&
             display_height_ <= static_cast<uint32_t>(INT32_MAX);
     }
-    bool register_client(uint32_t pid, Rect bounds, uint32_t z_order) noexcept {
-        if (!valid() || pid == 0U || !valid_rect(bounds) ||
+    bool register_client(uint32_t client_id, Rect bounds, uint32_t z_order) noexcept {
+        if (!valid() || client_id == 0U || !valid_rect(bounds) ||
             static_cast<uint64_t>(static_cast<uint32_t>(bounds.x)) + bounds.width > display_width_ ||
             static_cast<uint64_t>(static_cast<uint32_t>(bounds.y)) + bounds.height > display_height_)
             return false;
-        if (find(pid) != nullptr) return false;
+        if (find(client_id) != nullptr) return false;
         for (uint32_t i = 0U; i < Capacity; ++i) {
             if (clients_[i].active != 0U) continue;
-            clients_[i] = {pid, z_order, bounds, 1U, {0U, 0U, 0U}};
+            clients_[i] = {client_id, z_order, bounds, 1U, {0U, 0U, 0U}};
             return true;
         }
         return false;
     }
-    bool unregister_client(uint32_t pid) noexcept {
-        Client* client = find(pid);
+    bool unregister_client(uint32_t client_id) noexcept {
+        Client* client = find(client_id);
         if (client == nullptr) return false;
         client->active = 0U;
-        if (focused_pid_ == pid) focused_pid_ = 0U;
-        if (capture_pid_ == pid) {
-            capture_pid_ = 0U;
+        if (focused_client_ == client_id) focused_client_ = 0U;
+        if (capture_client_ == client_id) {
+            capture_client_ = 0U;
             buttons_ = 0U;
         }
         return true;
     }
-    bool update_client(uint32_t pid, Rect bounds, uint32_t z_order) noexcept {
-        Client* client = find(pid);
+    bool update_client(uint32_t client_id, Rect bounds, uint32_t z_order) noexcept {
+        Client* client = find(client_id);
         if (client == nullptr || !valid_rect(bounds) ||
             static_cast<uint64_t>(static_cast<uint32_t>(bounds.x)) + bounds.width > display_width_ ||
             static_cast<uint64_t>(static_cast<uint32_t>(bounds.y)) + bounds.height > display_height_)
@@ -88,13 +88,13 @@ public:
         client->z_order = z_order;
         return true;
     }
-    bool focus(uint32_t pid) noexcept {
-        if (find(pid) == nullptr) return false;
-        focused_pid_ = pid;
+    bool focus(uint32_t client_id) noexcept {
+        if (find(client_id) == nullptr) return false;
+        focused_client_ = client_id;
         return true;
     }
-    uint32_t focused() const noexcept { return focused_pid_; }
-    uint32_t captured() const noexcept { return capture_pid_; }
+    uint32_t focused() const noexcept { return focused_client_; }
+    uint32_t captured() const noexcept { return capture_client_; }
     int32_t pointer_x() const noexcept { return pointer_x_; }
     int32_t pointer_y() const noexcept { return pointer_y_; }
 
@@ -102,8 +102,8 @@ public:
         if (output == nullptr || !sosos::input::valid(event) || !valid()) return false;
         uint32_t target = 0U;
         if (event.type == EventType::Key) {
-            if (focused_pid_ == 0U || find(focused_pid_) == nullptr) return false;
-            target = focused_pid_;
+            if (focused_client_ == 0U || find(focused_client_) == nullptr) return false;
+            target = focused_client_;
         } else if (event.type == EventType::Mouse) {
             const int64_t next_x = static_cast<int64_t>(pointer_x_) + event.delta_x;
             const int64_t next_y = static_cast<int64_t>(pointer_y_) + event.delta_y;
@@ -111,18 +111,18 @@ public:
             pointer_y_ = clamp(next_y, static_cast<int32_t>(display_height_ - 1U));
             const uint8_t pressed = static_cast<uint8_t>(event.buttons & ~buttons_);
             const uint8_t released = static_cast<uint8_t>(buttons_ & ~event.buttons);
-            if (pressed != 0U && capture_pid_ == 0U) {
+            if (pressed != 0U && capture_client_ == 0U) {
                 const Client* hit = hit_test(pointer_x_, pointer_y_);
                 if (hit != nullptr) {
-                    capture_pid_ = hit->pid;
-                    focused_pid_ = hit->pid;
+                    capture_client_ = hit->client_id;
+                    focused_client_ = hit->client_id;
                 }
             }
-            target = capture_pid_ != 0U ? capture_pid_ : hit_pid(pointer_x_, pointer_y_);
+            target = capture_client_ != 0U ? capture_client_ : hit_pid(pointer_x_, pointer_y_);
             buttons_ = event.buttons;
             if (target == 0U) return false;
             *output = {target, pointer_x_, pointer_y_, event};
-            if (released != 0U && event.buttons == 0U) capture_pid_ = 0U;
+            if (released != 0U && event.buttons == 0U) capture_client_ = 0U;
             return true;
         } else {
             return false;
@@ -136,8 +136,8 @@ private:
     uint32_t display_height_;
     int32_t pointer_x_;
     int32_t pointer_y_;
-    uint32_t focused_pid_;
-    uint32_t capture_pid_;
+    uint32_t focused_client_;
+    uint32_t capture_client_;
     uint8_t buttons_;
 
     static int32_t clamp(int64_t value, int32_t maximum) noexcept {
@@ -145,9 +145,9 @@ private:
         if (value > maximum) return maximum;
         return static_cast<int32_t>(value);
     }
-    Client* find(uint32_t pid) noexcept {
+    Client* find(uint32_t client_id) noexcept {
         for (uint32_t i = 0U; i < Capacity; ++i)
-            if (clients_[i].active != 0U && clients_[i].pid == pid) return &clients_[i];
+            if (clients_[i].active != 0U && clients_[i].client_id == client_id) return &clients_[i];
         return nullptr;
     }
     const Client* hit_test(int32_t x, int32_t y) const noexcept {
@@ -161,7 +161,7 @@ private:
     }
     uint32_t hit_pid(int32_t x, int32_t y) const noexcept {
         const Client* client = hit_test(x, y);
-        return client == nullptr ? 0U : client->pid;
+        return client == nullptr ? 0U : client->client_id;
     }
 };
 }
