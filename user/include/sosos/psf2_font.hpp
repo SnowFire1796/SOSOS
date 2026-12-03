@@ -19,7 +19,7 @@ inline bool open_psf2(const uint8_t* data,uint64_t size,Psf2Font* output) noexce
     width==0U||width>32U||height==0U||height>64U||
     static_cast<uint64_t>(width+7U)/8U*height>char_size||
     static_cast<uint64_t>(count)*char_size>size-header)return false;
- const uint64_t unicode=static_cast<uint64_t>(header)+static_cast<uint64_t>(count)*char_size;
+ const uint64_t unicode=(flags&1U)!=0U?static_cast<uint64_t>(header)+static_cast<uint64_t>(count)*char_size:0U;
  if((flags&1U)!=0U&&unicode>=size)return false;
  *output={data,size,header,count,char_size,width,height,header,unicode};return true;
 }
@@ -28,7 +28,7 @@ inline bool psf2_lookup(void* context,uint32_t codepoint,GlyphBitmap* output) no
  const auto& font=*static_cast<const Psf2Font*>(context);
  if(!scalar(codepoint))return false;
  uint32_t glyph=UINT32_MAX;
- if(font.unicode_offset==static_cast<uint64_t>(font.header_bytes)+static_cast<uint64_t>(font.glyph_count)*font.char_size){
+ if(font.unicode_offset!=0U){
   uint64_t cursor=font.unicode_offset;
   for(uint32_t index=0U;index<font.glyph_count&&cursor<font.size;++index){
    bool found=false;bool sequence=false;
