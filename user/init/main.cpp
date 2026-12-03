@@ -287,6 +287,7 @@ bool create_standard_account(const sosos::desktop::LoginSecret& secret,uint64_t 
                             uint64_t responses,uint32_t filesystem_pid,
                             sosos::identity::AccountRecord* created_account) noexcept {
  if(created_account==nullptr||g_auth_scratch_handle==0U||
+    (g_session.state!=sosos::identity::SessionState::Empty&&g_session.state!=sosos::identity::SessionState::Ended)||
     secret.password_bytes==0U||secret.password_bytes>sizeof(secret.password)||
     !sosos::identity::valid_username(secret.username)||
     sosos::identity::find_username(g_account_database,secret.username)!=nullptr||
@@ -404,11 +405,8 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  }
  volatile uint8_t* password=secret.password;
  for(uint32_t i=0U;i<sizeof(secret.password);++i)password[i]=0U;
- if(authenticated){
-  const sosos::user_abi::ProcessIdentity identity{
-   account.id,account.id,account.permissions,static_cast<uint8_t>(account.role),{0U,0U,0U}};
-  authenticated=sosos::user::identity_set(static_cast<uint64_t>(desktop_handle),&identity).ok();
- }
+ if(authenticated)
+  authenticated=begin_or_unlock_session(account,desktop_handle);
  send_login_result(request.response_endpoint,header->request_id,authenticated?0:-1,response_operation);
  return true;
 }
