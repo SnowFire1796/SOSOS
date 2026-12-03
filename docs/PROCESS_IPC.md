@@ -53,7 +53,7 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 
 - Endpoints use generation-tagged handles and bounded queues of eight messages. Each message has a 64-byte payload limit.
 - The kernel derives the sender process ID from scheduler/process state; a user-supplied process ID is never accepted as authority.
-- Rights are Send, Receive, Transfer, and Cancel. The kernel-managed grant table grows from 16 initial records; each process has a deliberate policy quota of four grants.
+- Rights are Send, Receive, Transfer, and Cancel. The kernel-managed grant table grows from 16 initial records; each process has a bounded policy quota of 64 grants.
 - Transfer is attenuating: the recipient can receive only a subset of rights already held by the delegating process. A recipient without Transfer cannot delegate onward.
 - Cancel allows a process holding that endpoint right to cancel a target process's blocked send or receive waiter. The target is woken and its syscall returns -5.
 - Send and Receive have blocking and timed variants. Timed calls use PIT ticks in R10 and return -4 on expiry.
