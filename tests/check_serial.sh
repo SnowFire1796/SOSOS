@@ -55,6 +55,7 @@ for marker in \
   'SOSOS: PASS: Console denied direct mouse access' \
   'SOSOS: PASS: Ring 3 input service started with delegated keyboard capability' \
   'SOSOS: PASS: Ring 3 input service forwarded USB mouse report' \
+  'SOSOS: PASS: supervised Ring 3 Display Service composed shared surfaces and presented through the kernel capability path' \
   'SOSOS: PASS: temporary manager capability revoked after Hello' \
   'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
   'SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering' \
@@ -64,7 +65,7 @@ for marker in \
   'SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution' \
   'SOSOS: PASS: disk-loaded sample application executed' \
   'SOSOS: PASS: FileSystem crash, reap, restart, and recovery' \
-  'SOSOS: PASS: Ring 3 system manager registered filesystem, input, and console services' \
+  'SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, and display services' \
   'help ls cd cat mkdir write run ps' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {
