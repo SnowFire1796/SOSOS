@@ -156,25 +156,42 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    const bool slot_valid=request.slot<sosos::desktop::kMaxClients;
    if(!slot_valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-1,request.slot,0U);continue;}
    ClientSlot& slot=slots[request.slot];
-   sosos::user_abi::SharedInfo shared{};
-   const bool mapped=sosos::user::shared_map(request.shared_handle,0U,slot.mapping_base,kClientPermissions).ok()&&
-    sosos::user::shared_info(request.shared_handle,&shared).ok();
    const uint64_t required=static_cast<uint64_t>(request.stride)*request.height*sizeof(uint32_t);
-   const bool valid=slot.reserved&&!slot.attached&&slot.owner_pid==sender&&
+   const bool slot_valid=slot.reserved&&!slot.attached&&slot.owner_pid==sender&&
     request.mapping_base==slot.mapping_base&&request.width==slot.width&&request.height==slot.height&&
-    request.stride==slot.stride&&mapped&&shared.owner_pid==sender&&shared.mapping_base==slot.mapping_base&&
-    static_cast<uint64_t>(shared.page_count)*4096ULL>=required&&request.shared_handle!=0U;
-   if(!valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-2,request.slot,0U);continue;}
+    request.stride==slot.stride&&request.shared_handle!=0U;
+   if(!slot_valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-2,request.slot,0U);continue;}
+
+   // Check the grant owner and allocation size before mapping at the reserved VA.
+   sosos::user_abi::SharedInfo shared{};
+   const bool metadata_valid=sosos::user::shared_info(request.shared_handle,&shared).ok()&&
+    shared.owner_pid==sender&&shared.page_count!=0U&&
+    static_cast<uint64_t>(shared.page_count)*4096ULL>=required&&shared.mapping_base==0U;
+   if(!metadata_valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-2,request.slot,0U);continue;}
+   if(!sosos::user::shared_map(request.shared_handle,0U,slot.mapping_base,kClientPermissions).ok()||
+      !sosos::user::shared_info(request.shared_handle,&shared).ok()||
+      shared.owner_pid!=sender||shared.mapping_base!=slot.mapping_base||
+      static_cast<uint64_t>(shared.page_count)*4096ULL<required){
+    (void)reply(request.response_endpoint,header->operation,header->request_id,-2,request.slot,0U);continue;
+   }
+
    const sosos::render::Surface surface{reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(slot.mapping_base)),
     static_cast<uint64_t>(shared.page_count)*1024ULL,slot.width,slot.height,slot.stride};
    sosos::display::Handle handle{};
-   const bool created=server.create(sender,surface,&handle)&&server.set_position(sender,handle,slot.x,slot.y)&&
+   const bool registered=server.create(sender,surface,&handle);
+   const bool configured=registered&&server.set_position(sender,handle,slot.x,slot.y)&&
     server.set_z_order(sender,handle,slot.z_order)&&
     server.damage(sender,handle,{0,0,slot.width,slot.height});
-   if(!created){(void)reply(request.response_endpoint,header->operation,header->request_id,-3,request.slot,0U);continue;}
+   if(!configured){
+    if(registered)(void)server.destroy(sender,handle);
+    (void)reply(request.response_endpoint,header->operation,header->request_id,-3,request.slot,0U);continue;
+   }
    slot.attached=true;slot.pages=shared.page_count;slot.shared_handle=request.shared_handle;slot.surface=handle;
-   const bool presented=redraw();
-   (void)reply(request.response_endpoint,header->operation,header->request_id,presented?0:-4,request.slot,slot.mapping_base);
+   if(!redraw()){
+    (void)server.destroy(sender,handle);slot={};(void)redraw();
+    (void)reply(request.response_endpoint,header->operation,header->request_id,-4,request.slot,0U);continue;
+   }
+   (void)reply(request.response_endpoint,header->operation,header->request_id,0,request.slot,slot.mapping_base);
    continue;
   }
   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Move)&&
