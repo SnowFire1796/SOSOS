@@ -75,7 +75,7 @@ inline bool visual_order(const uint32_t* cps,uint32_t count,bool base_rtl,
  }
  return true;
 }
-struct GlyphBitmap { const uint8_t* alpha;uint16_t width,height,stride;int16_t bearing_x,bearing_y;uint16_t advance; };
+struct GlyphBitmap { const uint8_t* alpha;uint16_t width,height,stride;int16_t bearing_x,bearing_y;uint16_t advance;uint8_t bitpacked; };
 using GlyphLookup=bool(*)(void*,uint32_t,GlyphBitmap*) noexcept;
 struct FontFace { void* context;GlyphLookup lookup;uint16_t line_height; };
 }
