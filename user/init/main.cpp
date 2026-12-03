@@ -5,6 +5,8 @@
 #include "sosos/sos_image.hpp"
 #include "sosos/vmm_paging.hpp"
 #include "sosos/account_store.hpp"
+#include "sosos/argon2_verify.hpp"
+#include "sosos/desktop_protocol.hpp"
 #include "sosos/vfs.hpp"
 #include <stdint.h>
 extern "C" const uint8_t sosos_console_service_start[];
@@ -24,6 +26,11 @@ constexpr uint8_t kReceiveRight=2U;
 struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;uint16_t service_id; };
 uint8_t sample_image[32768U];
 uint32_t sample_image_size=0U;
+sosos::identity::AccountDatabase g_account_database{};
+constexpr uint64_t kAuthScratchBase=64ULL*1024ULL*1024ULL*1024ULL+256ULL*1024ULL*1024ULL;
+constexpr uint32_t kAuthScratchPages=16384U;
+constexpr uint64_t kAuthScratchBytes=64ULL*1024ULL*1024ULL;
+uint64_t g_auth_scratch_handle=0U;
 uint32_t decimal(char* output,uint64_t value) noexcept {
  char reverse[24];uint32_t count=0U;
  do{reverse[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<24U);
@@ -152,6 +159,93 @@ bool equal_text(const char* left,const char* right) noexcept {
 bool fs_test_fail(const char* stage) noexcept {
  write_status("SOSOS: FS TEST FAIL: ");write_status(stage);write_status("\n");return false;
 }
+
+bool initialize_authentication_memory() noexcept {
+ const auto created=sosos::user::shared_create(kAuthScratchPages);
+ if(!created.ok()||created.value==0)return false;
+ g_auth_scratch_handle=static_cast<uint64_t>(created.value);
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+ if(!sosos::user::shared_map(g_auth_scratch_handle,0U,kAuthScratchBase,permissions).ok()){
+  (void)sosos::user::shared_revoke(g_auth_scratch_handle);g_auth_scratch_handle=0U;return false;
+ }
+ auto* bytes=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(kAuthScratchBase));
+ for(uint64_t i=0U;i<kAuthScratchBytes;++i)bytes[i]=0U;
+ return true;
+}
+struct Argon2VerifyContext { uint8_t* scratch;size_t capacity; };
+bool verify_account_password(void* raw,const uint8_t* password,uint32_t password_bytes,
+                             const char* phc,uint32_t) noexcept {
+ if(raw==nullptr)return false;
+ const auto& context=*static_cast<const Argon2VerifyContext*>(raw);
+ return sosos::identity::argon2id_verify_phc(password,password_bytes,phc,
+  {context.scratch,context.capacity});
+}
+void send_login_result(uint64_t endpoint,uint32_t request_id,int32_t status) noexcept {
+ if(endpoint==0U)return;
+ const sosos::desktop::LoginResult response{
+  {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
+   static_cast<uint16_t>(sosos::service::Operation::LoginResult),request_id,
+   static_cast<uint32_t>(sizeof(sosos::desktop::LoginResult)-sizeof(sosos::service::MessageHeader)),status},
+  status,0U};
+ (void)sosos::user::ipc_send(endpoint,&response,static_cast<uint32_t>(sizeof(response)));
+}
+bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop_handle) noexcept {
+ alignas(8) uint8_t packet[64U]{};
+ uint32_t sender_pid=0U;
+ const auto received=sosos::user::ipc_receive_from(manager,packet,sizeof(packet),&sender_pid,0U);
+ if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))return false;
+ const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
+ if(header->service!=static_cast<uint16_t>(sosos::service::Service::Shell)||
+    header->operation!=static_cast<uint16_t>(sosos::service::Operation::LoginSubmit)||
+    header->payload_bytes!=sizeof(sosos::desktop::LoginSubmitPayload)||
+    received.value!=static_cast<int64_t>(sizeof(sosos::service::MessageHeader)+sizeof(sosos::desktop::LoginSubmitPayload)))
+  return false;
+ sosos::desktop::LoginSubmitPayload request{};
+ const auto* payload=packet+sizeof(sosos::service::MessageHeader);
+ for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=payload[i];
+ if(sender_pid==0U||sender_pid!=expected_pid||request.shared_handle==0U||request.response_endpoint==0U){
+  send_login_result(request.response_endpoint,header->request_id,-1);return true;
+ }
+ sosos::user_abi::SharedInfo shared{};
+ constexpr uint64_t input_base=64ULL*1024ULL*1024ULL*1024ULL+192ULL*1024ULL*1024ULL;
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+ if(!sosos::user::shared_grant(request.shared_handle,static_cast<uint32_t>(sosos::user::process_self_id().value)).ok()||
+    !sosos::user::shared_map(request.shared_handle,0U,input_base,permissions).ok()||
+    !sosos::user::shared_info(request.shared_handle,&shared).ok()||
+    shared.owner_pid!=sender_pid||shared.page_count==0U||
+    static_cast<uint64_t>(shared.page_count)*4096ULL<sizeof(sosos::desktop::LoginSecret)){
+  send_login_result(request.response_endpoint,header->request_id,-1);return true;
+ }
+ sosos::desktop::LoginSecret secret{};
+ const auto* source=reinterpret_cast<const volatile uint8_t*>(static_cast<uintptr_t>(input_base));
+ auto* destination=reinterpret_cast<uint8_t*>(&secret);
+ for(uint32_t i=0U;i<sizeof(secret);++i)destination[i]=source[i];
+ auto* wipe=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(input_base));
+ for(uint32_t i=0U;i<sizeof(secret);++i)wipe[i]=0U;
+ const uint32_t username_bytes=sosos::identity::string_length(secret.username,sizeof(secret.username));
+ bool authenticated=false;
+ sosos::identity::AccountRecord account{};
+ if(secret.magic==sosos::desktop::kLoginSecretMagic&&
+    secret.version==sosos::desktop::kLoginSecretVersion&&secret.reserved==0U&&
+    secret.password_bytes>0U&&secret.password_bytes<=sizeof(secret.password)&&
+    username_bytes<sizeof(secret.username)&&
+    sosos::identity::valid_username(secret.username)&&g_auth_scratch_handle!=0U){
+  Argon2VerifyContext context{reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(kAuthScratchBase)),
+                              static_cast<size_t>(kAuthScratchBytes)};
+  authenticated=sosos::identity::authenticate(g_account_database,secret.username,
+   secret.password,secret.password_bytes,verify_account_password,&context,&account);
+ }
+ volatile uint8_t* password=secret.password;
+ for(uint32_t i=0U;i<sizeof(secret.password);++i)password[i]=0U;
+ if(authenticated){
+  const sosos::user_abi::ProcessIdentity identity{
+   account.id,account.id,account.permissions,static_cast<uint8_t>(account.role),{0U,0U,0U}};
+  authenticated=sosos::user::identity_set(static_cast<uint64_t>(desktop_handle),&identity).ok();
+ }
+ send_login_result(request.response_endpoint,header->request_id,authenticated?0:-1);
+ return true;
+}
+
 bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
  sosos::service::filesystem::InfoPayload info;
@@ -203,7 +297,7 @@ bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
 }
 bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
- sosos::identity::AccountDatabase database{};
+ sosos::identity::AccountDatabase& database=g_account_database;
  sosos::identity::initialize(&database);
  sosos::service::filesystem::InfoPayload info{};
  if(files.stat("/ACCOUNTS.DB",&info)){
