@@ -228,7 +228,7 @@ test-shell-runtime: $(BUILD_DIR)/test-shell-runtime
 
 .PHONY: verify-user
 verify-user: $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf $(BUILD_DIR)/filesystem.elf $(BUILD_DIR)/input.elf $(BUILD_DIR)/display.elf $(BUILD_DIR)/sample.elf
-	sh tests/check_user_elf.sh $(OBJDUMP) $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf $(BUILD_DIR)/filesystem.elf $(BUILD_DIR)/input.elf
+	sh tests/check_user_elf.sh $(OBJDUMP) $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf $(BUILD_DIR)/filesystem.elf $(BUILD_DIR)/input.elf $(BUILD_DIR)/display.elf $(BUILD_DIR)/sample.elf
 
 $(BUILD_DIR)/test-graphics-format: tests/test_graphics_format.cpp kernel/include/sosos/graphics_format.hpp | $(BUILD_DIR)
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
