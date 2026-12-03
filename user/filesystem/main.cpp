@@ -27,7 +27,11 @@ bool has_permission(uint32_t pid,uint32_t permission) noexcept {
 bool account_database_path(const char* path) noexcept {
  static constexpr char expected[]="/ACCOUNTS.DB";
  if(path==nullptr)return false;
- uint32_t i=0U;for(;i<sizeof(expected);++i)if(path[i]!=expected[i])return false;
+ for(uint32_t i=0U;i<sizeof(expected);++i){
+  char value=path[i];
+  if(value>='a'&&value<='z')value=static_cast<char>(value-'a'+'A');
+  if(value!=expected[i])return false;
+ }
  return true;
 }
 bool remember_handle(uint32_t handle,uint32_t pid) noexcept {
@@ -244,6 +248,6 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   default:break;
   }
   (void)reply(responses,header->operation,header->request_id,status,output,reply_bytes);
-  if((header->request_id&0x3FU)==0U)reclaim_dead_handles(vfs);
+  reclaim_dead_handles(vfs);
  }
 }
