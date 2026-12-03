@@ -20,7 +20,7 @@ struct InterruptGuard {
 }
 constexpr uint32_t kNoCurrentProcess=UINT32_MAX;
 struct ProcessSlot {
- bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool cleanup_pending;
+ bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool display_access; bool cleanup_pending;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
  uint64_t thread_handle;
  uint64_t entry_point;
@@ -529,6 +529,18 @@ bool process_has_input_access(uint32_t process_id_value) noexcept {
  if(process_id_value==0U)return false;InterruptGuard guard;
  for(uint32_t i=0U;i<process_capacity;++i)
   if(processes[i].used&&processes[i].process_id==process_id_value)return processes[i].input_access;
+ return false;
+}
+bool process_grant_display(ProcessHandle handle,uint32_t caller_pid) noexcept {
+ InterruptGuard guard;
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(caller_pid!=1U||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
+ process->display_access=true;return true;
+}
+bool process_has_display_access(uint32_t process_id_value) noexcept {
+ if(process_id_value==0U)return false;InterruptGuard guard;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&processes[i].process_id==process_id_value)return processes[i].display_access;
  return false;
 }
 AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept {
