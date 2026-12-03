@@ -24,7 +24,29 @@ constexpr uint64_t kPresent = vmm::kPresent;
 constexpr uint64_t kWritable = vmm::kWritable;
 constexpr uint64_t kUser = vmm::kUser;
 constexpr uint64_t kNoExecute = vmm::kNoExecute;
-struct MappingRecord { uint64_t virtual_address; uint64_t physical_address; };
+struct MappingRecord { uint64_t virtual_address; uint64_t physical_address; uint64_t shared_handle; };
+constexpr uint32_t kSharedSlots = 16U;
+constexpr uint32_t kSharedMaxPages = 64U;
+struct SharedSlot {
+    bool used;
+    uint32_t generation;
+    uint32_t owner_pid;
+    uint32_t page_count;
+    uint64_t* frames;
+};
+SharedSlot shared_slots[kSharedSlots]{};
+uint64_t encode_shared(uint32_t index, uint32_t generation) noexcept {
+    return (static_cast<uint64_t>(generation) << 32U) | (static_cast<uint64_t>(index) + 1U);
+}
+bool decode_shared(uint64_t handle, uint32_t* index, SharedSlot** slot) noexcept {
+    const uint32_t encoded = static_cast<uint32_t>(handle);
+    const uint32_t generation = static_cast<uint32_t>(handle >> 32U);
+    if (handle == 0U || encoded == 0U || encoded > kSharedSlots || generation == 0U ||
+        index == nullptr || slot == nullptr) return false;
+    const uint32_t i = encoded - 1U;
+    if (!shared_slots[i].used || shared_slots[i].generation != generation) return false;
+    *index = i; *slot = &shared_slots[i]; return true;
+}
 struct SpaceSlot {
     bool used;
     bool destroying;
@@ -562,7 +584,7 @@ bool address_space_allocate_page(AddressSpaceHandle handle, uint64_t virtual_add
         ok = *leaf != 0U;
     }
     if (ok) {
-        slot->mappings[slot->mapping_count++] = {virtual_address, frame};
+        slot->mappings[slot->mapping_count++] = {virtual_address, frame, 0U};
         if (physical_out != nullptr) *physical_out = frame;
     } else if (frame != 0U) {
         (void)pmm_free_page(frame);
