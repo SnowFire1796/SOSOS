@@ -8,7 +8,7 @@
 
 namespace {
 constexpr uint64_t kCanvasBase=64ULL*1024ULL*1024ULL*1024ULL+64ULL*1024ULL*1024ULL;
-constexpr uint64_t kPermissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+constexpr uint64_t kCanvasPermissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;\nconstexpr uint64_t kClientPermissions=sosos::vmm::kUser|sosos::vmm::kNoExecute;
 struct ClientSlot {
  bool reserved;bool attached;uint16_t reserved16;
  uint32_t owner_pid;uint32_t width;uint32_t height;uint32_t stride;
@@ -70,7 +70,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  const auto canvas_object=sosos::user::shared_create(canvas_pages);
  if(!canvas_object.ok()||canvas_object.value==0)return 24;
  const uint64_t canvas_handle=static_cast<uint64_t>(canvas_object.value);
- if(!sosos::user::shared_map(canvas_handle,0U,kCanvasBase,kPermissions).ok()){
+ if(!sosos::user::shared_map(canvas_handle,0U,kCanvasBase,kCanvasPermissions).ok()){
   (void)sosos::user::shared_revoke(canvas_handle);return 25;
  }
  auto* pixels=reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(kCanvasBase));
@@ -128,7 +128,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    if(!slot_valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-1,request.slot,0U);continue;}
    ClientSlot& slot=slots[request.slot];
    sosos::user_abi::SharedInfo shared{};
-   const bool mapped=sosos::user::shared_map(request.shared_handle,0U,slot.mapping_base,kPermissions).ok()&&
+   const bool mapped=sosos::user::shared_map(request.shared_handle,0U,slot.mapping_base,kClientPermissions).ok()&&
     sosos::user::shared_info(request.shared_handle,&shared).ok();
    const uint64_t required=static_cast<uint64_t>(request.stride)*request.height*sizeof(uint32_t);
    const bool valid=slot.reserved&&!slot.attached&&slot.owner_pid==sender&&
