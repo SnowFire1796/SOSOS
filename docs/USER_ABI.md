@@ -87,3 +87,7 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 - Single-core only: interrupt masking is not an SMP lock, TLB invalidation is local, and there is no remote shootdown or per-CPU syscall stack.
 
 Do not treat this experimental ABI as a compatibility guarantee until the loader, process lifecycle, capability model, error policy, and security review are complete.
+
+## Display capability
+
+Syscalls 31–33 delegate a supervisor-only display capability, query framebuffer dimensions, and present an ARGB frame through kernel-validated user copies. The physical framebuffer address is never mapped into user space.
