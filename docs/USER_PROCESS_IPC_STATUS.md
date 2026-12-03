@@ -38,7 +38,7 @@
 1. ELF64 loading, relocations/PIE, shared libraries, and dynamic linking; the fixed-layout native `.sos` v1 loader and initial arguments/environment are implemented.
 2. General capability object handles, endpoint ownership, and user-space grant management.
 3. Per-process memory/CPU quotas, demand paging, COW, and general-purpose shared-memory transport beyond the current owner-scoped capability API.
-4. Shared-memory IPC and stronger backpressure/denial-of-service policy.
+4. General-purpose shared-memory channels, per-process resource accounting, and stronger backpressure/denial-of-service policy.
 5. SMP-safe locks, per-CPU entry stacks, and remote TLB shootdown.
 6. Broader fuzzing, sanitizer-backed host tests, and formal security review.
 
