@@ -362,7 +362,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
 case user_abi::Syscall::IpcSend:
     case user_abi::Syscall::IpcSendTimed: {
         const bool timed=number==user_abi::Syscall::IpcSendTimed;
-        const uint64_t timeout=timed?frame->r10:UINT64_MAX;
+        const uint64_t timeout=number==user_abi::Syscall::IpcReceiveFrom?frame->r8:(timed?frame->r10:UINT64_MAX);
         if(process_take_ipc_cancelled(pid)){frame->rax=static_cast<uint64_t>(kErrorCancelled);return frame;}
         if(process_take_ipc_timeout(pid)){frame->rax=static_cast<uint64_t>(kErrorTimeout);return frame;}
         if (frame->rdx>ipc::kPayloadBytes) {
@@ -388,7 +388,7 @@ case user_abi::Syscall::IpcSend:
     }
     case user_abi::Syscall::IpcReceive:
     case user_abi::Syscall::IpcReceiveTimed:\n    case user_abi::Syscall::IpcReceiveFrom: {
-        const bool timed=number==user_abi::Syscall::IpcReceiveTimed;\n        const bool with_sender=number==user_abi::Syscall::IpcReceiveFrom;
+        const bool timed=number==user_abi::Syscall::IpcReceiveTimed||number==user_abi::Syscall::IpcReceiveFrom;\n        const bool with_sender=number==user_abi::Syscall::IpcReceiveFrom;
         const uint64_t timeout=timed?frame->r10:UINT64_MAX;
         if(process_take_ipc_cancelled(pid)){frame->rax=static_cast<uint64_t>(kErrorCancelled);return frame;}
         if(process_take_ipc_timeout(pid)){frame->rax=static_cast<uint64_t>(kErrorTimeout);return frame;}
