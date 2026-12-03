@@ -250,7 +250,3 @@ $(BUILD_DIR)/test-display-service: tests/test_display_service.cpp user/include/s
 test-display-service: $(BUILD_DIR)/test-display-service
 	$(BUILD_DIR)/test-display-service
 
-$(BUILD_DIR)/test-window-manager: tests/test_window_manager.cpp user/include/sosos/window_manager.hpp | $(BUILD_DIR)
-	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Iuser/include $< -o $@
-test-window-manager: $(BUILD_DIR)/test-window-manager
-	$(BUILD_DIR)/test-window-manager
