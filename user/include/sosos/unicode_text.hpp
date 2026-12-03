@@ -30,7 +30,7 @@ constexpr bool combining(uint32_t c) noexcept {
 }
 constexpr Direction direction(uint32_t c) noexcept {
  if(combining(c))return Direction::Mark;
- if((c>=0x0590U&&c<=0x05FFU)||(c>=0x07C0U&&c<=0x08FFU)||
+ if((c>=0x0590U&&c<=0x05FFU)||(c>=0x0600U&&c<=0x08FFU)||
     (c>=0xFB1DU&&c<=0xFDFFU)||(c>=0xFE70U&&c<=0xFEFFU)||
     (c>=0x10800U&&c<=0x10FFFU))return Direction::RightToLeft;
  if(c>='0'&&c<='9')return Direction::EuropeanNumber;
@@ -57,9 +57,16 @@ inline bool visual_order(const uint32_t* cps,uint32_t count,bool base_rtl,
   if(d==Direction::RightToLeft)level=1U;
   else if(d==Direction::LeftToRight)level=base_rtl?2U:0U;
   else if(d==Direction::EuropeanNumber||d==Direction::ArabicNumber)level=base_rtl?2U:0U;
-  else if(d==Direction::Neutral||d==Direction::Mark){
-   uint32_t next=i+1U;while(next<count&&direction(cps[next])==Direction::Neutral)++next;
-   if(next<count){const Direction nd=direction(cps[next]);if(nd==Direction::LeftToRight)level=base_rtl?2U:0U;else if(nd==Direction::RightToLeft)level=1U;}
+  else if(d==Direction::Mark){level=previous;}
+  else if(d==Direction::Neutral){
+   uint32_t next=i+1U;while(next<count&&(direction(cps[next])==Direction::Neutral||
+      direction(cps[next])==Direction::Mark))++next;
+   if(next<count){
+    const Direction nd=direction(cps[next]);
+    const uint8_t next_level=nd==Direction::RightToLeft?1U:
+     ((nd==Direction::LeftToRight||nd==Direction::EuropeanNumber||nd==Direction::ArabicNumber)?(base_rtl?2U:0U):previous);
+    level=next_level==previous?previous:(base_rtl?1U:0U);
+   }
   }
   levels[i]=level;order[i]=i;
   if(d==Direction::LeftToRight||d==Direction::RightToLeft)previous=level;
