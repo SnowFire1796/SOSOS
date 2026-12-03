@@ -1,6 +1,6 @@
 # Milestone 21 — Core Desktop Foundation
 
-**Status:** In progress — implementation foundations exist; final service integration and graphical login remain open.
+**Status:** In progress — Display/Input integration and Argon2id-backed graphical login/session flows are implemented; Unicode shaping, Font Service, accessibility event delivery, and multi-user isolation remain open.
 
 ## M21.1 — Framebuffer and display service
 - [x] BootInfo v2 carries a validated VBE linear-framebuffer descriptor.
@@ -9,7 +9,7 @@
 - [x] Bounded kernel-owned bring-up renderer draws the initial SOSOS composition.
 - [x] Host tests cover framebuffer validation, RGB packing, clipping, and malformed modes.
 - [x] Bounded user-space Display Service model: generation-tagged handles, per-process surface ownership, bounded positioning/clipping, z-order, damage validation, owner revocation, and deterministic software composition.
-- [x] Kernel-enforced owner-scoped shared-memory objects: bounded page allocation, generation-tagged handles, owner-to-child mapping plus explicit target-side grants for other processes, NX user mappings, owner-only revocation across all address spaces, and teardown on process exit.
+- [x] Kernel-enforced owner-scoped shared-memory objects: bounded page allocation, generation-tagged handles, owner-to-child mapping plus explicit target-side grants for other processes, NX user mappings, owner-only revocation across all address spaces, metadata preflight for owners/grantees, stale-grant cleanup on process exit, and teardown on process exit.
 - [x] Live Ring 3 Display Service uses bounded shared-memory canvas/window surfaces; surface pointers are derived from its own mapped objects, never supplied by an untrusted client.
 - [x] Kernel-mediated full-frame and rectangle presentation syscalls validate the delegated Display capability, dimensions, stride, source range, and copy bounded pixels to the kernel-owned framebuffer; physical framebuffer memory is never mapped into user space.
 - [x] Display Service consumes clipped damage rectangles from the compositor and transfers only those rectangles, retaining full-frame presentation as an initial/overflow fallback.
@@ -45,8 +45,8 @@ Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The I
 - [x] End-to-end Argon2id verification is integrated into the graphical login service; passwords are never stored in plaintext.
 - [x] Interactive standard-account creation uses a 16-byte salt from a kernel RDRAND-only entropy syscall, Argon2id PHC generation, and a shared-memory FAT32 whole-file replacement transaction. It fails closed when RDRAND is unavailable; older hardware must use the host CSPRNG provisioner.
 - [x] Kernel-owned process identities and permission checks enforce LaunchApps/ViewProcesses, supervisor-only raw storage/input/display delegation, per-user filesystem read/write authorization, PID-owned open handles, and sensitive account-database access checks.
-- [x] Graphical login, session creation, password unlock, lock, and logout are integrated. Lock/logout update identities for all live processes with the session user's UID.
-- [ ] Concurrent multi-user sessions, account recovery, password reset, and account-administration UI.
+- [x] Graphical login, session creation, password unlock, lock, and logout are integrated. Lock removes permissions from all live processes with the session user's UID; logout changes them to the reserved guest identity with zero permissions. Lock does not yet suspend every affected process or provide concurrent multi-user isolation.
+- [ ] Task suspension during session lock, concurrent multi-user sessions, account recovery, password reset, and account-administration UI.
 - [ ] Interactive desktop shell, cursor, application launch, and recovery.
 
 
