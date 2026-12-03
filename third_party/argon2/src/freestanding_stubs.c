@@ -12,3 +12,8 @@ int decode_string(argon2_context *ctx,const char *str,argon2_type type){
 }
 size_t b64len(uint32_t len){(void)len;return 0U;}
 size_t numlen(uint32_t num){(void)num;return 0U;}
+
+/* Convenience entry points are not used; allocations must flow through the
+ * explicit caller-owned Argon2 memory callbacks. */
+void *malloc(size_t size){(void)size;return NULL;}
+void free(void *memory){(void)memory;}
