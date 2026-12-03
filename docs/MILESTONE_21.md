@@ -1,45 +1,44 @@
 # Milestone 21 — Core Desktop Foundation
 
-**Status:** In progress. Implemented foundations are separated from planned desktop capabilities.
-**Branch:** `milestone-21-core-desktop`
-**Base:** M20.1 main head `ce3736b234bd6d97002fd278a05d28f6ed44e241`
+**Status:** In progress — implementation foundations exist; final service integration and graphical login remain open.
 
-## M21.1 — BIOS framebuffer and software-rendering foundation
-- [x] BootInfo v2 carries a validated linear-framebuffer description.
-- [x] BIOS stage 2 enumerates VBE modes and requests a 32-bit direct-color linear framebuffer (minimum 800x600).
+## M21.1 — Framebuffer and display service
+- [x] BootInfo v2 carries a validated VBE linear-framebuffer descriptor.
+- [x] BIOS stage 2 enumerates VBE modes and requests a 32-bit direct-color linear framebuffer.
 - [x] Kernel validates dimensions, pitch, physical bounds, and RGB masks before drawing.
-- [x] Bounded software renderer draws the initial SOSOS core-desktop composition.
+- [x] Bounded kernel-owned bring-up renderer draws the initial SOSOS composition.
 - [x] Host tests cover framebuffer validation, RGB packing, clipping, and malformed modes.
-- [ ] User-space Display Service, capability-mediated framebuffer mapping, and shared surfaces.
-- [ ] QEMU screenshot acceptance and physical-machine smoke test.
+- [x] Bounded user-space Display Service model: generation-tagged handles, per-process surface ownership, z-order, damage validation, owner revocation, and software composition.
+- [ ] Replace the raw surface pointer model with kernel-enforced revocable shared-memory capabilities and physical framebuffer mapping.
+- [ ] Launch the Display Service as a supervised Ring 3 process and route input events to it.
+- [ ] QEMU graphical output capture and pixel-level screenshot assertions.
 
-The initial renderer is a kernel-owned bring-up path, not the final service boundary. The 64-byte IPC protocol is control-plane transport only; pixels must use explicitly granted shared memory.
+The Display Service model is not yet a privileged cross-process mapping implementation. IPC remains control-plane transport; pixel buffers require explicit shared-memory grants.
 
 ## M21.2 — UI framework and input abstraction
-- [x] UI value types, theme primitives, widget kinds, event vocabulary, and deterministic flex layout foundation.
-- [x] Normalized pointer protocol includes mouse, touchscreen, and pen metadata.
-- [x] Bounded software surface renderer with clipping, alpha blending, line drawing, and a minimal ASCII glyph rasterizer.
-- [x] Fixed-capacity widget tree, z-order hit testing, focus navigation, pointer capture, and dirty-state invalidation.
-- [ ] Full text shaping, accessibility semantics, and display-service renderer backend.
-- [ ] Generic HID, absolute touch, pen digitizer reports, hot-plug, and input routing.
-- [ ] Unicode, shaping, BiDi, RTL/LTR, and keyboard layouts.
+- [x] UI value types, theme primitives, widget kinds, event vocabulary, and deterministic flex layout.
+- [x] Normalized pointer protocol for mouse, touch, and pen metadata.
+- [x] Bounded software renderer with clipping, alpha blending, line drawing, and minimal ASCII glyph rasterization.
+- [x] Fixed-capacity widget tree, hit testing, focus navigation, pointer capture, and dirty-state invalidation.
+- [ ] Full text shaping, Unicode, BiDi/RTL/LTR, accessibility semantics, and font service.
+- [ ] Generic HID, absolute touch, pen digitizer reports, hot-plug, and focus-aware input routing.
 
-Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. Touch and pen are protocol groundwork only.
+Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. Touch and pen support is protocol groundwork only.
 
-## M21.3 — Session, accounts, and desktop shell
+## M21.3 — Accounts, sessions, and graphical login
 - [x] Account record type with role and explicit permission-bitmask policy.
-- [x] Session create/lock/unlock/end state machine; start and unlock require an external credential-verifier success result.
-- [ ] Persistent account database, reviewed password hashing, and credential verifier integration; no custom hash or plaintext credential storage.
+- [x] Session create/lock/unlock/end state machine with an external credential-verifier boundary.
+- [ ] Persistent account database and a reviewed password-hash verifier. No custom password hash or plaintext credential storage.
 - [ ] Kernel-enforced capability-backed authorization and per-user file/process isolation.
 - [ ] Graphical login, session create/lock/logout, and multi-user lifecycle.
-- [ ] Interactive shell, cursor, application launch, and recovery.
+- [ ] Interactive desktop shell, cursor, application launch, and recovery.
 
-## Performance and display policy
+## Security and performance requirements
 - Software rendering is the required baseline; GPU acceleration is not claimed.
-- Initial BIOS display target is at least 800x600. Applications must use logical dimensions and scale-aware layout.
-- VBE is only the current BIOS provider; future GOP/native providers must populate the same display descriptor.
+- Initial BIOS display target is at least 800x600. Applications use logical dimensions and scale-aware layout.
+- No user process receives the physical framebuffer address.
+- Surface mappings must be revocable, bounded, and owner-checked by the kernel before untrusted clients are enabled.
 - Optional effects must be tiered for constrained hardware.
-- Device cache policy and revocable display capabilities are required before production service status.
 
 ## Definition of done
-M21 is complete only after display discovery/recovery, composition, input routing, UI lifecycle, interactive shell, account/session boundaries, and graphical login are implemented and tested in QEMU. A static welcome screen is not a complete desktop.
+M21 is complete only after shared-memory capability enforcement, Ring 3 Display Service integration, display/input routing, text/accessibility support, persistent account verification and authorization boundaries, graphical login/session lifecycle, and QEMU screenshot acceptance are implemented and tested. A host-side model test or static welcome screen does not complete the desktop milestone.
