@@ -19,6 +19,9 @@ ProcessHandle process_create_sos(const uint8_t* image, uint64_t image_size,
 ProcessHandle process_spawn_sos(const uint8_t* image, uint64_t image_size,
                                 const char* const* argv, uint32_t argc,
                                 const char* const* envp, uint32_t envc) noexcept;
+ProcessHandle process_spawn_supervisor_sos(const uint8_t* image,uint64_t image_size,
+                                           const char* const* argv,uint32_t argc,
+                                           const char* const* envp,uint32_t envc) noexcept;
 bool process_is_exited(ProcessHandle handle) noexcept;
 bool process_exit_code(ProcessHandle handle,int64_t* code) noexcept;
 bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexcept;
@@ -37,7 +40,6 @@ bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacit
 bool process_grant_storage(ProcessHandle handle,uint32_t caller_pid) noexcept;
 bool process_has_storage_access(uint32_t process_id) noexcept;
 bool process_grant_input(ProcessHandle handle,uint32_t caller_pid) noexcept;
-bool process_set_supervisor(ProcessHandle handle) noexcept;
 bool process_grant_display(ProcessHandle handle,uint32_t caller_pid) noexcept;
 bool process_has_input_access(uint32_t process_id) noexcept;
 bool process_has_display_access(uint32_t process_id) noexcept;
