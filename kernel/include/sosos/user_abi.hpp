@@ -11,7 +11,9 @@ enum class Syscall : uint64_t {
 };
 struct BlockInfo { uint64_t sector_count;uint32_t sector_size;uint32_t reserved; };
 struct MouseReport { uint8_t buttons;int8_t delta_x;int8_t delta_y;uint8_t reserved; };
-struct DisplayInfo { uint32_t width;uint32_t height;uint32_t stride_pixels;uint32_t format; };\nstruct IpcSenderInfo { uint32_t process_id;uint32_t reserved; };\nstruct SharedInfo { uint64_t mapping_base;uint32_t page_count;uint32_t owner_pid; };
+struct DisplayInfo { uint32_t width;uint32_t height;uint32_t stride_pixels;uint32_t format; };
+struct IpcSenderInfo { uint32_t process_id;uint32_t reserved; };
+struct SharedInfo { uint64_t mapping_base;uint32_t page_count;uint32_t owner_pid; };
 struct SyscallFrame { uint64_t number; uint64_t arg0; uint64_t arg1; uint64_t arg2; uint64_t arg3; uint64_t arg4; uint64_t arg5; };
 struct ReturnContext { uint64_t instruction_pointer; uint64_t stack_pointer; uint64_t rflags; };
 inline constexpr uint64_t kRflagsCarry=1ULL<<0U, kRflagsParity=1ULL<<2U, kRflagsAdjust=1ULL<<4U, kRflagsZero=1ULL<<6U, kRflagsSign=1ULL<<7U, kRflagsOverflow=1ULL<<11U, kRflagsInterruptEnable=1ULL<<9U, kRflagsReservedOne=1ULL<<1U;
