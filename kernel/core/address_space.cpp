@@ -33,6 +33,8 @@ struct SharedSlot {
     uint32_t generation;
     uint32_t owner_pid;
     uint32_t page_count;
+    uint32_t grant_count;
+    uint32_t grant_pids[8U];
     uint64_t* frames;
 };
 SharedSlot shared_slots[kSharedSlots]{};
@@ -730,55 +732,57 @@ uint64_t address_space_shared_create(uint32_t owner_pid,uint32_t page_count) noe
     slot.used = true;
     slot.owner_pid = owner_pid;
     slot.page_count = page_count;
+    slot.grant_count = 0U;
+    for(uint32_t grant=0U;grant<8U;++grant)slot.grant_pids[grant]=0U;
     slot.frames = frames;
     return encode_shared(index, slot.generation);
 }
 
-bool address_space_shared_map(uint64_t shared_handle,uint32_t owner_pid,
+bool address_space_shared_map(uint64_t shared_handle,uint32_t caller_pid,uint32_t target_pid,
                               AddressSpaceHandle target,uint64_t virtual_base,
                               uint64_t permissions) noexcept {
     InterruptGuard guard;
-    uint32_t shared_index = 0U;
-    SharedSlot* shared = nullptr;
-    uint32_t space_index = 0U;
-    SpaceSlot* space = nullptr;
-    if (owner_pid == 0U || !decode_shared(shared_handle, &shared_index, &shared) ||
-        shared->owner_pid != owner_pid || !decode(target, &space_index, &space) ||
-        !validate_space_ownership(*space) ||
-        ((caller_pid==shared->owner_pid) ?
-          (target_pid!=caller_pid&&!process_is_child_pid(caller_pid,target_pid)) :
-          (target_pid!=caller_pid)) ||
-        (virtual_base & (vmm::kPageSize - 1U)) != 0U ||
-        !valid_user_page(virtual_base, permissions) || (permissions & vmm::kGlobal) != 0U ||
-        shared->page_count > (user_abi::kUserAddressMax - virtual_base + 1U) / vmm::kPageSize ||
-        space->mapping_count > UINT32_MAX - shared->page_count ||
-        !ensure_mapping_capacity(*space, space->mapping_count + shared->page_count))
-        return false;
-    for (uint32_t i = 0U; i < space->mapping_count; ++i)
-        if (space->mappings[i].shared_handle == shared_handle) return false;
-    for (uint32_t i = 0U; i < shared->page_count; ++i) {
-        const uint64_t address = virtual_base + static_cast<uint64_t>(i) * vmm::kPageSize;
-        if (!valid_user_page(address, permissions)) return false;
-        uint64_t* leaf = nullptr;
-        if (!walk_leaf(*space, address, true, &leaf) || (*leaf & kPresent) != 0U)
-            return false;
+    uint32_t shared_index=0U;SharedSlot* shared=nullptr;
+    uint32_t space_index=0U;SpaceSlot* space=nullptr;
+    if(caller_pid==0U||target_pid==0U||!decode_shared(shared_handle,&shared_index,&shared)||
+       !decode(target,&space_index,&space)||!validate_space_ownership(*space))return false;
+    bool consumes_grant=false;
+    if(caller_pid==shared->owner_pid){
+        if(target_pid!=caller_pid&&!process_is_child_pid(caller_pid,target_pid))return false;
+    }else{
+        if(target_pid!=caller_pid)return false;
+        bool granted=false;
+        for(uint32_t i=0U;i<shared->grant_count;++i)
+            if(shared->grant_pids[i]==caller_pid){granted=true;break;}
+        if(!granted)return false;
+        consumes_grant=true;
     }
-    const bool enabled = interrupts_disable();
-    uint32_t mapped = 0U;
-    for (; mapped < shared->page_count; ++mapped) {
-        const uint64_t address = virtual_base + static_cast<uint64_t>(mapped) * vmm::kPageSize;
-        uint64_t* leaf = nullptr;
-        if (!walk_leaf(*space, address, true, &leaf) || (*leaf & kPresent) != 0U) break;
-        const uint64_t entry = vmm::make_page_entry(shared->frames[mapped], permissions);
-        if (entry == 0U) break;
-        *leaf = entry;
-        space->mappings[space->mapping_count++] = {address, shared->frames[mapped], shared_handle};
-        if (active_slot == space_index)
-            __asm__ volatile("invlpg (%0)" : : "r"(address) : "memory");
+    if((virtual_base&(vmm::kPageSize-1U))!=0U||!valid_user_page(virtual_base,permissions)||
+       (permissions&vmm::kGlobal)!=0U||
+       shared->page_count>(user_abi::kUserAddressMax-virtual_base+1U)/vmm::kPageSize||
+       space->mapping_count>UINT32_MAX-shared->page_count||
+       !ensure_mapping_capacity(*space,space->mapping_count+shared->page_count))return false;
+    for(uint32_t i=0U;i<space->mapping_count;++i)
+        if(space->mappings[i].shared_handle==shared_handle)return false;
+    for(uint32_t i=0U;i<shared->page_count;++i){
+        const uint64_t address=virtual_base+static_cast<uint64_t>(i)*vmm::kPageSize;
+        if(!valid_user_page(address,permissions))return false;
+        uint64_t* leaf=nullptr;
+        if(!walk_leaf(*space,address,true,&leaf)||(*leaf&kPresent)!=0U)return false;
+    }
+    const bool enabled=interrupts_disable();uint32_t mapped=0U;
+    for(;mapped<shared->page_count;++mapped){
+        const uint64_t address=virtual_base+static_cast<uint64_t>(mapped)*vmm::kPageSize;
+        uint64_t* leaf=nullptr;
+        if(!walk_leaf(*space,address,true,&leaf)||(*leaf&kPresent)!=0U)break;
+        const uint64_t entry=vmm::make_page_entry(shared->frames[mapped],permissions);
+        if(entry==0U)break;
+        *leaf=entry;space->mappings[space->mapping_count++]={address,shared->frames[mapped],shared_handle};
+        if(active_slot==space_index)__asm__ volatile("invlpg (%0)"::"r"(address):"memory");
     }
     interrupts_restore(enabled);
-    if (mapped == shared->page_count) {
-        if(caller_pid!=shared->owner_pid){
+    if(mapped==shared->page_count){
+        if(consumes_grant){
             for(uint32_t i=0U;i<shared->grant_count;++i)if(shared->grant_pids[i]==caller_pid){
                 for(uint32_t j=i+1U;j<shared->grant_count;++j)shared->grant_pids[j-1U]=shared->grant_pids[j];
                 shared->grant_pids[--shared->grant_count]=0U;break;
@@ -786,14 +790,11 @@ bool address_space_shared_map(uint64_t shared_handle,uint32_t owner_pid,
         }
         return true;
     }
-    while (mapped != 0U) {
-        --mapped;
-        (void)address_space_unmap_page(target,
-            virtual_base + static_cast<uint64_t>(mapped) * vmm::kPageSize);
+    while(mapped!=0U){
+        --mapped;(void)address_space_unmap_page(target,virtual_base+static_cast<uint64_t>(mapped)*vmm::kPageSize);
     }
     return false;
 }
-
 bool address_space_shared_info(uint64_t shared_handle,uint32_t process_id,
                                uint64_t* mapping_base,uint32_t* page_count,
                                uint32_t* owner_pid) noexcept {
@@ -821,6 +822,17 @@ bool address_space_shared_grant(uint64_t shared_handle,uint32_t owner_pid,uint32
     if(owner_pid==0U||target_pid==0U||owner_pid==target_pid||
        !process_exists(target_pid)||!decode_shared(shared_handle,&index,&shared)||
        shared->owner_pid!=owner_pid)return false;
+    for(uint32_t i=0U;i<shared->grant_count;++i)
+        if(shared->grant_pids[i]==target_pid)return true;
+    if(shared->grant_count>=8U)return false;
+    shared->grant_pids[shared->grant_count++]=target_pid;return true;
+}
+bool address_space_shared_grant(uint64_t shared_handle,uint32_t owner_pid,uint32_t target_pid) noexcept {
+    InterruptGuard guard;
+    uint32_t index=0U;SharedSlot* shared=nullptr;
+    if(owner_pid==0U||target_pid==0U||owner_pid==target_pid||
+       process_address_space_by_id(target_pid)==0U||
+       !decode_shared(shared_handle,&index,&shared)||shared->owner_pid!=owner_pid)return false;
     for(uint32_t i=0U;i<shared->grant_count;++i)
         if(shared->grant_pids[i]==target_pid)return true;
     if(shared->grant_count>=8U)return false;
