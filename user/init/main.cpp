@@ -213,7 +213,7 @@ bool persist_account_database(uint64_t requests,uint64_t responses,uint32_t file
    for(uint32_t i=0U;i<sizeof(path);++i)request.path[i]=path[i];
    if(sosos::user::ipc_send(requests,&request,sizeof(request)).ok()){
     alignas(8) uint8_t response[64U]{};
-    const auto received=sosos::user::ipc_receive_timed(responses,response,sizeof(response),1000U);
+    const auto received=sosos::user::ipc_receive_timed(responses,response,sizeof(response),5000U);
     if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::service::MessageHeader))){
      const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(response);
      success=sosos::service::valid(*header)&&
