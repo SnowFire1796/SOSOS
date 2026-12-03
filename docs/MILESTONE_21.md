@@ -23,9 +23,11 @@ The Display Service model is not yet a privileged cross-process mapping implemen
 - [x] Bounded software renderer with clipping, alpha blending, line drawing, and minimal ASCII glyph rasterization.
 - [x] Fixed-capacity widget tree, hit testing, focus navigation, pointer capture, and dirty-state invalidation.
 - [ ] Full text shaping, Unicode, BiDi/RTL/LTR, accessibility semantics, and font service.
-- [ ] Generic HID, absolute touch, pen digitizer reports, hot-plug, and focus-aware input routing.
+- [x] Bounded host-tested input-routing policy: per-client bounds/z-order, focus-directed key delivery, pointer hit testing, drag capture, and client teardown.
+- [ ] Integrate the routing policy with the Ring 3 Input/Display service IPC path and live desktop clients.
+- [ ] Generic HID, absolute touch, pen digitizer reports, and hot-plug.
 
-Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. Touch and pen support is protocol groundwork only.
+Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The new input router is a host-tested policy component only; it is not yet wired into the live Ring 3 service path. Touch and pen support is protocol groundwork only.
 
 ## M21.3 — Accounts, sessions, and graphical login
 - [x] Account record type with role and explicit permission-bitmask policy.
