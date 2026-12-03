@@ -106,7 +106,15 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   if(!sosos::render::fill_rect(canvas,{0,0,info.width,42U},0xFF1F2738U)||
      !sosos::render::fill_rect(canvas,{0,0,5U,info.height},0xFF7497FFU)||
      !sosos::render::draw_text(canvas,24,14,"SOSOS DISPLAY SERVICE",0xFFEFF3FAU,1U))return false;
-  return sosos::user::display_present(canvas.pixels,canvas.width,canvas.height,canvas.stride).ok();
+  if(server.last_full_damage())
+   return sosos::user::display_present(canvas.pixels,canvas.width,canvas.height,canvas.stride).ok();
+  for(uint32_t region=0U;region<server.last_damage_count();++region){
+   const sosos::render::Rect* damage=server.last_damage_region(region);
+   if(damage==nullptr||!sosos::user::display_present_rect(canvas.pixels,
+       static_cast<uint32_t>(damage->x),static_cast<uint32_t>(damage->y),
+       damage->width,damage->height,canvas.stride).ok())return false;
+  }
+  return true;
  };
  if(!redraw())return 26;
  if(!send_hello(manager))return 27;
