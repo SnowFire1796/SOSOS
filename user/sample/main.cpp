@@ -122,6 +122,29 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      event.event.type==sosos::input::EventType::Key&&event.event.ascii=='z'){
    diagnostic("SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application\n");
   }
+  if(received.ok()&&received.value==static_cast<int64_t>(sizeof(event))&&
+     event.target_client==client_id&&sosos::input::valid(event.event)&&
+     event.event.type==sosos::input::EventType::Key&&event.event.ascii=='q'){
+   sosos::desktop::InputUnregister unregister{
+    {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Input),
+     static_cast<uint16_t>(sosos::desktop::InputOperation::Unregister),4U,
+     static_cast<uint32_t>(sizeof(sosos::desktop::InputUnregister)-sizeof(sosos::service::MessageHeader)),0},
+    response_endpoint};
+   if(!sosos::user::ipc_send(input_control,&unregister,sizeof(unregister)).ok())return 25;
+   sosos::desktop::InputReply input_ack{};
+   if(!receive_input_reply(response_endpoint,4U,&input_ack)||input_ack.status!=0)return 26;
+   sosos::desktop::DisplayControl detach{
+    {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
+     static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach),5U,
+     static_cast<uint32_t>(sizeof(sosos::desktop::DisplayControl)-sizeof(sosos::service::MessageHeader)),0},
+    response_endpoint,reserve_reply.slot,0,0,0U};
+   if(!sosos::user::ipc_send(display_requests,&detach,sizeof(detach)).ok())return 27;
+   sosos::desktop::DisplayReply display_ack{};
+   if(!receive_display_reply(response_endpoint,5U,&display_ack)||display_ack.status!=0)return 28;
+   if(!sosos::user::shared_revoke(shared_handle).ok())return 29;
+   diagnostic("SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory\n");
+   return 0;
+  }
   (void)sosos::user::yield();
  }
 }
