@@ -56,6 +56,7 @@ for marker in \
   'SOSOS: PASS: Ring 3 input service started with delegated keyboard capability' \
   'SOSOS: PASS: Ring 3 input service forwarded USB mouse report' \
   'SOSOS: PASS: supervised Ring 3 Display Service composed shared surfaces and presented through the kernel capability path' \
+  'SOSOS: PASS: untrusted Ring 3 process denied display info, grant, and presentation' \
   'SOSOS: PASS: temporary manager capability revoked after Hello' \
   'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
   'SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering' \
