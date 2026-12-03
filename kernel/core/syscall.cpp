@@ -9,6 +9,7 @@
 #include "sosos/keyboard.hpp"
 #include "sosos/usb_uhci.hpp"
 #include "sosos/vmm_paging.hpp"
+#include "sosos/graphics.hpp"
 
 namespace sosos {
 namespace {
@@ -279,7 +280,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
                   static_cast<uint64_t>(kErrorDenied);
         return frame;
     case user_abi::Syscall::SharedCreate: {
-        if (frame->rdi == 0U || frame->rdi > 64U) {
+        if (frame->rdi == 0U || frame->rdi > 2048U) {
             frame->rax = static_cast<uint64_t>(kErrorInvalid); return frame;
         }
         const uint64_t handle = address_space_shared_create(pid, static_cast<uint32_t>(frame->rdi));
@@ -307,7 +308,43 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax = address_space_shared_revoke(frame->rdi, pid) ? 0U :
                      static_cast<uint64_t>(kErrorDenied);
         return frame;
-    case user_abi::Syscall::IpcSend:
+        case user_abi::Syscall::DisplayGrant:
+        frame->rax = process_grant_display(frame->rdi,pid) ? 0U :
+                     static_cast<uint64_t>(kErrorDenied);
+        return frame;
+    case user_abi::Syscall::DisplayInfo: {
+        if(!process_has_display_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        const uint32_t width=graphics::width(),height=graphics::height();
+        if(width==0U||height==0U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        const user_abi::DisplayInfo info{width,height,width,1U};
+        if(!process_copy_to_user(frame->rdi,&info,sizeof(info))){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
+        frame->rax=0U;return frame;
+    }
+    case user_abi::Syscall::DisplayPresent: {
+        if(!process_has_display_access(pid)){frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;}
+        const uint32_t width=graphics::width(),height=graphics::height();
+        if(width==0U||height==0U||frame->rsi!=width||frame->rdx!=height||
+           frame->r10<width||frame->r10>4096U){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
+        const uint64_t stride=frame->r10;
+        if(stride>UINT64_MAX/height/sizeof(uint32_t)){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        const uint64_t bytes=stride*height*sizeof(uint32_t);
+        if(!user_abi::is_user_range(frame->rdi,bytes)){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        uint32_t row[1920U];
+        for(uint32_t y=0U;y<height;++y){
+            const uint64_t offset=static_cast<uint64_t>(y)*stride*sizeof(uint32_t);
+            if(!process_copy_from_user(row,frame->rdi+offset,
+                                       static_cast<uint64_t>(width)*sizeof(uint32_t))||
+               !graphics::present_row(y,row,width)){
+                frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+            }
+        }
+        frame->rax=0U;return frame;
+    }
+case user_abi::Syscall::IpcSend:
     case user_abi::Syscall::IpcSendTimed: {
         const bool timed=number==user_abi::Syscall::IpcSendTimed;
         const uint64_t timeout=timed?frame->r10:UINT64_MAX;
