@@ -27,7 +27,7 @@ uint64_t address_space_shared_create(uint32_t owner_pid,uint32_t page_count) noe
 bool address_space_shared_map(uint64_t shared_handle,uint32_t owner_pid,
                               AddressSpaceHandle target,uint64_t virtual_base,
                               uint64_t permissions) noexcept;
-bool address_space_shared_revoke(uint64_t shared_handle,uint32_t owner_pid) noexcept;
+bool address_space_shared_revoke(uint64_t shared_handle,uint32_t owner_pid) noexcept;\nbool address_space_shared_info(uint64_t shared_handle,uint32_t process_id,\n                               uint64_t* mapping_base,uint32_t* page_count,\n                               uint32_t* owner_pid) noexcept;
 void address_space_shared_revoke_owner(uint32_t owner_pid) noexcept;
 }
 namespace sosos::memory {
