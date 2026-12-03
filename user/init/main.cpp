@@ -224,7 +224,7 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
   if(!sosos::identity::upsert(&database,guest))return false;
   uint8_t encoded[sosos::identity::kAccountStoreMaxBytes]{};uint32_t bytes=0U;
   if(!sosos::identity::encode(database,encoded,sizeof(encoded),&bytes)||
-     !files.create("/ACCOUNTS.DB",1U))return false;
+     !files.create("/ACCOUNTS.DB",2U))return false;
   uint32_t handle=0U;if(!files.open("/ACCOUNTS.DB",sosos::storage::WriteAccess,&handle))return false;
   uint32_t offset=0U;bool write_ok=true;
   while(offset<bytes){
