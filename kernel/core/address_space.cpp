@@ -1,4 +1,5 @@
 #include "sosos/address_space.hpp"
+#include "sosos/process.hpp"
 #include "sosos/kernel.hpp"
 #include "sosos/user_abi.hpp"
 #include "sosos/vmm_paging.hpp"
