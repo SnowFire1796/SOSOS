@@ -405,9 +405,28 @@ private:
   char parent_path[256U];for(uint32_t i=0U;i<split;++i)parent_path[i]=path[i];parent_path[split-1U]='\0';
   return resolve_directory(parent_path,parent);
  }
- bool entry_exists(uint32_t directory,const char name[11U]) const noexcept {
-  uint32_t first=0U,size=0U;uint8_t attributes=0U;
-  return find_entry_in_directory(directory,name,&first,&size,nullptr,nullptr,&attributes);
+ bool entry_exists(uint32_t directory,const char name[11U],bool* exists) const noexcept {
+  if(name==nullptr||exists==nullptr)return false;
+  *exists=false;uint32_t cluster=directory;
+  for(uint32_t visited=0U;visited<geometry_.cluster_count;++visited){
+   uint32_t lba=0U;if(!cluster_lba(geometry_,cluster,&lba))return false;
+   for(uint32_t sector_index=0U;sector_index<geometry_.sectors_per_cluster;++sector_index){
+    uint8_t sector[kSectorBytes];if(!read_sector(device_,geometry_,lba+sector_index,sector))return false;
+    for(uint32_t offset=0U;offset<kSectorBytes;offset+=32U){
+     const uint8_t* entry=sector+offset;
+     if(entry[0]==0U)return true;
+     if(entry[0]==0xE5U||entry[11]==0x0FU||(entry[11]&0x08U)!=0U)continue;
+     bool match=true;
+     for(uint32_t i=0U;i<11U;++i)if(entry[i]!=static_cast<uint8_t>(name[i]))match=false;
+     if(match){*exists=true;return true;}
+    }
+   }
+   uint32_t following=0U;if(!read_fat_entry(cluster,&following))return false;
+   if(following>=0x0FFFFFF8U)return true;
+   if(!valid_next_cluster(geometry_,following))return false;
+   cluster=following;
+  }
+  return false;
  }
  bool find_free_slot(uint32_t directory,uint32_t* sector_out,uint32_t* offset_out) const noexcept {
   if(sector_out==nullptr||offset_out==nullptr)return false;uint32_t cluster=directory;
@@ -435,8 +454,8 @@ private:
   return write_sector(sector,data);
  }
  bool create_entry(const char* path,uint8_t attributes) noexcept {
-  uint32_t parent=0U;char name[11U];
-  if(!resolve_parent(path,&parent,name)||entry_exists(parent,name))return false;
+  uint32_t parent=0U;char name[11U];bool exists=false;
+  if(!resolve_parent(path,&parent,name)||!entry_exists(parent,name,&exists)||exists)return false;
   return insert_directory_entry(parent,name,attributes,0U,0U)&&sosos::storage::flush(device_);
  }
  bool directory_empty(const char* path,bool* empty) const noexcept {
