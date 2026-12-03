@@ -32,7 +32,7 @@ bool address_space_shared_revoke(uint64_t shared_handle,uint32_t owner_pid) noex
 bool address_space_shared_info(uint64_t shared_handle,uint32_t process_id,
                                uint64_t* mapping_base,uint32_t* page_count,
                                uint32_t* owner_pid) noexcept;
-void address_space_shared_revoke_owner(uint32_t owner_pid) noexcept;
+bool address_space_shared_cleanup_process(uint32_t process_id) noexcept;
 }
 namespace sosos::memory {
 inline constexpr uint64_t kPageSize=4096ULL;
