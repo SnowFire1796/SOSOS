@@ -5,6 +5,7 @@
 #include "sosos/sos_image.hpp"
 #include "sosos/vmm_paging.hpp"
 #include "sosos/account_store.hpp"
+#include "sosos/vfs.hpp"
 #include <stdint.h>
 extern "C" const uint8_t sosos_console_service_start[];
 extern "C" const uint8_t sosos_console_service_end[];
