@@ -40,7 +40,7 @@ inline bool initialize_tree(WidgetTree* tree,WidgetNode* storage,uint32_t capaci
  if(tree==nullptr||storage==nullptr||capacity==0U||!valid_bounds(root_bounds))return false;
  for(uint32_t i=0U;i<capacity;++i)storage[i]={};
  storage[0]={1U,0U,0U,0U,root_bounds,WidgetKind::Container,
-             kWidgetVisible|kWidgetEnabled|kWidgetDirty};
+             kWidgetVisible|kWidgetEnabled|kWidgetDirty,AccessibilityRole::Window,nullptr,nullptr,0U};
  *tree={storage,capacity,1U,1U,0U,0U};return true;
 }
 inline bool create_widget(WidgetTree* tree,uint32_t parent_id,WidgetKind kind,
