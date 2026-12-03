@@ -264,10 +264,10 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
       request->bytes==0U||request->bytes>8192U)break;
    sosos::user_abi::SharedInfo shared{};
    const uint32_t required_pages=(request->bytes+4095U)/4096U;
-   if(!sosos::user::shared_info(request->shared_handle,&shared).ok()||
-      shared.owner_pid!=sender_pid||shared.page_count!=required_pages)break;
    constexpr uint64_t map_permissions=sosos::vmm::kUser|sosos::vmm::kNoExecute;
-   if(!sosos::user::shared_map(request->shared_handle,0U,kReplaceSharedBase,map_permissions).ok())break;
+   if(!sosos::user::shared_map(request->shared_handle,0U,kReplaceSharedBase,map_permissions).ok()||
+      !sosos::user::shared_info(request->shared_handle,&shared).ok()||
+      shared.owner_pid!=sender_pid||shared.page_count!=required_pages)break;
    const auto* bytes=reinterpret_cast<const void*>(static_cast<uintptr_t>(kReplaceSharedBase));
    status=vfs.replace(path,bytes,request->bytes)?0:-1;
    break;
