@@ -573,7 +573,7 @@ bool process_set_identity(ProcessHandle handle,uint32_t caller_pid,const Process
 }
 bool process_set_identity_for_user(uint32_t user_id,uint32_t caller_pid,const ProcessIdentity& identity) noexcept {
  InterruptGuard guard;
- if(user_id==0U||caller_pid==0U||caller_pid!=supervisor_pid||identity.user_id!=user_id||
+ if(user_id==0U||caller_pid==0U||caller_pid!=supervisor_pid||identity.user_id==0U||
     identity.group_id==0U||identity.role<1U||identity.role>3U||
     (identity.permissions&~kIdentityKnownPermissions)!=0U||
     identity.reserved[0]!=0U||identity.reserved[1]!=0U||identity.reserved[2]!=0U)return false;
