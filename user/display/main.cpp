@@ -2,12 +2,13 @@
 #include "sosos/service_protocol.hpp"
 #include "sosos/software_renderer.hpp"
 #include "sosos/display_service.hpp"
+#include "sosos/vmm_paging.hpp"
 #include <stdint.h>
 
 namespace {
 constexpr uint64_t kCanvasBase=64ULL*1024ULL*1024ULL*1024ULL+64ULL*1024ULL*1024ULL;
 constexpr uint64_t kWindowBase=kCanvasBase+16ULL*1024ULL*1024ULL;
-constexpr uint64_t kPermissions=0x007ULL; // USER | WRITABLE | NX
+constexpr uint64_t kPermissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
 
 uint32_t pages_for(uint64_t pixels) noexcept {
     if(pixels==0U||pixels>1920ULL*1080ULL)return 0U;
