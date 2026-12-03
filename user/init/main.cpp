@@ -239,6 +239,23 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
   if(!files.stat("/ACCOUNTS.DB",&created)||created.size!=bytes)return false;
   if(!sosos::identity::decode(encoded,bytes,&database))return false;
  }
+ sosos::service::filesystem::InfoPayload persisted{};
+ if(!files.stat("/ACCOUNTS.DB",&persisted)||persisted.type!=2U||
+    persisted.size>sosos::identity::kAccountStoreMaxBytes)return false;
+ uint8_t roundtrip[sosos::identity::kAccountStoreMaxBytes]{};uint32_t read_handle=0U;
+ if(!files.open("/ACCOUNTS.DB",sosos::storage::ReadAccess,&read_handle))return false;
+ uint32_t read_offset=0U;bool roundtrip_ok=true;
+ while(read_offset<persisted.size){
+  uint32_t amount=persisted.size-read_offset;if(amount>24U)amount=24U;uint32_t count=0U;
+  if(!files.read(read_handle,read_offset,roundtrip+read_offset,amount,&count)||count!=amount){
+   roundtrip_ok=false;break;
+  }
+  read_offset+=count;
+ }
+ const bool read_closed=files.close(read_handle);
+ sosos::identity::AccountDatabase reloaded{};
+ if(!roundtrip_ok||!read_closed||!sosos::identity::decode(roundtrip,persisted.size,&reloaded))return false;
+ database=reloaded;
  const auto* guest=sosos::identity::find_username(database,"guest");
  return guest!=nullptr&&guest->account.id==1U&&guest->account.enabled==0U;
 }
