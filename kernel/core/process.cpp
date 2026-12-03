@@ -534,7 +534,13 @@ bool process_has_input_access(uint32_t process_id_value) noexcept {
 bool process_grant_display(ProcessHandle handle,uint32_t caller_pid) noexcept {
  InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
- if(caller_pid!=1U||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
+ if(caller_pid==0U||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
+ bool supervisor=false;
+ for(uint32_t i=0U;i<process_capacity;++i){
+  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==caller_pid&&
+     processes[i].parent_pid==0U){supervisor=true;break;}
+ }
+ if(!supervisor)return false;
  process->display_access=true;return true;
 }
 bool process_has_display_access(uint32_t process_id_value) noexcept {
