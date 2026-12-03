@@ -25,7 +25,7 @@
 - x86-64 BIOS only; no UEFI or other CPU architecture.
 - User mappings are limited to 64–65 GiB; physical/page-table frames are managed below the 512 GiB bootstrap direct-map ceiling.
 - Process and address-space tables grow dynamically from initial capacities of four and eight. Per-address-space mapping records also grow dynamically. The scheduler task table grows from 16 initial slots and is bounded by the 16,384 guarded kernel-stack virtual slots.
-- IPC endpoint and grant tables grow dynamically from initial capacities of eight and 16. The deliberate per-process grant quota remains four; sender and receiver waiters remain four each per endpoint; mailboxes retain eight messages.
+- IPC endpoint and grant tables grow dynamically from initial capacities of eight and 16. The deliberate per-process grant quota is 64; sender and receiver waiters remain four each per endpoint; mailboxes retain eight messages.
 - ProcessSpawn accepts a bounded raw in-memory image. ProcessSpawnSos validates and loads the fixed-layout native `.sos` v1 format with W^X segments and an argv/envp/auxv initial stack. ELF loading, relocations, PIE, shared libraries, and dynamic linking remain unimplemented.
 - Initial endpoint creation and grant administration remain kernel-managed; there is no general object-capability table or user grant-creation API.
 - The PMM selects the largest available power-of-two aligned buddy arena up to 1 GiB, with a 4 MiB minimum fallback. Buddy state storage scales with arena size. The kernel heap uses in-page slab metadata for seven 32–2048-byte classes plus page-granular large allocations; it has no fixed slab-descriptor table.
