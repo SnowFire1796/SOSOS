@@ -442,6 +442,56 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         }
         frame->rax=0U;return frame;
     }
+    case user_abi::Syscall::EntropyGet: {
+        ProcessIdentity identity{};
+        if(!process_get_identity(pid,pid,&identity)||
+           (identity.permissions&kIdentityPermissionManageUsers)==0U){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        if(frame->rsi==0U||frame->rsi>64U){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        if(!user_abi::is_user_range(frame->rdi,frame->rsi)){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        uint32_t eax=1U,ebx=0U,ecx=0U,edx=0U;
+        __asm__ volatile("cpuid":"+a"(eax),"=b"(ebx),"=c"(ecx),"=d"(edx));
+        (void)ebx;(void)edx;
+        if((ecx&(1U<<30U))==0U){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        static uint64_t previous_word=0U;
+        static bool previous_valid=false;
+        uint64_t saved_flags=0U;
+        __asm__ volatile("pushfq; popq %0; cli":"=r"(saved_flags)::"memory");
+        uint8_t random_bytes[64U]{};
+        uint32_t offset=0U;
+        bool healthy=true;
+        while(offset<frame->rsi){
+            uint64_t word=0U;uint8_t ready=0U;
+            for(uint32_t retry=0U;retry<10U&&ready==0U;++retry){
+                __asm__ volatile(".byte 0x48,0x0f,0xc7,0xf0; setc %1"
+                                 :"=a"(word),"=qm"(ready)::"cc");
+            }
+            if(ready==0U||(previous_valid&&word==previous_word)){
+                healthy=false;break;
+            }
+            previous_word=word;previous_valid=true;
+            for(uint32_t byte=0U;byte<8U&&offset<frame->rsi;++byte)
+                random_bytes[offset++]=static_cast<uint8_t>(word>>(byte*8U));
+        }
+        if((saved_flags&(1ULL<<9U))!=0U)__asm__ volatile("sti":::"memory");
+        if(!healthy){
+            volatile uint8_t* wipe=random_bytes;
+            for(uint32_t i=0U;i<sizeof(random_bytes);++i)wipe[i]=0U;
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        const bool copied=process_copy_to_user(frame->rdi,random_bytes,frame->rsi);
+        volatile uint8_t* wipe=random_bytes;
+        for(uint32_t i=0U;i<sizeof(random_bytes);++i)wipe[i]=0U;
+        frame->rax=copied?frame->rsi:static_cast<uint64_t>(kErrorFault);
+        return frame;
+    }
 case user_abi::Syscall::IpcSend:
     case user_abi::Syscall::IpcSendTimed: {
         const bool timed=number==user_abi::Syscall::IpcSendTimed;
