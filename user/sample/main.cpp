@@ -90,6 +90,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  uint8_t password[128U]{};
  uint32_t username_length=0U,password_length=0U,login_request_id=10U;
  bool password_focus=false,login_pending=false,login_success=false,create_mode=false;
+ bool session_locked=false,session_pending=false,pending_lock=false,pending_logout=false;
  uint64_t pending_secret_handle=0U;
  const char* login_status="ENTER YOUR CREDENTIALS";
  auto render_login=[&]() noexcept -> bool {
@@ -152,15 +153,31 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
    const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
    if(header->service==static_cast<uint16_t>(sosos::service::Service::Shell)&&
       (header->operation==static_cast<uint16_t>(sosos::service::Operation::LoginResult)||
-       header->operation==static_cast<uint16_t>(sosos::service::Operation::AccountCreateResult))&&
+       header->operation==static_cast<uint16_t>(sosos::service::Operation::AccountCreateResult)||
+       header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionResult))&&
       received.value==static_cast<int64_t>(sizeof(sosos::desktop::LoginResult))){
     sosos::desktop::LoginResult result{};
     for(uint32_t i=0U;i<sizeof(result);++i)reinterpret_cast<uint8_t*>(&result)[i]=packet[i];
-    if(login_pending){
+    if(header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionResult)&&session_pending){
+     session_pending=false;
+     if(result.status==0){
+      if(pending_lock){
+       session_locked=true;login_success=false;password_focus=true;
+       password_length=0U;for(auto& byte:password)byte=0U;
+       login_status="SESSION LOCKED - ENTER PASSWORD";
+      }else if(pending_logout){
+       session_locked=false;login_success=false;create_mode=false;password_focus=false;
+       username_length=0U;password_length=0U;
+       for(auto& byte:username)byte='\\0';for(auto& byte:password)byte=0U;
+       login_status="ENTER YOUR CREDENTIALS";
+      }
+     }else login_status="SESSION ACTION FAILED";
+     pending_lock=false;pending_logout=false;(void)request_redraw();
+    }else if(login_pending){
      if(pending_secret_handle!=0U)(void)sosos::user::shared_revoke(pending_secret_handle);
      pending_secret_handle=0U;login_pending=false;
-     if(result.status==0){login_success=true;login_status=create_mode?"ACCOUNT CREATED":"LOGIN SUCCESSFUL";}
-     else{login_status="LOGIN FAILED";password_length=0U;for(auto& byte:password)byte=0U;}
+     if(result.status==0){login_success=true;session_locked=false;login_status=create_mode?"ACCOUNT CREATED":"LOGIN SUCCESSFUL";}
+     else{login_status=session_locked?"UNLOCK FAILED":"LOGIN FAILED";password_length=0U;for(auto& byte:password)byte=0U;}
      (void)request_redraw();
     }
    }else if(received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))){
@@ -169,7 +186,17 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
     if(event.target_client==client_id&&sosos::input::valid(event.event)&&
        event.event.type==sosos::input::EventType::Key){
      const uint8_t key=event.event.ascii;
-     if(key=='q'){
+     if(key=='q'&&(login_success||session_locked)&&!session_pending){
+      const sosos::desktop::SessionControlPayload payload{response_endpoint};
+      const sosos::service::MessageHeader header_request{
+       sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
+       static_cast<uint16_t>(sosos::service::Operation::SessionLogout),login_request_id++,
+       static_cast<uint32_t>(sizeof(payload)),0};
+      struct SessionRequest {sosos::service::MessageHeader header;sosos::desktop::SessionControlPayload payload;} request{header_request,payload};
+      if(sosos::user::ipc_send(login_endpoint,&request,static_cast<uint32_t>(sizeof(request))).ok()){
+       session_pending=true;pending_logout=true;login_status="LOGGING OUT";(void)request_redraw();
+      }else login_status="LOGOUT REQUEST FAILED";
+     }else if(key=='q'&&!login_success&&!session_locked&&!session_pending){
       sosos::desktop::InputUnregister unregister{
        {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Input),
         static_cast<uint16_t>(sosos::desktop::InputOperation::Unregister),4U,
@@ -191,14 +218,25 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       diagnostic("SOSOS: PASS: login client detached surfaces and revoked shared memory\n");
       return 0;
      }
+     if(key=='l'&&login_success&&!session_pending){
+      const sosos::desktop::SessionControlPayload payload{response_endpoint};
+      const sosos::service::MessageHeader header_request{
+       sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
+       static_cast<uint16_t>(sosos::service::Operation::SessionLock),login_request_id++,
+       static_cast<uint32_t>(sizeof(payload)),0};
+      struct SessionRequest {sosos::service::MessageHeader header;sosos::desktop::SessionControlPayload payload;} request{header_request,payload};
+      if(sosos::user::ipc_send(login_endpoint,&request,static_cast<uint32_t>(sizeof(request))).ok()){
+       session_pending=true;pending_lock=true;login_status="LOCKING SESSION";(void)request_redraw();
+      }else login_status="LOCK REQUEST FAILED";
+     }
      if(!login_success){
-      if(key=='/'&&!login_pending){create_mode=!create_mode;login_status=create_mode?"CREATE STANDARD ACCOUNT":"ENTER YOUR CREDENTIALS";(void)request_redraw();}
-      else if(key==9U){password_focus=!password_focus;(void)request_redraw();}
+      if(key=='/'&&!session_locked&&!login_pending&&!session_pending){create_mode=!create_mode;login_status=create_mode?"CREATE STANDARD ACCOUNT":"ENTER YOUR CREDENTIALS";(void)request_redraw();}
+      else if(key==9U&&!session_locked&&!session_pending){password_focus=!password_focus;(void)request_redraw();}
       else if(key==8U){
        if(password_focus&&password_length!=0U)password[--password_length]=0U;
        else if(!password_focus&&username_length!=0U)username[--username_length]='\\0';
        (void)request_redraw();
-      }else if(key==10U){
+      }else if(key==10U&&!session_pending){
        if(!password_focus){password_focus=true;login_status="ENTER PASSWORD";}
        else if(!login_pending&&username_length!=0U&&password_length!=0U){
         const auto secret_object=sosos::user::shared_create(1U);
@@ -227,9 +265,9 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
         }else login_status="SECURE MEMORY UNAVAILABLE";
        }
        (void)request_redraw();
-      }else if(key>=32U&&key<=126U){
-       if(password_focus&&password_length<sizeof(password))password[password_length++]=key;
-       else if(!password_focus&&username_length+1U<sizeof(username)){
+      }else if(key>=32U&&key<=126U&&!session_pending){
+       if((password_focus||session_locked)&&password_length<sizeof(password))password[password_length++]=key;
+       else if(!session_locked&&!password_focus&&username_length+1U<sizeof(username)){
         char value=static_cast<char>(key);
         if(value>='A'&&value<='Z')value=static_cast<char>(value-'A'+'a');
         username[username_length++]=value;username[username_length]='\\0';
