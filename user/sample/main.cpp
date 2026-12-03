@@ -7,17 +7,17 @@
 namespace {
 bool equal_text(const char* left,const char* right) noexcept {
  if(left==nullptr||right==nullptr)return false;uint32_t i=0U;
- while(left[i]!='\\0'&&left[i]==right[i])++i;return left[i]==right[i];
+ while(left[i]!='\0'&&left[i]==right[i])++i;return left[i]==right[i];
 }
 uint64_t parse_decimal(const char* text) noexcept {
- if(text==nullptr||text[0]=='\\0')return 0U;uint64_t value=0U;
- for(uint32_t i=0U;text[i]!='\\0';++i){if(text[i]<'0'||text[i]>'9')return 0U;
+ if(text==nullptr||text[0]=='\0')return 0U;uint64_t value=0U;
+ for(uint32_t i=0U;text[i]!='\0';++i){if(text[i]<'0'||text[i]>'9')return 0U;
   const uint64_t digit=static_cast<uint64_t>(text[i]-'0');
   if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
  return value;
 }
 void diagnostic(const char* text) noexcept {
- uint32_t length=0U;while(text[length]!='\\0')++length;(void)sosos::user::console_write(text,length);
+ uint32_t length=0U;while(text[length]!='\0')++length;(void)sosos::user::console_write(text,length);
 }
 bool receive_display_reply(uint64_t endpoint,uint32_t request_id,sosos::desktop::DisplayReply* output) noexcept {
  for(uint32_t attempt=0U;attempt<100000U;++attempt){
