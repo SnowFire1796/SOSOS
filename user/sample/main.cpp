@@ -43,16 +43,17 @@ bool receive_input_reply(uint64_t endpoint,uint32_t request_id,sosos::desktop::I
  return false;
 }
 int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
- if(argc<6U)return 10;
+ if(argc<7U)return 10;
  const uint32_t display_pid=static_cast<uint32_t>(parse_decimal(argv[1]));
  const uint32_t input_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t display_requests=parse_decimal(argv[3]),input_control=parse_decimal(argv[4]),manager=parse_decimal(argv[5]);
- if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U)return 11;
+ const uint32_t init_pid=static_cast<uint32_t>(parse_decimal(argv[6]));
+ if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U||init_pid==0U)return 11;
  const auto self=sosos::user::process_self_id();
  if(!self.ok()||self.value<=0||self.value>UINT32_MAX)return 12;
  const uint32_t client_id=static_cast<uint32_t>(self.value);
- constexpr uint32_t width=240U,height=120U,stride=240U;
- constexpr int32_t x=96,y=92;
+ constexpr uint32_t width=520U,height=320U,stride=520U;
+ constexpr int32_t x=140,y=110;
  constexpr uint64_t local_base=64ULL*1024ULL*1024ULL*1024ULL+96ULL*1024ULL*1024ULL;
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
  const auto response=sosos::user::endpoint_create();
@@ -83,12 +84,39 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  }
  auto* pixel=reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(local_base));
  sosos::render::Surface surface{pixel,static_cast<uint64_t>(pages)*1024ULL,width,height,stride};
- if(!sosos::render::fill_rect(surface,{0,0,width,height},0xFF27354BU)||
-    !sosos::render::fill_rect(surface,{0,0,width,28U},0xFF405675U)||
-    !sosos::render::fill_rect(surface,{0,0,4U,height},0xFF7497FFU)||
-    !sosos::render::draw_text(surface,12,10,"SOSOS APPLICATION",0xFFFFFFFFU,1U)||
-    !sosos::render::draw_text(surface,16,52,"CLICK TO FOCUS",0xFFEFF3FAU,1U)||
-    !sosos::render::draw_text(surface,16,76,"PRESS Z TO TEST INPUT",0xFFB7C7E0U,1U)){
+ char username[32U]{};
+ uint8_t password[128U]{};
+ uint32_t username_length=0U,password_length=0U,login_request_id=10U;
+ bool password_focus=false,login_pending=false,login_success=false;
+ uint64_t pending_secret_handle=0U;
+ const char* login_status="ENTER YOUR CREDENTIALS";
+ auto render_login=[&]() noexcept -> bool {
+  if(!sosos::render::fill_rect(surface,{0,0,width,height},0xFF172033U)||
+     !sosos::render::fill_rect(surface,{0,0,width,54U},0xFF25334CU)||
+     !sosos::render::fill_rect(surface,{0,0,5U,height},0xFF789BFFU)||
+     !sosos::render::fill_rect(surface,{32,88,456U,46U},password_focus?0xFF334663U:0xFF26354EU)||
+     !sosos::render::fill_rect(surface,{32,176,456U,46U},password_focus?0xFF26354EU:0xFF334663U)||
+     !sosos::render::draw_text(surface,28,20,"SOSOS SECURE LOGIN",0xFFFFFFFFU,2U)||
+     !sosos::render::draw_text(surface,38,72,"USERNAME",0xFFB9C9E6U,1U)||
+     !sosos::render::draw_text(surface,38,160,"PASSWORD",0xFFB9C9E6U,1U)||
+     !sosos::render::draw_text(surface,44,106,username,0xFFFFFFFFU,2U))return false;
+  char mask[33U]{};const uint32_t shown=password_length<30U?password_length:30U;
+  for(uint32_t i=0U;i<shown;++i)mask[i]='-';
+  if(!sosos::render::draw_text(surface,44,194,mask,0xFFFFFFFFU,2U)||
+     !sosos::render::draw_text(surface,38,254,login_status,login_success?0xFF8FE0B2U:0xFFE3C58DU,1U)||
+     !sosos::render::draw_text(surface,38,286,"TAB SWITCH  ENTER SUBMIT  Q EXIT",0xFF899BB9U,1U))return false;
+  return true;
+ };
+ auto request_redraw=[&]() noexcept -> bool {
+  if(!render_login())return false;
+  sosos::desktop::DisplayControl damage{
+   {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
+    static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage),login_request_id++,
+    static_cast<uint32_t>(sizeof(sosos::desktop::DisplayControl)-sizeof(sosos::service::MessageHeader)),0},
+   response_endpoint,reserve_reply.slot,0,0,20U};
+  return sosos::user::ipc_send(display_requests,&damage,static_cast<uint32_t>(sizeof(damage))).ok();
+ };
+ if(!render_login()){
   (void)sosos::user::shared_revoke(shared_handle);return 19;
  }
  sosos::desktop::DisplayAttach attach{
@@ -112,18 +140,104 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   static_cast<uint16_t>(sosos::service::Service::Shell),
   static_cast<uint16_t>(sosos::service::Operation::Hello),0xD35U,0U,0};
  if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())return 24;
- diagnostic("SOSOS: PASS: dynamic application registered shared surface with Display and Input services\n");
+ if(!sosos::user::ipc_transfer(response_endpoint,init_pid,1U).ok())return 24;
+ diagnostic("SOSOS: PASS: graphical login surface registered with Display and Input services\n");
  for(;;){
-  sosos::input::RoutedEvent event{};
-  const auto received=sosos::user::ipc_receive_timed(response_endpoint,&event,static_cast<uint32_t>(sizeof(event)),0U);
-  if(received.ok()&&received.value==static_cast<int64_t>(sizeof(event))&&
-     event.target_client==client_id&&sosos::input::valid(event.event)&&
-     event.event.type==sosos::input::EventType::Key&&event.event.ascii=='z'){
-   diagnostic("SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application\n");
+  alignas(8) uint8_t packet[64U]{};
+  const auto received=sosos::user::ipc_receive_timed(response_endpoint,packet,sizeof(packet),0U);
+  if(received.ok()&&received.value>=static_cast<int64_t>(sizeof(sosos::service::MessageHeader))){
+   const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
+   if(header->service==static_cast<uint16_t>(sosos::service::Service::Shell)&&
+      header->operation==static_cast<uint16_t>(sosos::service::Operation::LoginResult)&&
+      received.value==static_cast<int64_t>(sizeof(sosos::desktop::LoginResult))){
+    sosos::desktop::LoginResult result{};
+    for(uint32_t i=0U;i<sizeof(result);++i)reinterpret_cast<uint8_t*>(&result)[i]=packet[i];
+    if(login_pending){
+     if(pending_secret_handle!=0U)(void)sosos::user::shared_revoke(pending_secret_handle);
+     pending_secret_handle=0U;login_pending=false;
+     if(result.status==0){login_success=true;login_status="LOGIN SUCCESSFUL";}
+     else{login_status="LOGIN FAILED";password_length=0U;for(auto& byte:password)byte=0U;}
+     (void)request_redraw();
+    }
+   }else if(received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))){
+    sosos::input::RoutedEvent event{};
+    for(uint32_t i=0U;i<sizeof(event);++i)reinterpret_cast<uint8_t*>(&event)[i]=packet[i];
+    if(event.target_client==client_id&&sosos::input::valid(event.event)&&
+       event.event.type==sosos::input::EventType::Key){
+     const uint8_t key=event.event.ascii;
+     if(key=='q'){
+      sosos::desktop::InputUnregister unregister{
+       {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Input),
+        static_cast<uint16_t>(sosos::desktop::InputOperation::Unregister),4U,
+        static_cast<uint32_t>(sizeof(sosos::desktop::InputUnregister)-sizeof(sosos::service::MessageHeader)),0},
+       response_endpoint};
+      if(!sosos::user::ipc_send(input_control,&unregister,static_cast<uint32_t>(sizeof(unregister))).ok())return 25;
+      sosos::desktop::InputReply input_ack{};
+      if(!receive_input_reply(response_endpoint,4U,&input_ack)||input_ack.status!=0)return 26;
+      sosos::desktop::DisplayControl detach{
+       {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
+        static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach),5U,
+        static_cast<uint32_t>(sizeof(sosos::desktop::DisplayControl)-sizeof(sosos::service::MessageHeader)),0},
+       response_endpoint,reserve_reply.slot,0,0,0U};
+      if(!sosos::user::ipc_send(display_requests,&detach,static_cast<uint32_t>(sizeof(detach))).ok())return 27;
+      sosos::desktop::DisplayReply display_ack{};
+      if(!receive_display_reply(response_endpoint,5U,&display_ack)||display_ack.status!=0)return 28;
+      if(pending_secret_handle!=0U)(void)sosos::user::shared_revoke(pending_secret_handle);
+      (void)sosos::user::shared_revoke(shared_handle);
+      diagnostic("SOSOS: PASS: login client detached surfaces and revoked shared memory\n");
+      return 0;
+     }
+     if(!login_success){
+      if(key==9U){password_focus=!password_focus;(void)request_redraw();}
+      else if(key==8U){
+       if(password_focus&&password_length!=0U)password[--password_length]=0U;
+       else if(!password_focus&&username_length!=0U)username[--username_length]='\\0';
+       (void)request_redraw();
+      }else if(key==10U){
+       if(!password_focus){password_focus=true;login_status="ENTER PASSWORD";}
+       else if(!login_pending&&username_length!=0U&&password_length!=0U){
+        const auto secret_object=sosos::user::shared_create(1U);
+        constexpr uint64_t secret_base=64ULL*1024ULL*1024ULL*1024ULL+160ULL*1024ULL*1024ULL;
+        if(secret_object.ok()&&secret_object.value!=0&&
+           sosos::user::shared_map(static_cast<uint64_t>(secret_object.value),0U,secret_base,permissions).ok()){
+         auto* secret=reinterpret_cast<sosos::desktop::LoginSecret*>(static_cast<uintptr_t>(secret_base));
+         *secret={};secret->magic=sosos::desktop::kLoginSecretMagic;
+         secret->version=sosos::desktop::kLoginSecretVersion;secret->password_bytes=password_length;
+         for(uint32_t i=0U;i<sizeof(secret->username);++i)secret->username[i]=username[i];
+         for(uint32_t i=0U;i<password_length;++i)secret->password[i]=password[i];
+         const uint64_t secret_handle=static_cast<uint64_t>(secret_object.value);
+         const sosos::desktop::LoginSubmitPayload payload{secret_handle,response_endpoint};
+         const sosos::service::MessageHeader request_header{
+          sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
+          static_cast<uint16_t>(sosos::service::Operation::LoginSubmit),login_request_id,
+          static_cast<uint32_t>(sizeof(payload)),0};
+         struct Request {sosos::service::MessageHeader header;sosos::desktop::LoginSubmitPayload payload;} request{request_header,payload};
+         if(sosos::user::ipc_transfer(response_endpoint,init_pid,1U).ok()&&
+            sosos::user::shared_grant(secret_handle,init_pid).ok()&&
+            sosos::user::ipc_send(manager,&request,static_cast<uint32_t>(sizeof(request))).ok()){
+          pending_secret_handle=secret_handle;login_pending=true;login_status="AUTHENTICATING";
+          for(auto& byte:password)byte=0U;password_length=0U;
+         }else{
+          (void)sosos::user::shared_revoke(secret_handle);login_status="LOGIN REQUEST FAILED";
+         }
+        }else login_status="SECURE MEMORY UNAVAILABLE";
+       }
+       (void)request_redraw();
+      }else if(key>=32U&&key<=126U){
+       if(password_focus&&password_length<sizeof(password))password[password_length++]=key;
+       else if(!password_focus&&username_length+1U<sizeof(username)){
+        char value=static_cast<char>(key);
+        if(value>='A'&&value<='Z')value=static_cast<char>(value-'A'+'a');
+        username[username_length++]=value;username[username_length]='\\0';
+       }
+       (void)request_redraw();
+      }
+     }
+    }
+   }
   }
-  if(received.ok()&&received.value==static_cast<int64_t>(sizeof(event))&&
-     event.target_client==client_id&&sosos::input::valid(event.event)&&
-     event.event.type==sosos::input::EventType::Key&&event.event.ascii=='q'){
+  (void)sosos::user::yield();
+ }
    sosos::desktop::InputUnregister unregister{
     {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Input),
      static_cast<uint16_t>(sosos::desktop::InputOperation::Unregister),4U,
