@@ -24,10 +24,11 @@ The Display Service model is not yet a privileged cross-process mapping implemen
 - [x] Fixed-capacity widget tree, hit testing, focus navigation, pointer capture, and dirty-state invalidation.
 - [ ] Full text shaping, Unicode, BiDi/RTL/LTR, accessibility semantics, and font service.
 - [x] Bounded host-tested input-routing policy: per-client bounds/z-order, focus-directed key delivery, pointer hit testing, drag capture, and client teardown.
-- [ ] Integrate the routing policy with the Ring 3 Input/Display service IPC path and live desktop clients.
+- [x] Ring 3 Input service routes live keyboard and mouse events through the policy to the logical Console client over its existing IPC event channel.
+- [ ] Multi-client registration/focus management and per-client IPC routing integrated with the Display Service.
 - [ ] Generic HID, absolute touch, pen digitizer reports, and hot-plug.
 
-Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The new input router is a host-tested policy component only; it is not yet wired into the live Ring 3 service path. Touch and pen support is protocol groundwork only.
+Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The live Ring 3 Input service uses one stable logical Console client; dynamic multi-client registration and Display Service integration are still open. Touch and pen support is protocol groundwork only.
 
 ## M21.3 — Accounts, sessions, and graphical login
 - [x] Account record type with role and explicit permission-bitmask policy.
