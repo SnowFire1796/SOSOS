@@ -552,7 +552,7 @@ bool process_grant_input(ProcessHandle handle,uint32_t caller_pid) noexcept {
 bool process_has_input_access(uint32_t process_id_value) noexcept {
  if(process_id_value==0U)return false;InterruptGuard guard;
  for(uint32_t i=0U;i<process_capacity;++i)
-  if(processes[i].used&&processes[i].process_id==process_id_value)return processes[i].input_access;
+  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==process_id_value)return processes[i].input_access;
  return false;
 }
 bool process_grant_display(ProcessHandle handle,uint32_t caller_pid) noexcept {
@@ -607,7 +607,7 @@ bool process_has_identity_permission(uint32_t target_pid,uint32_t caller_pid,uin
 bool process_has_display_access(uint32_t process_id_value) noexcept {
  if(process_id_value==0U)return false;InterruptGuard guard;
  for(uint32_t i=0U;i<process_capacity;++i)
-  if(processes[i].used&&processes[i].process_id==process_id_value)return processes[i].display_access;
+  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==process_id_value)return processes[i].display_access;
  return false;
 }
 AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept {
