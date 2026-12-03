@@ -10,7 +10,7 @@ CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -m
 ASFLAGS := --target=x86_64-elf -ffreestanding -fno-pic -fno-pie
 USER_CXXFLAGS := --target=x86_64-elf -std=c++20 -O2 -g -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -mgeneral-regs-only -mno-red-zone -mcmodel=large -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include -Ikernel/include
 KERNEL_OBJS := $(BUILD_DIR)/entry.o $(BUILD_DIR)/gdt.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/keyboard.o $(BUILD_DIR)/usb_uhci.o $(BUILD_DIR)/tss.o $(BUILD_DIR)/main.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/idt.o $(BUILD_DIR)/pit.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/process.o $(BUILD_DIR)/ipc.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/user_runtime.o $(BUILD_DIR)/sos_runtime.o $(BUILD_DIR)/ata_pio.o $(BUILD_DIR)/storage_service.o $(BUILD_DIR)/memory.o $(BUILD_DIR)/user_entry.o $(BUILD_DIR)/init_image.o $(BUILD_DIR)/graphics.o
-.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-list test-resource-ownership test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-service-registry test-file-service-protocol test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 test-keyboard-scancode test-argon2-verify test-input-protocol test-input-router test-graphics-format test-ui test-input-devices test-software-renderer test-accounts test-account-store test-argon2-verify test-unicode-text test-ui-runtime test-display-service verify-user toolchain-info
+.PHONY: all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-list test-resource-ownership test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-service-registry test-file-service-protocol test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 test-keyboard-scancode test-argon2-verify test-input-protocol test-input-router test-graphics-format test-ui test-input-devices test-software-renderer test-accounts test-account-store test-argon2-verify test-unicode-text test-font-service test-ui-runtime test-display-service verify-user toolchain-info
 all: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
 $(BUILD_DIR):
 	mkdir -p $@
@@ -121,6 +121,11 @@ $(BUILD_DIR)/test-unicode-text: tests/test_unicode_text.cpp user/include/sosos/u
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Iuser/include $< -o $@
 test-unicode-text: $(BUILD_DIR)/test-unicode-text
 	$(BUILD_DIR)/test-unicode-text
+
+$(BUILD_DIR)/test-font-service: tests/test_font_service.cpp user/include/sosos/psf2_font.hpp user/include/sosos/text_renderer.hpp user/include/sosos/unicode_text.hpp user/include/sosos/software_renderer.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Iuser/include $< -o $@
+test-font-service: $(BUILD_DIR)/test-font-service
+	$(BUILD_DIR)/test-font-service
 
 test-static: test-graphics-format test-ui test-input-devices test-software-renderer test-accounts test-account-store test-ui-runtime test-display-service verify-user test-keyboard-scancode test-input-protocol test-input-router test-service-registry test-file-service-protocol test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-list test-resource-ownership test-process-handle test-ipc test-memory-runs test-buddy test-sos-image
 	python3 -m unittest discover -s tests -p 'test_*.py' -v
