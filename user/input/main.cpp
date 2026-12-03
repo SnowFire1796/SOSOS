@@ -31,7 +31,7 @@ bool send_reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t
 void handle_control(uint64_t control,sosos::input::Router<sosos::desktop::kMaxClients>& router,
                     ClientEndpoint* clients,uint32_t capacity) noexcept {
  alignas(8) uint8_t packet[64U]{};uint32_t sender=0U;
- const auto received=sosos::user::ipc_receive_from(control,packet,sizeof(packet),&sender,0U);
+ const auto received=sosos::user::ipc_receive_from(control,packet,static_cast<uint32_t>(sizeof(packet)),&sender,0U);
  if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))return;
  const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
  if(header->version!=sosos::service::kProtocolVersion||
