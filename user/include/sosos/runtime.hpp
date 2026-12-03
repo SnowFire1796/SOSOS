@@ -42,6 +42,9 @@ inline Result identity_get(uint32_t pid,user_abi::ProcessIdentity* identity) noe
 inline Result permission_check(uint32_t pid,uint32_t permission) noexcept {
  return syscall(40U,pid,permission);
 }
+inline Result entropy_get(uint8_t* output,uint32_t bytes) noexcept {
+ return syscall(42U,reinterpret_cast<uint64_t>(output),bytes);
+}
 inline Result display_grant(uint64_t child_handle) noexcept{return syscall(31U,child_handle);}
 inline Result display_info(user_abi::DisplayInfo* info) noexcept{return syscall(32U,reinterpret_cast<uint64_t>(info));}
 inline Result display_present(const uint32_t* pixels,uint32_t width,uint32_t height,uint32_t stride) noexcept{return syscall(33U,reinterpret_cast<uint64_t>(pixels),width,height,stride);}
