@@ -531,20 +531,22 @@ bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacit
   [](uint32_t index) noexcept {return processes[index].process_id;});
 }
 bool process_grant_storage(ProcessHandle handle,uint32_t caller_pid) noexcept {
+ InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
- if(caller_pid==0U||caller_pid!=supervisor_pid||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
- InterruptGuard guard;process->storage_access=true;return true;
+ if(caller_pid==0U||caller_pid!=supervisor_pid||!decode(handle,&index,&process)||
+    process->exited||process->parent_pid!=caller_pid)return false;
+ process->storage_access=true;return true;
 }
 bool process_has_storage_access(uint32_t process_id_value) noexcept {
  if(process_id_value==0U)return false;InterruptGuard guard;
  for(uint32_t i=0U;i<process_capacity;++i)
-  if(processes[i].used&&processes[i].process_id==process_id_value)return processes[i].storage_access;
+  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==process_id_value)return processes[i].storage_access;
  return false;
 }
 bool process_grant_input(ProcessHandle handle,uint32_t caller_pid) noexcept {
  InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
- if(caller_pid==0U||caller_pid!=supervisor_pid||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
+ if(caller_pid==0U||caller_pid!=supervisor_pid||!decode(handle,&index,&process)||process->exited||process->parent_pid!=caller_pid)return false;
  process->input_access=true;return true;
 }
 bool process_has_input_access(uint32_t process_id_value) noexcept {
@@ -557,14 +559,14 @@ bool process_grant_display(ProcessHandle handle,uint32_t caller_pid) noexcept {
  InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(caller_pid==0U||caller_pid!=supervisor_pid||
-    !decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
+    !decode(handle,&index,&process)||process->exited||process->parent_pid!=caller_pid)return false;
  process->display_access=true;return true;
 }
 bool process_set_identity(ProcessHandle handle,uint32_t caller_pid,const ProcessIdentity& identity) noexcept {
  InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(caller_pid==0U||caller_pid!=supervisor_pid||!decode(handle,&index,&process)||
-    process->parent_pid!=caller_pid||identity.user_id==0U||identity.group_id==0U||
+    process->exited||process->parent_pid!=caller_pid||identity.user_id==0U||identity.group_id==0U||
     identity.role<1U||identity.role>3U||(identity.permissions&~kIdentityKnownPermissions)!=0U||
     identity.reserved[0]!=0U||identity.reserved[1]!=0U||identity.reserved[2]!=0U)return false;
  process->identity=identity;return true;
