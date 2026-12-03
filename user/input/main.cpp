@@ -28,7 +28,7 @@ bool send_reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t
   status,client_id};
  return endpoint!=0U&&sosos::user::ipc_send(endpoint,&response,static_cast<uint32_t>(sizeof(response))).ok();
 }
-void handle_control(uint64_t control,uint32_t input_pid,sosos::input::Router<sosos::desktop::kMaxClients>& router,
+void handle_control(uint64_t control,sosos::input::Router<sosos::desktop::kMaxClients>& router,
                     ClientEndpoint* clients,uint32_t capacity) noexcept {
  alignas(8) uint8_t packet[64U]{};uint32_t sender=0U;
  const auto received=sosos::user::ipc_receive_from(control,packet,sizeof(packet),&sender,0U);
@@ -46,7 +46,7 @@ void handle_control(uint64_t control,uint32_t input_pid,sosos::input::Router<sos
   const bool registered=valid&&router.register_client(sender,
    {request.x,request.y,request.width,request.height},request.z_order);
   if(registered)clients[slot]={sender,request.event_endpoint,true};
-  (void)send_reply(request.response_endpoint,header->operation,header->request_id,registered?0:-1,sender);
+  const bool acknowledged=send_reply(request.response_endpoint,header->operation,header->request_id,registered?0:-1,sender);\n  if(registered&&!acknowledged){(void)router.unregister_client(sender);clients[slot]={};}
   return;
  }
  if(header->operation==static_cast<uint16_t>(sosos::desktop::InputOperation::Unregister)&&
@@ -94,7 +94,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  sosos::input::Set1Decoder decoder;
  bool mouse_report_logged=false;
  for(;;){
-  handle_control(control,0U,router,clients,sosos::desktop::kMaxClients);
+  handle_control(control,router,clients,sosos::desktop::kMaxClients);
   uint8_t scan_codes[16U]{};
   const auto read=sosos::user::keyboard_read(scan_codes,static_cast<uint32_t>(sizeof(scan_codes)));
   if(!read.ok())return 25;
@@ -103,7 +103,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    const sosos::input::InputEvent event{sosos::input::kEventVersion,sosos::input::EventType::Key,
     static_cast<uint8_t>(character),0U,0U,0,0};
    sosos::input::RoutedEvent routed{};
-   if(router.route(event,&routed))(void)dispatch_event(routed,console_events,clients,sosos::desktop::kMaxClients);
+   if(router.route(event,&routed))(void)dispatch_event(routed,console_events,clients,sosos::desktop::kMaxClients,router);
    (void)sosos::user::yield();
   }
   sosos::user_abi::MouseReport mouse{};
