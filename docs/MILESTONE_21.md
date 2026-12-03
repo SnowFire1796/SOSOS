@@ -10,12 +10,14 @@
 - [x] Host tests cover framebuffer validation, RGB packing, clipping, and malformed modes.
 - [x] Bounded user-space Display Service model: generation-tagged handles, per-process surface ownership, bounded positioning/clipping, z-order, damage validation, owner revocation, and deterministic software composition.
 - [x] Kernel-enforced owner-scoped shared-memory objects: bounded page allocation, generation-tagged handles, direct-child/self mapping, NX user mappings, owner-only revocation across all address spaces, and teardown on process exit.
-- [ ] Replace the Display Service's raw pixel pointer model with those shared-memory mappings and map the validated physical framebuffer only into the privileged display service.
-- [ ] Launch the Display Service as a supervised Ring 3 process, connect its shared surface to the framebuffer, and route input events to it.
-- [x] QEMU graphical output capture and pixel-level assertions for the current kernel bring-up desktop (minimum 800x600, accent stripe, and background pixels).
+- [x] Live Ring 3 Display Service uses bounded shared-memory canvas/window surfaces; surface pointers are derived from its own mapped objects, never supplied by an untrusted client.
+- [x] Kernel-mediated presentation syscall validates the delegated Display capability, dimensions, stride, user range, and copies each row to the kernel-owned framebuffer; physical framebuffer memory is never mapped into user space.
+- [x] Init supervises a Ring 3 Display Service, delegates its display capability, and requires a successful present before its Hello handshake.
+- [ ] Connect dynamic client-owned shared surfaces and focus-aware input routing to the Display Service; current composition has one built-in surface client.
+- [x] QEMU screenshot acceptance checks the Ring 3 Display Service output (minimum 800x600, accent stripe, and background pixels), paired with a serial marker emitted only after the present syscall succeeds.
 - [x] QEMU Ring 3 parent/child shared-memory integration test: child writes to a kernel-granted shared page, unauthorized child revocation is denied, parent verifies data and revokes the mapping.
 
-The Display Service model is not yet a privileged cross-process mapping implementation. The kernel now provides a separate owner-scoped shared-memory capability API; it is exercised by a QEMU parent/child test, but the Display Service has not yet been migrated to it. Composition currently redraws every visible surface in stable z-order; damage is tracked for clients but is not yet used for incremental repaint. IPC remains control-plane transport; pixel buffers use explicit shared-memory grants.
+The supervised Display Service now owns two shared-memory-backed surfaces and composes them in Ring 3. It presents through a kernel-mediated syscall: only Init (PID 1) can delegate the capability, user pointers are range-checked and copied row-by-row, and the physical framebuffer remains kernel-only. The current service has one built-in surface; dynamic client grants, multi-client lifecycle, and Input-to-Display routing remain open. Composition currently redraws every visible surface in stable z-order; damage is tracked but not yet used for incremental repaint.
 
 ## M21.2 — UI framework and input abstraction
 - [x] UI value types, theme primitives, widget kinds, event vocabulary, and deterministic flex layout.
