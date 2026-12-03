@@ -60,8 +60,10 @@ if not help_seen:
     raise SystemExit("FAIL: USB keyboard Enter did not execute the help command after retries")
 
 command("input-send-event", {"events": [
-    {"type": "rel", "data": {"axis": "x", "value": 18}},
-    {"type": "rel", "data": {"axis": "y", "value": -9}},
+    {"type": "rel", "data": {"axis": "x", "value": 120}},
+    {"type": "rel", "data": {"axis": "y", "value": 110}},
+    {"type": "btn", "data": {"down": True, "button": "left"}},
+    {"type": "btn", "data": {"down": False, "button": "left"}},
 ]})
 deadline = time.monotonic() + 3.0
 while time.monotonic() < deadline:
@@ -71,6 +73,23 @@ while time.monotonic() < deadline:
     time.sleep(0.05)
 else:
     raise SystemExit("FAIL: QMP mouse motion did not reach the Ring 3 Input service")
+deadline = time.monotonic() + 5.0
+while time.monotonic() < deadline:
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        if "SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application" in stream.read():
+            break
+    time.sleep(0.05)
+else:
+    raise SystemExit("FAIL: click-to-focus and keyboard routing did not reach the dynamic Ring 3 client")
+command("send-key", {"keys": [{"type": "qcode", "data": "z"}], "hold-time": 400})
+deadline = time.monotonic() + 5.0
+while time.monotonic() < deadline:
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        if "SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application" in stream.read():
+            break
+    time.sleep(0.05)
+else:
+    raise SystemExit("FAIL: focused keyboard event was not delivered to the registered application")
 time.sleep(0.3)
 command("screendump", {"filename": screenshot_path})
 client.close()
