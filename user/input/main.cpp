@@ -25,11 +25,10 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(argc<5U)return 20;
  const uint64_t manager=parse_handle(argv[1]);
  const uint64_t events=parse_handle(argv[2]);
- const uint64_t console_pid_value=parse_handle(argv[4]);
- if(manager==0U||events==0U||console_pid_value==0U||console_pid_value>UINT32_MAX)return 21;
- const uint32_t console_pid=static_cast<uint32_t>(console_pid_value);
+ if(manager==0U||events==0U)return 21;
+ constexpr uint32_t kConsoleClient=1U;
  sosos::input::Router<1U> router(800U,600U);
- if(!router.register_client(console_pid,{0,0,800U,600U},1U)||!router.focus(console_pid))return 26;
+ if(!router.register_client(kConsoleClient,{0,0,800U,600U},1U)||!router.focus(kConsoleClient))return 26;
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::Input),
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
@@ -52,7 +51,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    sosos::input::InputEvent event{sosos::input::kEventVersion,
     sosos::input::EventType::Key,static_cast<uint8_t>(character),0U,0U,0,0};
    sosos::input::RoutedEvent routed{};
-   if(!router.route(event,&routed)||routed.target_pid!=console_pid)return 27;
+   if(!router.route(event,&routed)||routed.target_client!=kConsoleClient)return 27;
    bool sent=false;
    for(uint32_t retry=0U;retry<1000U;++retry){
     if(sosos::user::ipc_send(events,&routed.event,static_cast<uint32_t>(sizeof(routed.event))).ok()){sent=true;break;}
@@ -69,7 +68,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     sosos::input::EventType::Mouse,0U,mouse.buttons,0U,
     static_cast<int16_t>(mouse.delta_x),static_cast<int16_t>(mouse.delta_y)};
    sosos::input::RoutedEvent routed{};
-   if(!router.route(event,&routed)||routed.target_pid!=console_pid)continue;
+   if(!router.route(event,&routed)||routed.target_client!=kConsoleClient)continue;
    bool sent=false;
    for(uint32_t retry=0U;retry<1000U;++retry){
     if(sosos::user::ipc_send(events,&routed.event,static_cast<uint32_t>(sizeof(routed.event))).ok()){sent=true;break;}
