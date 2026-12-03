@@ -179,6 +179,15 @@ bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  const auto status=sosos::user::reap_process(static_cast<uint64_t>(child.value));
  return waited.ok()&&status.ok()&&status.value==0;
 }
+bool display_denial_smoke_test() noexcept {
+ if(sample_image_size==0U)return false;
+ const char* arguments[1U]={"display-denied"};
+ const auto child=sosos::user::spawn_sos(sample_image,sample_image_size,arguments,1U,nullptr,0U);
+ if(!child.ok())return false;
+ const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
+ const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(child.value));
+ return waited.ok()&&reaped.ok()&&reaped.value==0;
+}
 bool shared_memory_smoke_test() noexcept {
  constexpr uint64_t shared_address=64ULL*1024ULL*1024ULL*1024ULL+64ULL*1024ULL*1024ULL;
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
@@ -318,6 +327,10 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   delay(100000U);
  }
  write_status("SOSOS: PASS: Ring 3 Display Service granted a supervised framebuffer presentation capability\n");
+ if(!display_denial_smoke_test()){
+  write_status("SOSOS: FAIL: untrusted process accessed or delegated display capability\n");return 61;
+ }
+ write_status("SOSOS: PASS: untrusted Ring 3 process denied display info, grant, and presentation\n");
  int64_t exit_code=0;
  const auto fs_status=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
  const auto input_status=sosos::user::process_status(static_cast<uint64_t>(input.handle),&exit_code);
