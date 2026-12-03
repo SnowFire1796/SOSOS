@@ -61,6 +61,8 @@ for marker in \
   'SOSOS: PASS: persistent account database serialization and FAT32 storage' \
   'SOSOS: PASS: Init launched dynamic Ring 3 desktop client' \
   'SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application' \
+  'SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory' \
+  'SOSOS: PASS: Init observed and reaped the detached desktop client' \
   'SOSOS: PASS: temporary manager capability revoked after Hello' \
   'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
   'SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering' \
