@@ -13,7 +13,7 @@ struct HandleRequest { MessageHeader header;uint32_t handle; };
 struct ReadRequest { MessageHeader header;uint32_t handle;uint32_t offset;uint32_t count; };
 struct WriteRequest { MessageHeader header;uint32_t handle;uint32_t offset;uint32_t count;uint8_t bytes[kWriteChunkBytes]; };
 struct ListRequest { MessageHeader header;char path[24U];uint32_t index; };
-struct ReplaceSharedRequest { MessageHeader header;uint64_t shared_handle;uint32_t bytes;char path[24U]; };
+struct ReplaceSharedRequest { MessageHeader header;uint32_t bytes;char path[24U];uint64_t shared_handle; };
 struct InfoPayload { uint32_t type;uint32_t size;char name[16U]; };
 inline MessageHeader make_header(Operation operation,uint32_t request_id,uint32_t payload_bytes) noexcept {
  return {kProtocolVersion,static_cast<uint16_t>(Service::FileSystem),static_cast<uint16_t>(operation),request_id,payload_bytes,0};
