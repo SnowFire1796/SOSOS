@@ -128,7 +128,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    if(!slot_valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-1,request.slot,0U);continue;}
    ClientSlot& slot=slots[request.slot];
    sosos::user_abi::SharedInfo shared{};
-   const bool mapped=sosos::user::shared_info(request.shared_handle,&shared).ok();
+   const bool mapped=sosos::user::shared_map(request.shared_handle,0U,slot.mapping_base,kPermissions).ok()&&\n    sosos::user::shared_info(request.shared_handle,&shared).ok();
    const uint64_t required=static_cast<uint64_t>(request.stride)*request.height*sizeof(uint32_t);
    const bool valid=slot.reserved&&!slot.attached&&slot.owner_pid==sender&&
     request.mapping_base==slot.mapping_base&&request.width==slot.width&&request.height==slot.height&&
