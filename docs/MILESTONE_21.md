@@ -9,11 +9,12 @@
 - [x] Bounded kernel-owned bring-up renderer draws the initial SOSOS composition.
 - [x] Host tests cover framebuffer validation, RGB packing, clipping, and malformed modes.
 - [x] Bounded user-space Display Service model: generation-tagged handles, per-process surface ownership, bounded positioning/clipping, z-order, damage validation, owner revocation, and deterministic software composition.
-- [ ] Replace the raw surface pointer model with kernel-enforced revocable shared-memory capabilities and physical framebuffer mapping.
-- [ ] Launch the Display Service as a supervised Ring 3 process and route input events to it.
+- [x] Kernel-enforced owner-scoped shared-memory objects: bounded page allocation, generation-tagged handles, direct-child/self mapping, NX user mappings, owner-only revocation across all address spaces, and teardown on process exit.
+- [ ] Replace the Display Service's raw pixel pointer model with those shared-memory mappings and map the validated physical framebuffer only into the privileged display service.
+- [ ] Launch the Display Service as a supervised Ring 3 process, connect its shared surface to the framebuffer, and route input events to it.
 - [x] QEMU graphical output capture and pixel-level assertions for the current kernel bring-up desktop (minimum 800x600, accent stripe, and background pixels).
 
-The Display Service model is not yet a privileged cross-process mapping implementation. Composition currently redraws every visible surface in stable z-order; damage is tracked for clients but is not yet used for incremental repaint. IPC remains control-plane transport; pixel buffers require explicit shared-memory grants.
+The Display Service model is not yet a privileged cross-process mapping implementation. The kernel now provides a separate owner-scoped shared-memory capability API; it is exercised by a QEMU parent/child test, but the Display Service has not yet been migrated to it. Composition currently redraws every visible surface in stable z-order; damage is tracked for clients but is not yet used for incremental repaint. IPC remains control-plane transport; pixel buffers use explicit shared-memory grants.
 
 ## M21.2 — UI framework and input abstraction
 - [x] UI value types, theme primitives, widget kinds, event vocabulary, and deterministic flex layout.
@@ -28,7 +29,7 @@ Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. Touch
 ## M21.3 — Accounts, sessions, and graphical login
 - [x] Account record type with role and explicit permission-bitmask policy.
 - [x] Session create/lock/unlock/end state machine with an external credential-verifier boundary.
-- [ ] Persistent account database and a reviewed password-hash verifier. No custom password hash or plaintext credential storage.
+- [ ] Persistent account database and integration with a reviewed password-hash verifier (e.g. a vetted Argon2id implementation); no custom password hash or plaintext credential storage.
 - [ ] Kernel-enforced capability-backed authorization and per-user file/process isolation.
 - [ ] Graphical login, session create/lock/logout, and multi-user lifecycle.
 - [ ] Interactive desktop shell, cursor, application launch, and recovery.
