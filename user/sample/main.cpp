@@ -60,8 +60,8 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  const uint64_t response_endpoint=static_cast<uint64_t>(response.value);
  const uint64_t event_endpoint=static_cast<uint64_t>(events.value);
  if(!sosos::user::ipc_transfer(response_endpoint,display_pid,1U).ok()||
-    !sosos::user::ipc_transfer(response_endpoint,input_pid,sosos::ipc::Send).ok()||
-    !sosos::user::ipc_transfer(event_endpoint,input_pid,sosos::ipc::Send).ok())return 14;
+    !sosos::user::ipc_transfer(response_endpoint,input_pid,1U).ok()||
+    !sosos::user::ipc_transfer(event_endpoint,input_pid,1U).ok())return 14;
  sosos::desktop::DisplayReserve reserve{
   {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
    static_cast<uint16_t>(sosos::desktop::DisplayOperation::Reserve),1U,
