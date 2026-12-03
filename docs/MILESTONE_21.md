@@ -13,6 +13,7 @@
 - [ ] Replace the Display Service's raw pixel pointer model with those shared-memory mappings and map the validated physical framebuffer only into the privileged display service.
 - [ ] Launch the Display Service as a supervised Ring 3 process, connect its shared surface to the framebuffer, and route input events to it.
 - [x] QEMU graphical output capture and pixel-level assertions for the current kernel bring-up desktop (minimum 800x600, accent stripe, and background pixels).
+- [x] QEMU Ring 3 parent/child shared-memory integration test: child writes to a kernel-granted shared page, unauthorized child revocation is denied, parent verifies data and revokes the mapping.
 
 The Display Service model is not yet a privileged cross-process mapping implementation. The kernel now provides a separate owner-scoped shared-memory capability API; it is exercised by a QEMU parent/child test, but the Display Service has not yet been migrated to it. Composition currently redraws every visible surface in stable z-order; damage is tracked for clients but is not yet used for incremental repaint. IPC remains control-plane transport; pixel buffers use explicit shared-memory grants.
 
