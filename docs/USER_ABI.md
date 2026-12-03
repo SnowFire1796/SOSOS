@@ -72,7 +72,7 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 - The kernel derives sender PID from the current process; user-supplied PID values are never accepted as sender authority.
 - Rights are Send, Receive, Transfer, and Cancel. Transfer is attenuating. IpcRevoke requires Transfer and removes the target's grant; a target blocked on that endpoint is woken and its resumed operation fails authorization.
 - EndpointCreate grants the caller the requested initial rights. Initial grants to another process remain kernel/parent mediated; there is no general capability-object framework.
-- Init launches Ring 3 FileSystem, Input, and Console services. A service receives a temporary Send grant on the manager endpoint for its Hello handshake; Init revokes that grant immediately after registration.
+- Init launches Ring 3 FileSystem, Input, Console, and Display services. The kernel registers Init as the sole supervisor before its thread is scheduled; only that supervisor can delegate the display-present capability. A service receives a temporary Send grant on the manager endpoint for its Hello handshake; Init revokes that grant immediately after registration.
 - FileSystem exposes bounded FAT32/VFS operations over IPC. The Input service decodes normalized Set-1 scancodes and publishes validated versioned keyboard/mouse events. Console receives the event endpoint, not hardware input authority, and keeps COM1 as fallback.
 
 ## Scope and limitations
