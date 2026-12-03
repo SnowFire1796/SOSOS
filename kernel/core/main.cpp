@@ -358,10 +358,10 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     }
     const char* init_argv[1U]={"init"};
     const char* init_env[1U]={"MODE=boot"};
-    const sosos::ProcessHandle init_process=sosos::process_spawn_sos(
+    const sosos::ProcessHandle init_process=sosos::process_spawn_supervisor_sos(
         init_image,init_size,init_argv,1U,init_env,1U);
     if(disk_init_buffer!=nullptr)(void)sosos::pmm_heap_release(disk_init_buffer);
-    if(init_process==0U||!sosos::process_set_supervisor(init_process)){
+    if(init_process==0U){
         sosos::serial_write("SOSOS: FAIL: Ring 3 Init process could not be created or authorized as supervisor\n");
         sosos::halt_forever();
     }
