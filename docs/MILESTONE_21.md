@@ -13,7 +13,7 @@
 - [x] Live Ring 3 Display Service uses bounded shared-memory canvas/window surfaces; surface pointers are derived from its own mapped objects, never supplied by an untrusted client.
 - [x] Kernel-mediated presentation syscall validates the delegated Display capability, dimensions, stride, user range, and copies each row to the kernel-owned framebuffer; physical framebuffer memory is never mapped into user space.
 - [x] Init supervises a Ring 3 Display Service, delegates its display capability, and requires a successful present before its Hello handshake.
-- [x] Dynamic client-owned shared surfaces: clients reserve bounded mapping slots, grant the shared-memory object to the Display Service, and the compositor maps the object into its own address space before attach/detach, move them, and request full-surface damage; owner exit revokes mappings and the compositor removes stale surfaces before composition.
+- [x] Dynamic client-owned shared surfaces: clients reserve bounded mapping slots, grant their shared-memory object to the Display Service, and the compositor maps it into its own address space. Owners can attach, move, request full-surface damage, and detach; owner exit revokes mappings and the compositor removes stale surfaces before composition.
 - [x] QEMU screenshot acceptance checks the Ring 3 Display Service and dynamic application surface (minimum 800x600, accent stripe, background, and a client title-bar pixel), paired with a serial marker emitted only after the present syscall succeeds.
 - [x] QEMU Ring 3 parent/child shared-memory integration test: child writes to a kernel-granted shared page, unauthorized child revocation is denied, parent verifies data and revokes the mapping.
 
