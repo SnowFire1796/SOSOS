@@ -30,6 +30,9 @@ inline Result shared_create(uint32_t pages) noexcept{return syscall(28U,pages);}
 inline Result shared_map(uint64_t handle,uint32_t target_pid,uint64_t virtual_base,
                          uint64_t permissions) noexcept{return syscall(29U,handle,target_pid,virtual_base,permissions);}
 inline Result shared_revoke(uint64_t handle) noexcept{return syscall(30U,handle);}
+inline Result display_grant(uint64_t child_handle) noexcept{return syscall(31U,child_handle);}
+inline Result display_info(user_abi::DisplayInfo* info) noexcept{return syscall(32U,reinterpret_cast<uint64_t>(info));}
+inline Result display_present(const uint32_t* pixels,uint32_t width,uint32_t height,uint32_t stride) noexcept{return syscall(33U,reinterpret_cast<uint64_t>(pixels),width,height,stride);}
 inline Result block_info(user_abi::BlockInfo* info) noexcept{return syscall(19U,reinterpret_cast<uint64_t>(info));}
 inline Result block_read(uint64_t lba,uint8_t* output,uint32_t count=1U) noexcept{return syscall(20U,lba,reinterpret_cast<uint64_t>(output),count);}
 inline Result block_write(uint64_t lba,const uint8_t* input,uint32_t count=1U) noexcept{return syscall(21U,lba,reinterpret_cast<uint64_t>(input),count);}
