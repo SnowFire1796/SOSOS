@@ -4,7 +4,7 @@ import socket
 import sys
 import time
 
-socket_path, serial_path = sys.argv[1:3]
+socket_path, serial_path, screenshot_path = sys.argv[1:4]
 deadline = time.monotonic() + 20.0
 while time.monotonic() < deadline:
     try:
@@ -72,5 +72,6 @@ while time.monotonic() < deadline:
 else:
     raise SystemExit("FAIL: QMP mouse motion did not reach the Ring 3 Input service")
 time.sleep(0.3)
+command("screendump", {"filename": screenshot_path})
 client.close()
 print("PASS: QMP injected help<Enter> through USB keyboard and relative motion through USB mouse")
