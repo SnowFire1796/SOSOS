@@ -31,5 +31,24 @@ int main() {
     assert(server.inspect(ha)==nullptr); assert(!server.damage(10,ha,{0,0,1,1}));
     assert(server.revoke_owner(11)); assert(server.inspect(hb)==nullptr);
     assert(!server.revoke_owner(11));
+    uint32_t inc_pixels[16U]{},inc_target_pixels[16U]{};
+    sosos::render::Surface inc_surface{inc_pixels,16U,4U,4U,4U};
+    sosos::render::Surface inc_target{inc_target_pixels,16U,4U,4U,4U};
+    sosos::display::Server<2U> incremental;
+    sosos::display::Handle inc_handle{};
+    assert(incremental.create(22U,inc_surface,&inc_handle));
+    for(uint32_t& pixel:inc_pixels)pixel=0xFFFF0000U;
+    assert(incremental.compose_incremental(inc_target,0xFF000000U));
+    assert(inc_target_pixels[0]==0xFFFF0000U);
+    inc_pixels[5U]=0xFF00FF00U;
+    assert(incremental.damage(22U,inc_handle,{1,1,1U,1U}));
+    assert(incremental.compose_incremental(inc_target,0xFF000000U));
+    assert(inc_target_pixels[5U]==0xFF00FF00U&&inc_target_pixels[0]==0xFFFF0000U);
+    assert(incremental.set_position(22U,inc_handle,2,0));
+    assert(incremental.compose_incremental(inc_target,0xFF000000U));
+    assert(inc_target_pixels[0]==0xFF000000U&&inc_target_pixels[2U]==0xFFFF0000U);
+    assert(incremental.destroy(22U,inc_handle));
+    assert(incremental.compose_incremental(inc_target,0xFF000000U));
+    assert(inc_target_pixels[2U]==0xFF000000U);
     return 0;
 }
