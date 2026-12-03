@@ -19,7 +19,7 @@ struct FileSystemOps {
 struct Mount { bool used;uint16_t generation;char prefix[kVfsPathBytes];void* context;FileSystemOps ops; };
 class Vfs {
 public:
- explicit Vfs(uint16_t generation_seed=1U) noexcept { if(generation_seed==0U)generation_seed=1U;for(auto& m:mounts_){m.used=false;m.generation=generation_seed;m.prefix[0]='\0';m.context=nullptr;m.ops.stat=nullptr;m.ops.read=nullptr;m.ops.write=nullptr;m.ops.list=nullptr;m.ops.create=nullptr;m.ops.remove=nullptr;}for(auto& f:files_){f.used=false;f.generation=generation_seed;f.mount_index=0U;f.access=0U;f.path[0]='\0';} }
+ explicit Vfs(uint16_t generation_seed=1U) noexcept { if(generation_seed==0U)generation_seed=1U;for(auto& m:mounts_){m.used=false;m.generation=generation_seed;m.prefix[0]='\0';m.context=nullptr;m.ops.stat=nullptr;m.ops.read=nullptr;m.ops.write=nullptr;m.ops.list=nullptr;m.ops.create=nullptr;m.ops.remove=nullptr;m.ops.replace=nullptr;}for(auto& f:files_){f.used=false;f.generation=generation_seed;f.mount_index=0U;f.access=0U;f.path[0]='\0';} }
  bool mount(const char* prefix,void* context,const FileSystemOps& ops) noexcept {
   if(prefix==nullptr||prefix[0]!='/'||context==nullptr||ops.stat==nullptr||ops.read==nullptr)return false;
   uint32_t n=0U;while(prefix[n]!='\0'){if(n>=kVfsPathBytes-1U)return false;++n;}
