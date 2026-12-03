@@ -23,7 +23,7 @@ constexpr uint32_t serialized_size(uint32_t count) noexcept {
 }
 inline uint32_t string_length(const char* text,uint32_t capacity) noexcept {
  if(text==nullptr)return capacity;
- uint32_t i=0U;while(i<capacity&&text[i]!='\\0')++i;return i;
+ uint32_t i=0U;while(i<capacity&&text[i]!='\0')++i;return i;
 }
 inline bool valid_verifier_phc(const char* phc) noexcept {
  if(phc==nullptr)return false;
