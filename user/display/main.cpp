@@ -61,10 +61,6 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(argc<3U)return 20;
  const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]);
  if(manager==0U||requests==0U)return 21;
- const auto self_id=sosos::user::process_id();
- if(!self_id.ok()||self_id.value<=0)return 21;
- const auto self_alive=sosos::user::process_alive(static_cast<uint32_t>(self_id.value));
- if(!self_alive.ok()||self_alive.value!=1)return 21;
  sosos::user_abi::DisplayInfo info{};
  if(!sosos::user::display_info(&info).ok()||info.format!=1U||
     info.width<800U||info.height<600U||info.width>1920U||info.height>1080U||
@@ -113,8 +109,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  };
  if(!redraw())return 26;
  if(!send_hello(manager))return 27;
- diagnostic("SOSOS: PASS: Display-only process liveness capability initialized\n");
  diagnostic("SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC\n");
+ bool liveness_checked=false;
  for(;;){
   alignas(8) uint8_t packet[64U]{};
   uint32_t sender=0U;
@@ -130,7 +126,12 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    sosos::desktop::DisplayReserve request{};for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
    const uint64_t bytes=static_cast<uint64_t>(request.stride)*request.height*sizeof(uint32_t);
    uint32_t slot=0U;while(slot<sosos::desktop::kMaxClients&&slots[slot].reserved)++slot;
-   const bool valid=sender!=0U&&request.response_endpoint!=0U&&request.width!=0U&&request.height!=0U&&
+   const auto owner_alive=sosos::user::process_alive(sender);
+   const bool alive=owner_alive.ok()&&owner_alive.value==1;
+   if(alive&&!liveness_checked){
+    diagnostic("SOSOS: PASS: Display-only process liveness capability initialized\n");liveness_checked=true;
+   }
+   const bool valid=alive&&sender!=0U&&request.response_endpoint!=0U&&request.width!=0U&&request.height!=0U&&
     request.width<=1920U&&request.height<=1080U&&request.stride>=request.width&&
     bytes<=sosos::desktop::kSurfaceStrideBytes&&pages_for(static_cast<uint64_t>(request.stride)*request.height)!=0U&&
     request.x>=-1920&&request.x<=1920&&request.y>=-1080&&request.y<=1080&&slot<sosos::desktop::kMaxClients;
