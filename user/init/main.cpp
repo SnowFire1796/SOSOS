@@ -3,6 +3,7 @@
 #include "sosos/service_registry.hpp"
 #include "sosos/file_client.hpp"
 #include "sosos/sos_image.hpp"
+#include "sosos/vmm_paging.hpp"
 #include <stdint.h>
 extern "C" const uint8_t sosos_console_service_start[];
 extern "C" const uint8_t sosos_console_service_end[];
@@ -170,6 +171,41 @@ bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  const auto status=sosos::user::reap_process(static_cast<uint64_t>(child.value));
  return waited.ok()&&status.ok()&&status.value==0;
 }
+bool shared_memory_smoke_test() noexcept {
+ constexpr uint64_t shared_address=64ULL*1024ULL*1024ULL*1024ULL+64ULL*1024ULL*1024ULL;
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+ const auto object=sosos::user::shared_create(1U);
+ if(!object.ok()||object.value==0)return false;
+ const uint64_t shared_handle=static_cast<uint64_t>(object.value);
+ if(!sosos::user::shared_map(shared_handle,0U,shared_address,permissions).ok()){
+  (void)sosos::user::shared_revoke(shared_handle);return false;
+ }
+ auto* shared=reinterpret_cast<volatile uint32_t*>(static_cast<uintptr_t>(shared_address));
+ shared[0]=0U;shared[1]=0U;
+ char address_text[24U],handle_text[24U];
+ (void)decimal(address_text,shared_address);
+ (void)decimal(handle_text,shared_handle);
+ const char* arguments[3U]={"shared-test",address_text,handle_text};
+ const auto child=sosos::user::spawn_sos(sample_image,sample_image_size,arguments,3U,nullptr,0U);
+ if(!child.ok()){
+  (void)sosos::user::shared_revoke(shared_handle);return false;
+ }
+ const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
+ const bool mapped=child_id.ok()&&child_id.value>0&&child_id.value<=UINT32_MAX&&
+  sosos::user::shared_map(shared_handle,static_cast<uint32_t>(child_id.value),
+                          shared_address,permissions).ok();
+ if(!mapped){
+  (void)sosos::user::shared_revoke(shared_handle);
+  (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
+  return false;
+ }
+ const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
+ const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(child.value));
+ const bool shared_data=shared[0]==0x534F534FU&&shared[1]==0x4D323153U;
+ const bool revoked=sosos::user::shared_revoke(shared_handle).ok();
+ return waited.ok()&&reaped.ok()&&reaped.value==0&&shared_data&&revoked;
+}
 void write_status(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;
  (void)sosos::user::console_write(text,length);
@@ -247,6 +283,10 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: FAT32 disk .sos load and execution\n");return 55;
  }
  write_status("SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution\n");
+ if(!shared_memory_smoke_test()){
+  write_status("SOSOS: FAIL: cross-process shared-memory grant/revoke test\n");return 60;
+ }
+ write_status("SOSOS: PASS: owner-scoped shared memory, child mapping, child write, denied revoke, and teardown\n");
  while(!start_service(&input,sosos_input_service_start,static_cast<uint32_t>(input_end-input_start),
        "input","SERVICE=input",static_cast<uint16_t>(sosos::service::Service::Input),static_cast<uint64_t>(manager.value),
        static_cast<uint64_t>(events.value),kSendRight,0U,0U,&registry)){
