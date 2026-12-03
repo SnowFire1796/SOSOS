@@ -262,7 +262,7 @@ bool begin_or_unlock_session(const sosos::identity::AccountRecord& account,int64
  }
  if(!apply_session_identity(account)){
   const sosos::user_abi::ProcessIdentity guest{
-   65534U,65534U,sosos::kIdentityPermissionReadFiles|sosos::kIdentityPermissionLaunchApps,3U,{0U,0U,0U}};
+   65534U,65534U,0U,3U,{0U,0U,0U}};
   (void)sosos::user::identity_set_user(account.id,&guest);
   (void)sosos::user::identity_set(static_cast<uint64_t>(desktop_handle),&guest);
   (void)sosos::identity::end_session(&g_session,++g_session_tick);
@@ -286,7 +286,7 @@ bool logout_active_session() noexcept {
     g_session.state!=sosos::identity::SessionState::Locked)return false;
  const uint32_t user_id=g_session.account_id;
  const sosos::user_abi::ProcessIdentity guest{
-  65534U,65534U,sosos::kIdentityPermissionReadFiles|sosos::kIdentityPermissionLaunchApps,3U,{0U,0U,0U}};
+  65534U,65534U,0U,3U,{0U,0U,0U}};
  if(!sosos::user::identity_set_user(user_id,&guest).ok())return false;
  if(!sosos::identity::end_session(&g_session,++g_session_tick)){
   const auto previous=identity_for_account(g_session_account);
