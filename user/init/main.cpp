@@ -186,6 +186,44 @@ bool verify_account_password(void* raw,const uint8_t* password,uint32_t password
  return sosos::identity::argon2id_verify_phc(password,password_bytes,phc,
   {context.scratch,context.capacity});
 }
+bool persist_account_database(uint64_t requests,uint64_t responses,uint32_t filesystem_pid) noexcept {
+ uint8_t encoded[sosos::identity::kAccountStoreMaxBytes]{};uint32_t bytes=0U;
+ if(!sosos::identity::encode(g_account_database,encoded,sizeof(encoded),&bytes)||bytes==0U)return false;
+ const uint32_t pages=(bytes+4095U)/4096U;
+ const auto created=sosos::user::shared_create(pages);
+ if(!created.ok()||created.value==0)return false;
+ const uint64_t handle=static_cast<uint64_t>(created.value);
+ constexpr uint64_t local_base=64ULL*1024ULL*1024ULL*1024ULL+384ULL*1024ULL*1024ULL;
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+ bool success=false;
+ if(sosos::user::shared_map(handle,0U,local_base,permissions).ok()){
+  auto* destination=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(local_base));
+  for(uint32_t i=0U;i<bytes;++i)destination[i]=encoded[i];
+  if(sosos::user::shared_grant(handle,filesystem_pid).ok()){
+   static uint32_t request_id=0xA000U;
+   sosos::service::filesystem::ReplaceSharedRequest request{};
+   request.header=sosos::service::filesystem::make_header(sosos::service::Operation::ReplaceShared,
+     request_id,sizeof(request)-sizeof(request.header));
+   request.shared_handle=handle;request.bytes=bytes;
+   static constexpr char path[]="/ACCOUNTS.DB";
+   for(uint32_t i=0U;i<sizeof(path);++i)request.path[i]=path[i];
+   if(sosos::user::ipc_send(requests,&request,sizeof(request)).ok()){
+    alignas(8) uint8_t response[64U]{};
+    const auto received=sosos::user::ipc_receive_timed(responses,response,sizeof(response),1000U);
+    if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::service::MessageHeader))){
+     const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(response);
+     success=sosos::service::valid(*header)&&
+      header->service==static_cast<uint16_t>(sosos::service::Service::FileSystem)&&
+      header->operation==static_cast<uint16_t>(sosos::service::Operation::ReplaceShared)&&
+      header->request_id==request_id&&header->status==0&&header->payload_bytes==0U;
+    }
+   }
+   ++request_id;if(request_id==0U)request_id=0xA000U;
+  }
+ }
+ (void)sosos::user::shared_revoke(handle);
+ return success;
+}
 void send_login_result(uint64_t endpoint,uint32_t request_id,int32_t status) noexcept {
  if(endpoint==0U)return;
  const sosos::desktop::LoginResult response{
