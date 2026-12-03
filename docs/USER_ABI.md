@@ -43,23 +43,23 @@
 | 5 | WaitProcess | RDI=direct-child handle; blocks and returns its exit code |
 | 6 | IpcTransfer | RDI=endpoint, RSI=target PID, RDX=rights subset; requires Transfer |
 | 7 | ReapProcess | RDI=exited direct-child handle; releases it and returns its exit code |
-| 8 | ProcessSpawn | RDI=image, RSI=size (1–4096); spawns a child from a bounded raw image |
+| 8 | ProcessSpawn | RDI=image, RSI=size (1–4096); requires the caller's LaunchApps permission and spawns a child from a bounded raw image |
 | 9 | IpcSendTimed | Same as IpcSend; R10=timeout in PIT ticks, -4 on expiry |
 | 10 | IpcReceiveTimed | Same as IpcReceive; R10=timeout in PIT ticks, -4 on expiry |
 | 11 | IpcCancel | RDI=endpoint, RSI=target PID; requires Cancel and returns -5 to the cancelled waiter |
-| 12 | ProcessSpawnSos | RDI=image, RSI=size (64–131072), RDX=argv vector, R10=argc, R8=envp vector, R9=envc; each vector has at most eight strings, each at most 127 bytes |
+| 12 | ProcessSpawnSos | Same arguments as before; requires LaunchApps. Child processes inherit the caller's kernel-enforced identity and permissions |
 | 13 | EndpointCreate | RDI=initial rights; creates an endpoint owned by the caller and returns its generation-tagged handle |
 | 14 | ProcessGetId | RDI=direct-child handle; returns its PID |
 | 15 | ProcessStatus | RDI=direct-child handle, RSI=writable int64 exit-code pointer; returns 0 while running or 1 after exit |
 | 16 | ConsoleRead | RDI=output buffer, RDX=capacity (1–128); polls COM1 and returns bytes read |
-| 17 | ProcessList | RDI=PID output array, RSI=capacity (0–UINT32_MAX), RDX=writable copied-count pointer; lists direct children only. RAX returns total children, RDX receives the number copied; capacity zero is a count-only query. A short buffer returns a bounded partial list, not an error. |
-| 18 | StorageGrant | RDI=direct-child handle; delegates block-storage access to that child |
+| 17 | ProcessList | RDI=PID output array, RSI=capacity (0–UINT32_MAX), RDX=writable copied-count pointer; requires ViewProcesses and lists direct children only. RAX returns total children, RDX receives the number copied; capacity zero is a count-only query. A short buffer returns a bounded partial list, not an error. |
+| 18 | StorageGrant | RDI=direct-child handle; only the registered system supervisor may delegate raw block-storage access |
 | 19 | BlockInfo | RDI=writable BlockInfo pointer; requires storage capability |
 | 20 | BlockRead | RDI=LBA, RSI=writable 512-byte output buffer, RDX=1 sector; requires storage capability |
 | 21 | BlockWrite | RDI=LBA, RSI=512-byte input buffer, RDX=1 sector; requires storage capability |
 | 22 | BlockFlush | Flushes the storage device; requires storage capability |
 | 23 | ProcessSelfId | Returns the current process ID |
-| 24 | InputGrant | RDI=direct-child handle; delegates normalized keyboard and mouse-report access |
+| 24 | InputGrant | RDI=direct-child handle; only the registered system supervisor may delegate normalized keyboard and mouse-report access |
 | 25 | KeyboardRead | RDI=output buffer, RSI=capacity (1–32); returns queued PS/2 or USB HID boot-keyboard scancodes only to an authorized process |
 | 26 | IpcRevoke | RDI=endpoint, RSI=target PID; requires Transfer and revokes that process's grant on the endpoint |
 | 27 | MouseRead | RDI=writable MouseReport pointer; returns 1 with one USB HID boot-mouse report, 0 when no report is ready; requires input capability |
@@ -72,7 +72,13 @@
 | 34 | IpcReceiveFrom | RDI=endpoint, RSI=payload buffer, RDX=capacity, R10=writable sender-PID pointer, R8=timeout ticks; returns the kernel-authenticated sender PID |
 | 35 | SharedInfo | RDI=shared handle, RSI=writable SharedInfo pointer; requires the object to be mapped in the caller's address space and returns its owner, mapping base, and page count |
 | 36 | SharedGrant | RDI=shared handle, RSI=target PID; only the object owner may authorize one recipient to map the object into its own address space (bounded to eight outstanding grants) |
-| 37 | ProcessAlive | RDI=target PID; requires the Display capability and returns 1 for a live process, 0 for an exited/unknown process; used for compositor client cleanup |
+| 37 | ProcessAlive | RDI=target PID; requires a supervised Display, Input, or FileSystem service capability; returns 1 for a live process, 0 for an exited/unknown process |
+| 38 | IdentitySet | RDI=direct-child handle, RSI=ProcessIdentity pointer; only Init may assign a non-root identity to its direct child |
+| 39 | IdentityGet | RDI=target PID, RSI=writable ProcessIdentity pointer; a process may query itself and Init may query any process |
+| 40 | PermissionCheck | RDI=target PID, RSI=one permission bit; only the FileSystem service, Init, or the target process itself may query it; returns 1/0 |
+| 41 | DisplayPresentRect | RDI=full ARGB source buffer, RSI=x, RDX=y, R10=rectangle width, R8=height, R9=full-surface stride; requires Display authority and copies only the validated rectangle |
+| 42 | EntropyGet | RDI=writable output, RSI=length (1–64); requires ManageUsers and returns hardware RDRAND bytes only; unsupported CPUs fail closed |
+| 43 | IdentitySetUser | RDI=user ID, RSI=ProcessIdentity pointer; Init updates the identity of every live process belonging to that user, used for session lock and logout |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled. Other syscalls may return subsystem-specific errors.
 
@@ -84,6 +90,16 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 - EndpointCreate grants the caller the requested initial rights. Initial grants to another process remain kernel/parent mediated; there is no general capability-object framework.
 - Init launches Ring 3 FileSystem, Input, Console, and Display services. The kernel registers Init as the sole supervisor before its thread is scheduled; only that supervisor can delegate the display-present capability. A service receives a temporary Send grant on the manager endpoint for its Hello handshake; Init revokes that grant immediately after registration.
 - FileSystem exposes bounded FAT32/VFS operations over IPC. The Input service decodes normalized Set-1 scancodes and publishes validated versioned keyboard/mouse events. Console receives the event endpoint, not hardware input authority, and keeps COM1 as fallback.
+
+## Identity, authorization, and session syscalls
+
+Process identities contain a user ID, group ID, role, and permission bitmask. Processes spawned by Init begin as an unprivileged guest; descendants inherit their parent's identity. Only the registered supervisor can assign an identity to a child or change every live process with a selected user ID. Process spawning requires LaunchApps, and process listing requires ViewProcesses. Storage, input, and display capabilities can only be delegated by the supervisor.
+
+The Ring 3 FileSystem service uses the kernel-authenticated sender PID from IpcReceiveFrom. It checks read/write permissions for every request, binds open file handles to the opening PID, and rechecks sensitive-path permissions on each subsequent read/write. /ACCOUNTS.DB requires ManageUsers for both reads and writes. Account-database replacement uses a granted shared-memory buffer and the FAT32 whole-file replacement path rather than exposing raw storage to applications.
+
+Init verifies credentials with the vendored Argon2id v1.3 implementation and a caller-owned 64 MiB scratch mapping. The graphical login client supports login, standard-account creation, session lock, password unlock, and logout. Session lock removes the user's permissions from all live processes with that user ID; logout converts those processes to the unprivileged guest identity. Account creation obtains a 16-byte salt only from RDRAND through EntropyGet; there is deliberately no timing/PIT/software-PRNG fallback. Systems without RDRAND cannot provision accounts on-device and must use the host-side CSPRNG provisioner.
+
+DisplayPresentRect is the partial-transfer path used by the compositor after incremental damage-region composition. A full DisplayPresent remains available for initial/full-frame fallback.
 
 ## Scope and limitations
 
