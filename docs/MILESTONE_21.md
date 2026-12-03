@@ -9,7 +9,7 @@
 - [x] Bounded kernel-owned bring-up renderer draws the initial SOSOS composition.
 - [x] Host tests cover framebuffer validation, RGB packing, clipping, and malformed modes.
 - [x] Bounded user-space Display Service model: generation-tagged handles, per-process surface ownership, bounded positioning/clipping, z-order, damage validation, owner revocation, and deterministic software composition.
-- [x] Kernel-enforced owner-scoped shared-memory objects: bounded page allocation, generation-tagged handles, direct-child/self mapping, NX user mappings, owner-only revocation across all address spaces, and teardown on process exit.
+- [x] Kernel-enforced owner-scoped shared-memory objects: bounded page allocation, generation-tagged handles, owner-to-child mapping plus explicit target-side grants for other processes, NX user mappings, owner-only revocation across all address spaces, and teardown on process exit.
 - [x] Live Ring 3 Display Service uses bounded shared-memory canvas/window surfaces; surface pointers are derived from its own mapped objects, never supplied by an untrusted client.
 - [x] Kernel-mediated presentation syscall validates the delegated Display capability, dimensions, stride, user range, and copies each row to the kernel-owned framebuffer; physical framebuffer memory is never mapped into user space.
 - [x] Init supervises a Ring 3 Display Service, delegates its display capability, and requires a successful present before its Hello handshake.
