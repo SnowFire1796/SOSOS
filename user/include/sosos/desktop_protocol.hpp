@@ -56,6 +56,6 @@ static_assert(sizeof(DisplayReply)<=64U);
 static_assert(sizeof(InputRegister)<=64U);
 static_assert(sizeof(InputReply)<=64U);
 static_assert(sizeof(LoginSubmitPayload)==16U);
-static_assert(sizeof(LoginResult)==32U);
+static_assert(sizeof(LoginResult)==28U);
 }
 #endif
