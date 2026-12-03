@@ -17,14 +17,16 @@
 - [x] QEMU screenshot acceptance checks the Ring 3 Display Service and dynamic application surface (minimum 800x600, accent stripe, background, and a client title-bar pixel), paired with a serial marker emitted only after the present syscall succeeds.
 - [x] QEMU Ring 3 parent/child shared-memory integration test: child writes to a kernel-granted shared page, unauthorized child revocation is denied, parent verifies data and revokes the mapping.
 
-The supervised Display Service owns a shared-memory desktop canvas and supports up to 32 dynamically registered client surfaces. A client reserves a compositor slot, receives a bounded virtual mapping address, grants its shared-memory object to the Display Service, and the compositor maps it into its own address space before attaching it. The server verifies the mapping through SharedInfo before dereferencing it. Move, damage, and detach requests are owner-checked. The kernel retains the physical framebuffer mapping and accepts only delegated presentation calls. Composition is still full-frame in stable z-order; incremental damage-region repaint is not implemented.
+The supervised Display Service owns a shared-memory desktop canvas and supports up to 32 dynamically registered client surfaces. A client reserves a compositor slot, receives a bounded virtual mapping address, grants its shared-memory object to the Display Service, and the compositor maps it into its own address space before attaching it. The server verifies the mapping through SharedInfo before dereferencing it. Move, damage, and detach requests are owner-checked. The kernel retains the physical framebuffer mapping and accepts only delegated presentation calls. Composition uses a bounded 64-region damage queue; damaged rectangles are cleared and recomposed in stable z-order, with a safe full-frame fallback on queue overflow. The framebuffer presentation syscall still copies the full frame.
 
 ## M21.2 — UI framework and input abstraction
 - [x] UI value types, theme primitives, widget kinds, event vocabulary, and deterministic flex layout.
 - [x] Normalized pointer protocol for mouse, touch, and pen metadata.
 - [x] Bounded software renderer with clipping, alpha blending, line drawing, and minimal ASCII glyph rasterization.
 - [x] Fixed-capacity widget tree, hit testing, focus navigation, pointer capture, and dirty-state invalidation.
-- [ ] Full text shaping, Unicode, BiDi/RTL/LTR, accessibility semantics, and font service.
+- [x] Strict UTF-8 scalar decoding, Unicode scalar validation, PSF2 bitmap-font parsing with Unicode cmap lookup, bounded RTL/LTR directional-run reordering, and a font-backed UTF-8 renderer.
+- [x] Accessibility roles, accessible names/descriptions, state flags, and a validated semantic snapshot API for UI widgets.
+- [ ] Full UAX #9 BiDi embeddings/isolates, Arabic joining/shaping, grapheme-cluster layout, and a bundled production-quality Unicode font asset.
 - [x] Bounded host-tested input-routing policy: per-client bounds/z-order, focus-directed key delivery, pointer hit testing, drag capture, and client teardown.
 - [x] Ring 3 Input service routes live keyboard and mouse events through the policy to the logical Console client over its existing IPC event channel.
 - [x] Multi-client registration/focus management and per-client IPC routing: each application registers its bounds, z-order, and event endpoint with the Input Service; pointer hit-testing, click-to-focus, capture, key routing, and stale endpoint cleanup are live.
@@ -36,7 +38,8 @@ Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The I
 - [x] Account record type with role and explicit permission-bitmask policy.
 - [x] Session create/lock/unlock/end state machine with an external credential-verifier boundary.
 - [x] Versioned, bounded persistent account database at `/ACCOUNTS.DB`, stored through the Ring 3 FileSystem service with corruption detection, account uniqueness checks, bounded Argon2id PHC syntax/cost validation (8–64 MiB, 1–6 iterations, 1–4 lanes), and a host-tested external credential-verifier callback boundary.
-- [ ] Integration with a reviewed password-hash verifier (e.g. vetted Argon2id), secure salt generation, and interactive credential provisioning; no custom password hash or plaintext password storage.
+- [x] Vetted Argon2 reference implementation (20190702, Argon2id v1.3) is vendored under its upstream license; PHC verification uses caller-owned bounded scratch memory, one lane, an 8 MiB memory profile, constant-time digest comparison, and explicit wiping. RFC-compatible known-vector, mismatch, capacity, and wipe tests run in CI.
+- [ ] Secure salt generation, interactive credential provisioning, and end-to-end use of the verifier in a login service; no custom password hash or plaintext password storage.
 - [ ] Kernel-enforced capability-backed authorization and per-user file/process isolation.
 - [ ] Graphical login, session create/lock/logout, and multi-user lifecycle.
 - [ ] Interactive desktop shell, cursor, application launch, and recovery.
