@@ -56,14 +56,16 @@ inline bool parse_phc_costs(const char* phc,uint32_t* memory,uint32_t* iteration
  const uint32_t hash_start=++i;while(phc[i]!='\0')++i;
  *hash=phc+hash_start;*hash_length=i-hash_start;
  return *memory>=8192U&&*memory<=65536U&&*iterations>=1U&&*iterations<=6U&&
-        *salt_length>=11U&&*salt_length<=64U&&*hash_length>=22U&&*hash_length<=86U&&\n        *lanes>=1U&&*lanes<=4U&&*memory>=8U*(*lanes);
+        *salt_length>=11U&&*salt_length<=64U&&*hash_length>=22U&&*hash_length<=86U&&
+        *lanes>=1U&&*lanes<=4U&&*memory>=8U*(*lanes);
 }
 inline bool argon2id_verify_phc(const uint8_t* password,uint32_t password_length,
                                 const char* phc,Argon2Scratch scratch) noexcept {
  if(password==nullptr||password_length==0U||password_length>128U||scratch.bytes==nullptr)return false;
  uint32_t memory=0U,iterations=0U,lanes=0U,salt_chars=0U,hash_chars=0U;
  const char* salt_text=nullptr;const char* hash_text=nullptr;
- if(!parse_phc_costs(phc,&memory,&iterations,&lanes,&salt_text,&salt_chars,&hash_text,&hash_chars)||\n    scratch.capacity<static_cast<size_t>(memory)*1024U)return false;
+ if(!parse_phc_costs(phc,&memory,&iterations,&lanes,&salt_text,&salt_chars,&hash_text,&hash_chars)||
+    scratch.capacity<static_cast<size_t>(memory)*1024U)return false;
  uint8_t salt_bytes[64U]{},expected[64U]{},actual[64U]{},password_copy[128U]{};
  uint32_t salt_size=0U,hash_size=0U;
  if(!decode_phc_base64(salt_text,salt_chars,salt_bytes,sizeof(salt_bytes),&salt_size)||
