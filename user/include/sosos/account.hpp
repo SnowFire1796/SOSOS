@@ -22,7 +22,7 @@ constexpr bool valid_username(const char* name) noexcept {
  return length>0U&&length<32U;
 }
 constexpr bool valid_account(const AccountRecord& a) noexcept {
- return a.id!=0U&&(a.role==Role::Administrator||a.role==Role::Standard||a.role==Role::Guest)&&
+ return a.id!=0U&&a.id!=65534U&&(a.role==Role::Administrator||a.role==Role::Standard||a.role==Role::Guest)&&
   a.enabled<=1U&&a.locked<=1U&&a.reserved==0U&&(a.permissions&~kKnownPermissions)==0U&&
   valid_username(a.username);
 }
