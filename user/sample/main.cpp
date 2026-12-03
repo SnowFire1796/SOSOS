@@ -1,6 +1,7 @@
 #include "sosos/runtime.hpp"
 #include "sosos/desktop_protocol.hpp"
 #include "sosos/software_renderer.hpp"
+#include "sosos/input_protocol.hpp"
 #include "sosos/vmm_paging.hpp"
 #include <stdint.h>
 namespace {
@@ -58,7 +59,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!response.ok()||!events.ok())return 13;
  const uint64_t response_endpoint=static_cast<uint64_t>(response.value);
  const uint64_t event_endpoint=static_cast<uint64_t>(events.value);
- if(!sosos::user::ipc_transfer(response_endpoint,display_pid,sosos::ipc::Send).ok()||
+ if(!sosos::user::ipc_transfer(response_endpoint,display_pid,1U).ok()||
     !sosos::user::ipc_transfer(response_endpoint,input_pid,sosos::ipc::Send).ok()||
     !sosos::user::ipc_transfer(event_endpoint,input_pid,sosos::ipc::Send).ok())return 14;
  sosos::desktop::DisplayReserve reserve{
