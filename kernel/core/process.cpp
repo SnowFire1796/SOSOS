@@ -598,7 +598,7 @@ bool process_exists(uint32_t pid) noexcept {
  if(pid==0U)return false;
  InterruptGuard guard;
  for(uint32_t i=0U;i<process_capacity;++i)
-  if(processes[i].used&&processes[i].process_id==pid)return true;
+  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==pid)return true;
  return false;
 }
 uint32_t process_current_id() noexcept {
