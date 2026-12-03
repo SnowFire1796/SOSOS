@@ -583,7 +583,7 @@ bool process_has_identity_permission(uint32_t target_pid,uint32_t caller_pid,uin
  InterruptGuard guard;bool trusted_service=false;
  for(uint32_t i=0U;i<process_capacity;++i)
   if(processes[i].used&&!processes[i].exited&&processes[i].process_id==caller_pid)trusted_service=processes[i].storage_access;
- if(!trusted_service&&caller_pid!=supervisor_pid)return false;
+ if(!trusted_service&&caller_pid!=supervisor_pid&&caller_pid!=target_pid)return false;
  for(uint32_t i=0U;i<process_capacity;++i)
   if(processes[i].used&&!processes[i].exited&&processes[i].process_id==target_pid)
    return (processes[i].identity.permissions&permission)!=0U;
