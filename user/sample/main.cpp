@@ -19,6 +19,13 @@ uint64_t parse_decimal(const char* text) noexcept {
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
+ if(argc==1U&&argv!=nullptr&&equal_text(argv[0],"display-denied")){
+  sosos::user_abi::DisplayInfo info{};
+  const auto query=sosos::user::display_info(&info);
+  const auto grant=sosos::user::display_grant(0U);
+  const auto present=sosos::user::display_present(nullptr,0U,0U,0U);
+  return query.value==-2&&grant.value==-2&&present.value==-2?0:4;
+ }
  if(argc==3U&&argv!=nullptr&&equal_text(argv[0],"shared-test")){
   const uint64_t address=parse_decimal(argv[1]);
   const uint64_t handle=parse_decimal(argv[2]);
