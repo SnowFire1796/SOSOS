@@ -2,6 +2,7 @@
 #include "sosos/desktop_protocol.hpp"
 #include "sosos/software_renderer.hpp"
 #include "sosos/input_protocol.hpp"
+#include "sosos/input_router.hpp"
 #include "sosos/vmm_paging.hpp"
 #include <stdint.h>
 namespace {
