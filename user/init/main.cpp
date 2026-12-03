@@ -4,6 +4,7 @@
 #include "sosos/file_client.hpp"
 #include "sosos/sos_image.hpp"
 #include "sosos/vmm_paging.hpp"
+#include "sosos/account_store.hpp"
 #include <stdint.h>
 extern "C" const uint8_t sosos_console_service_start[];
 extern "C" const uint8_t sosos_console_service_end[];
@@ -199,6 +200,47 @@ bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  if(!files.remove("/tmp/BOOT.TXT"))return fs_test_fail("remove /tmp/BOOT.TXT");
  return true;
 }
+bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
+ sosos::user::FileClient files(requests,responses);
+ sosos::identity::AccountDatabase database{};
+ sosos::identity::initialize(&database);
+ sosos::service::filesystem::InfoPayload info{};
+ if(files.stat("/ACCOUNTS.DB",&info)){
+  if(info.type!=2U||info.size>sosos::identity::kAccountStoreMaxBytes)return false;
+  uint8_t stored[sosos::identity::kAccountStoreMaxBytes]{};uint32_t handle=0U;
+  if(!files.open("/ACCOUNTS.DB",sosos::storage::ReadAccess,&handle))return false;
+  uint32_t offset=0U;bool read_ok=true;
+  while(offset<info.size){
+   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
+   if(!files.read(handle,offset,stored+offset,amount,&count)||count!=amount){read_ok=false;break;}
+   offset+=count;
+  }
+  const bool closed=files.close(handle);
+  if(!read_ok||!closed||!sosos::identity::decode(stored,info.size,&database))return false;
+ }else{
+  sosos::identity::StoredAccount guest{};
+  guest.account={1U,sosos::identity::Role::Guest,0U,0U,0U,
+   sosos::identity::default_permissions(sosos::identity::Role::Guest),{'g','u','e','s','t',0}};
+  if(!sosos::identity::upsert(&database,guest))return false;
+  uint8_t encoded[sosos::identity::kAccountStoreMaxBytes]{};uint32_t bytes=0U;
+  if(!sosos::identity::encode(database,encoded,sizeof(encoded),&bytes)||
+     !files.create("/ACCOUNTS.DB",1U))return false;
+  uint32_t handle=0U;if(!files.open("/ACCOUNTS.DB",sosos::storage::WriteAccess,&handle))return false;
+  uint32_t offset=0U;bool write_ok=true;
+  while(offset<bytes){
+   uint32_t amount=bytes-offset;if(amount>24U)amount=24U;
+   if(!files.write(handle,offset,encoded+offset,amount)){write_ok=false;break;}
+   offset+=amount;
+  }
+  const bool closed=files.close(handle);
+  if(!write_ok||!closed)return false;
+  sosos::service::filesystem::InfoPayload created{};
+  if(!files.stat("/ACCOUNTS.DB",&created)||created.size!=bytes)return false;
+  if(!sosos::identity::decode(encoded,bytes,&database))return false;
+ }
+ const auto* guest=sosos::identity::find_username(database,"guest");
+ return guest!=nullptr&&guest->account.id==1U&&guest->account.enabled==0U;
+}
 bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
  sosos::service::filesystem::InfoPayload info;
@@ -336,6 +378,10 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: Ring 3 filesystem IPC smoke test\n");return 53;
  }
  write_status("SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove\n");
+ if(!account_store_smoke_test(static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value))){
+  write_status("SOSOS: FAIL: persistent account database load/create/validation\n");return 63;
+ }
+ write_status("SOSOS: PASS: persistent account database serialization and FAT32 storage\n");
  write_status("SOSOS: PASS: VFS longest-prefix /tmp RAMFS mount and file operations\n");
  if(!filesystem_restart_test(&filesystem,&registry,static_cast<uint64_t>(manager.value),
     static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),
