@@ -340,15 +340,17 @@ bool user_process_ipc_self_test() noexcept {
  serial_write("SOSOS: PASS: transfer-authorized IPC grant revocation and denial\n");
  // Re-grant explicitly so the following quota test starts with one occupied slot.
  if(!ipc::grant(endpoint2,cap_target_pid,ipc::Send))return false;
- const uint64_t quota_a=ipc::create_endpoint(),quota_b=ipc::create_endpoint(),quota_c=ipc::create_endpoint(),quota_d=ipc::create_endpoint();
- if(quota_a==0U||quota_b==0U||quota_c==0U||quota_d==0U||
-    !ipc::grant(quota_a,cap_target_pid,ipc::Send)||
-    !ipc::grant(quota_b,cap_target_pid,ipc::Send)||
-    !ipc::grant(quota_c,cap_target_pid,ipc::Send)||
-    ipc::grant(quota_d,cap_target_pid,ipc::Send))return false;
- if(!process_destroy(cap_source)||!process_destroy(cap_target)||
-    !ipc::close_endpoint(quota_a)||!ipc::close_endpoint(quota_b)||
-    !ipc::close_endpoint(quota_c)||!ipc::close_endpoint(quota_d))return false;
+ constexpr uint32_t kGrantQuotaTest=64U;
+ uint64_t quota_endpoints[kGrantQuotaTest]{};
+ for(uint32_t index=0U;index<kGrantQuotaTest;++index){
+  quota_endpoints[index]=ipc::create_endpoint();
+  if(quota_endpoints[index]==0U)return false;
+  const bool granted=ipc::grant(quota_endpoints[index],cap_target_pid,ipc::Send);
+  if(granted!=(index+1U<kGrantQuotaTest))return false;
+ }
+ if(!process_destroy(cap_source)||!process_destroy(cap_target))return false;
+ for(uint32_t index=0U;index<kGrantQuotaTest;++index)
+  if(!ipc::close_endpoint(quota_endpoints[index]))return false;
  serial_write("SOSOS: PASS: attenuated capability transfer and per-process grant quota\n");
 
 
