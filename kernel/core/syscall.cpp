@@ -304,6 +304,16 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         }
         frame->rax = 0U; return frame;
     }
+    case user_abi::Syscall::SharedInfo: {
+        uint64_t base=0U;uint32_t pages=0U,owner=0U;
+        if(!address_space_shared_info(frame->rdi,pid,&base,&pages,&owner)){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        const user_abi::SharedInfo info{base,pages,owner};
+        frame->rax=process_copy_to_user(frame->rsi,&info,sizeof(info))?0U:
+                  static_cast<uint64_t>(kErrorFault);
+        return frame;
+    }
     case user_abi::Syscall::SharedRevoke:
         frame->rax = address_space_shared_revoke(frame->rdi, pid) ? 0U :
                      static_cast<uint64_t>(kErrorDenied);
