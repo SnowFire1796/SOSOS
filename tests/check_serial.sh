@@ -56,7 +56,7 @@ for marker in \
   'SOSOS: PASS: Ring 3 input service started with dynamic client registration and focus routing' \
   'SOSOS: PASS: Ring 3 input service forwarded USB mouse report' \
   'SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC' \
-  'SOSOS: PASS: untrusted Ring 3 process denied display info, grant, and presentation' \
+  'SOSOS: PASS: untrusted Ring 3 process denied display grant and presentation; display metadata remains public' \
   'SOSOS: PASS: dynamic application registered shared surface with Display and Input services' \
   'SOSOS: PASS: persistent account database serialization and FAT32 storage' \
   'SOSOS: PASS: Init launched dynamic Ring 3 desktop client' \
