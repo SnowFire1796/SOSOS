@@ -352,6 +352,7 @@ bool process_destroy(ProcessHandle handle) noexcept {
   for(uint32_t w=0U;w<4U;++w)
    if(processes[p].waiters[w]==process->process_id)processes[p].waiters[w]=0U;
  process->cleanup_pending=true;
+ address_space_shared_revoke_owner(process->process_id);
  if(!address_space_destroy(process->address_space)) return false;
  // A child must never retain authority to a parent PID after that parent is
  // destroyed. Orphans become kernel-owned and can only be reaped by the kernel.
