@@ -494,7 +494,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
             uint64_t word=0U;uint8_t ready=0U;
             for(uint32_t retry=0U;retry<10U&&ready==0U;++retry){
                 __asm__ volatile(".byte 0x48,0x0f,0xc7,0xf0; setc %1"
-                                 :"=a"(word),"=qm"(ready)::"cc");
+                                 :"=a"(word),"=m"(ready)::"cc");
             }
             if(ready==0U||(previous_valid&&word==previous_word)){
                 healthy=false;break;
