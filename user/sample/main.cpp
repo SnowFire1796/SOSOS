@@ -110,14 +110,14 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   static_cast<uint16_t>(sosos::service::Service::Shell),
   static_cast<uint16_t>(sosos::service::Operation::Hello),0xD35U,0U,0};
  if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())return 24;
- diagnostic("SOSOS: PASS: dynamic application registered shared surface with Display and Input services\\n");
+ diagnostic("SOSOS: PASS: dynamic application registered shared surface with Display and Input services\n");
  for(;;){
   sosos::input::RoutedEvent event{};
   const auto received=sosos::user::ipc_receive_timed(event_endpoint,&event,sizeof(event),0U);
   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(event))&&
      event.target_client==client_id&&sosos::input::valid(event.event)&&
      event.event.type==sosos::input::EventType::Key&&event.event.ascii=='z'){
-   diagnostic("SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application\\n");
+   diagnostic("SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application\n");
   }
   (void)sosos::user::yield();
  }
@@ -140,7 +140,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   if(sosos::user::shared_revoke(handle).value!=-2)return 3;
   return 0;
  }
- static constexpr char message[]="SOSOS: PASS: disk-loaded sample application executed\\n";
+ static constexpr char message[]="SOSOS: PASS: disk-loaded sample application executed\n";
  (void)sosos::user::console_write(message,static_cast<uint32_t>(sizeof(message)-1U));
  return 0;
 }
