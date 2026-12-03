@@ -63,7 +63,7 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 ## Fixed capacities and limitations
 
 - Process and address-space tables grow dynamically from initial capacities of four and eight records. Per-address-space mapping records also grow dynamically. The scheduler task table grows from 16 initial slots and is bounded by the 16,384 guarded kernel-stack virtual slots.
-- IPC endpoint and grant tables grow dynamically from initial capacities of eight and 16. The per-process grant quota remains four; sender and receiver waiters remain four each per endpoint.
+- IPC endpoint and grant tables grow dynamically from initial capacities of eight and 16. The per-process grant quota is 64; sender and receiver waiters remain four each per endpoint.
 - Message queue: 8 messages per endpoint, maximum payload 64 bytes.
 - The Memory Manager chooses the largest available power-of-two aligned buddy arena up to 1 GiB, with a 4 MiB minimum fallback. Buddy state storage scales with arena size. The slab-backed kernel heap uses in-page slab metadata for 32–2048-byte classes and page-granular large allocations; it has no fixed slab-descriptor table.
 - No per-process memory/CPU quotas, demand paging, COW, or shared-memory IPC.
