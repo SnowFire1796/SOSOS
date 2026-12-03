@@ -429,6 +429,18 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
  return handle;
 }
+ProcessHandle process_spawn_supervisor_sos(const uint8_t* image,uint64_t image_size,
+                                           const char* const* argv,uint32_t argc,
+                                           const char* const* envp,uint32_t envc) noexcept {
+ InterruptGuard guard;
+ if(supervisor_pid!=0U)return 0U;
+ const ProcessHandle handle=process_spawn_sos(image,image_size,argv,argc,envp,envc);
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(handle==0U||!decode(handle,&index,&process)||process->parent_pid!=0U||process->exited)
+  return 0U;
+ supervisor_pid=process->process_id;
+ return handle;
+}
 bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexcept {
  InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
@@ -532,13 +544,6 @@ bool process_has_input_access(uint32_t process_id_value) noexcept {
  for(uint32_t i=0U;i<process_capacity;++i)
   if(processes[i].used&&processes[i].process_id==process_id_value)return processes[i].input_access;
  return false;
-}
-bool process_set_supervisor(ProcessHandle handle) noexcept {
- InterruptGuard guard;
- uint32_t index=0U;ProcessSlot* process=nullptr;
- if(supervisor_pid!=0U||!decode(handle,&index,&process)||process->parent_pid!=0U||
-    process->exited)return false;
- supervisor_pid=process->process_id;return supervisor_pid!=0U;
 }
 bool process_grant_display(ProcessHandle handle,uint32_t caller_pid) noexcept {
  InterruptGuard guard;
