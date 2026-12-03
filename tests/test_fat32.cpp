@@ -69,7 +69,8 @@ int main(){
  assert(!volume.list_directory("/SUBDIR/INNER",1U,&entry));
  assert(!volume.remove_directory("/SUBDIR/INNER"));
  assert(volume.remove_file("/SUBDIR/INNER/NEW.TXT"));
- fail_read_lba=1236U;fail_next_read=true;
+ assert(volume.stat_path("/SUBDIR/INNER",&stat)&&stat.first_cluster>=2U);
+ fail_read_lba=1232U+(stat.first_cluster-2U);fail_next_read=true;
  assert(!volume.remove_directory("/SUBDIR/INNER"));
  assert(volume.remove_directory("/SUBDIR/INNER"));
  assert(!volume.list_directory("/SUBDIR/INNER",0U,&entry));
