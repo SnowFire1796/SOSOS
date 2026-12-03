@@ -55,7 +55,7 @@ inline bool parse_phc_costs(const char* phc,uint32_t* memory,uint32_t* iteration
  if(phc[i]!='$')return false;*salt=phc+salt_start;*salt_length=i-salt_start;
  const uint32_t hash_start=++i;while(phc[i]!='\0')++i;
  *hash=phc+hash_start;*hash_length=i-hash_start;
- return *memory>=8192U&&*memory<=65536U&&*iterations>=1U&&*iterations<=6U&&*lanes==1U&&
+ return *memory>=8192U&&*memory<=65536U&&*iterations>=1U&&*iterations<=6U&&
         *salt_length>=11U&&*salt_length<=64U&&*hash_length>=22U&&*hash_length<=86U&&\n        *lanes>=1U&&*lanes<=4U&&*memory>=8U*(*lanes);
 }
 inline bool argon2id_verify_phc(const uint8_t* password,uint32_t password_length,
