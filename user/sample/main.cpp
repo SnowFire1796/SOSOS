@@ -56,13 +56,11 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  constexpr uint64_t local_base=64ULL*1024ULL*1024ULL*1024ULL+96ULL*1024ULL*1024ULL;
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
  const auto response=sosos::user::endpoint_create();
- const auto events=sosos::user::endpoint_create();
- if(!response.ok()||!events.ok())return 13;
+ if(!response.ok())return 13;
  const uint64_t response_endpoint=static_cast<uint64_t>(response.value);
- const uint64_t event_endpoint=static_cast<uint64_t>(events.value);
+ const uint64_t event_endpoint=response_endpoint;
  if(!sosos::user::ipc_transfer(response_endpoint,display_pid,1U).ok()||
-    !sosos::user::ipc_transfer(response_endpoint,input_pid,1U).ok()||
-    !sosos::user::ipc_transfer(event_endpoint,input_pid,1U).ok())return 14;
+    !sosos::user::ipc_transfer(response_endpoint,input_pid,1U).ok())return 14;
  sosos::desktop::DisplayReserve reserve{
   {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
    static_cast<uint16_t>(sosos::desktop::DisplayOperation::Reserve),1U,
@@ -117,7 +115,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  diagnostic("SOSOS: PASS: dynamic application registered shared surface with Display and Input services\n");
  for(;;){
   sosos::input::RoutedEvent event{};
-  const auto received=sosos::user::ipc_receive_timed(event_endpoint,&event,static_cast<uint32_t>(sizeof(event)),0U);
+  const auto received=sosos::user::ipc_receive_timed(response_endpoint,&event,static_cast<uint32_t>(sizeof(event)),0U);
   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(event))&&
      event.target_client==client_id&&sosos::input::valid(event.event)&&
      event.event.type==sosos::input::EventType::Key&&event.event.ascii=='z'){
