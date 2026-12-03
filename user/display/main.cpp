@@ -92,10 +92,6 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  };
  auto redraw=[&]() noexcept -> bool {
   (void)sweep_dead_clients();
-  if(!sosos::render::fill_rect(canvas,{0,0,info.width,info.height},0xFF141926U)||
-     !sosos::render::fill_rect(canvas,{0,0,info.width,42U},0xFF1F2738U)||
-     !sosos::render::fill_rect(canvas,{0,0,5U,info.height},0xFF7497FFU)||
-     !sosos::render::draw_text(canvas,24,14,"SOSOS DISPLAY SERVICE",0xFFEFF3FAU,1U))return false;
   for(uint32_t i=0U;i<sosos::desktop::kMaxClients;++i){
    if(slots[i].attached){
     sosos::user_abi::SharedInfo shared{};
@@ -104,8 +100,13 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     }
    }
   }
-  return server.compose(canvas)&&
-   sosos::user::display_present(canvas.pixels,canvas.width,canvas.height,canvas.stride).ok();
+  if(!server.compose_incremental(canvas,0xFF141926U))return false;
+  // The desktop panel is a compositor-owned overlay, repainted independently
+  // of client damage so it remains stable when windows overlap its region.
+  if(!sosos::render::fill_rect(canvas,{0,0,info.width,42U},0xFF1F2738U)||
+     !sosos::render::fill_rect(canvas,{0,0,5U,info.height},0xFF7497FFU)||
+     !sosos::render::draw_text(canvas,24,14,"SOSOS DISPLAY SERVICE",0xFFEFF3FAU,1U))return false;
+  return sosos::user::display_present(canvas.pixels,canvas.width,canvas.height,canvas.stride).ok();
  };
  if(!redraw())return 26;
  if(!send_hello(manager))return 27;
