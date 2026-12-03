@@ -287,7 +287,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         return frame;
     }
     case user_abi::Syscall::SharedMap: {
-        if (frame->rsi > UINT32_MAX || frame->r10 > UINT64_MAX) {
+        if (frame->rsi > UINT32_MAX) {
             frame->rax = static_cast<uint64_t>(kErrorInvalid); return frame;
         }
         const uint32_t target_pid = frame->rsi == 0U ? pid : static_cast<uint32_t>(frame->rsi);
