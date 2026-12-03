@@ -10,12 +10,14 @@ bool verifier_stub(void*,const uint8_t* password,uint32_t bytes,const char* phc,
 }
 int main(){
  using namespace sosos::identity;
- static constexpr char phc[]="$argon2id$v=19$m=65536,t=3,p=1$c2FsdHNhbHQ$YWJjZGVmZ2hpamtsbW5vcA";
+ static constexpr char phc[]="$argon2id$v=19$m=32768,t=3,p=1$c2FsdHNhbHQ$YWJjZGVmZ2hpamtsbW5vcA";
  AccountDatabase database{};initialize(&database);
  StoredAccount alice{};alice.account={42U,Role::Standard,1U,0U,0U,
   default_permissions(Role::Standard),{'a','l','i','c','e',0}};
  for(uint32_t i=0U;i<sizeof(phc);++i)alice.verifier_phc[i]=phc[i];
  if(!valid_verifier_phc(alice.verifier_phc)||!valid_stored_account(alice))return 1;
+ char invalid_phc[kVerifierBytes]="$argon2id$v=19$m=4096,t=3,p=1$c2FsdHNhbHQ$YWJjZGVmZ2hpamtsbW5vcA";
+ if(valid_verifier_phc(invalid_phc))return 14;
  if(!upsert(&database,alice)||database.count!=1U||database.next_id!=43U)return 2;
  StoredAccount duplicate=alice;duplicate.account.id=43U;
  if(upsert(&database,duplicate)||database.count!=1U)return 3;
