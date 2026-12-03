@@ -745,11 +745,13 @@ bool address_space_shared_map(uint64_t shared_handle,uint32_t owner_pid,
         shared->owner_pid != owner_pid || !decode(target, &space_index, &space) ||
         !validate_space_ownership(*space) ||
         (virtual_base & (vmm::kPageSize - 1U)) != 0U ||
-        !valid_user_page(virtual_base, permissions) ||
+        !valid_user_page(virtual_base, permissions) || (permissions & vmm::kGlobal) != 0U ||
         shared->page_count > (user_abi::kUserAddressMax - virtual_base + 1U) / vmm::kPageSize ||
         space->mapping_count > UINT32_MAX - shared->page_count ||
         !ensure_mapping_capacity(*space, space->mapping_count + shared->page_count))
         return false;
+    for (uint32_t i = 0U; i < space->mapping_count; ++i)
+        if (space->mappings[i].shared_handle == shared_handle) return false;
     for (uint32_t i = 0U; i < shared->page_count; ++i) {
         const uint64_t address = virtual_base + static_cast<uint64_t>(i) * vmm::kPageSize;
         if (!valid_user_page(address, permissions)) return false;
