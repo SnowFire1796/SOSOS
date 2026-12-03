@@ -91,6 +91,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  uint64_t pending_secret_handle=0U;
  const char* login_status="ENTER YOUR CREDENTIALS";
  auto render_login=[&]() noexcept -> bool {
+  const char* username_view=username_length==0U?"-":username;
   if(!sosos::render::fill_rect(surface,{0,0,width,height},0xFF172033U)||
      !sosos::render::fill_rect(surface,{0,0,width,54U},0xFF25334CU)||
      !sosos::render::fill_rect(surface,{0,0,5U,height},0xFF789BFFU)||
@@ -99,10 +100,10 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      !sosos::render::draw_text(surface,28,20,"SOSOS SECURE LOGIN",0xFFFFFFFFU,2U)||
      !sosos::render::draw_text(surface,38,72,"USERNAME",0xFFB9C9E6U,1U)||
      !sosos::render::draw_text(surface,38,160,"PASSWORD",0xFFB9C9E6U,1U)||
-     !sosos::render::draw_text(surface,44,106,username,0xFFFFFFFFU,2U))return false;
+     !sosos::render::draw_text(surface,44,106,username_view,0xFFFFFFFFU,2U))return false;
   char mask[33U]{};const uint32_t shown=password_length<30U?password_length:30U;
   for(uint32_t i=0U;i<shown;++i)mask[i]='-';
-  if(!sosos::render::draw_text(surface,44,194,mask,0xFFFFFFFFU,2U)||
+  if(!sosos::render::draw_text(surface,44,194,shown==0U?"-":mask,0xFFFFFFFFU,2U)||
      !sosos::render::draw_text(surface,38,254,login_status,login_success?0xFF8FE0B2U:0xFFE3C58DU,1U)||
      !sosos::render::draw_text(surface,38,286,"TAB SWITCH  ENTER SUBMIT  Q EXIT",0xFF899BB9U,1U))return false;
   return true;
@@ -212,8 +213,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
           static_cast<uint16_t>(sosos::service::Operation::LoginSubmit),login_request_id,
           static_cast<uint32_t>(sizeof(payload)),0};
          struct Request {sosos::service::MessageHeader header;sosos::desktop::LoginSubmitPayload payload;} request{request_header,payload};
-         if(sosos::user::ipc_transfer(response_endpoint,init_pid,1U).ok()&&
-            sosos::user::shared_grant(secret_handle,init_pid).ok()&&
+         if(sosos::user::shared_grant(secret_handle,init_pid).ok()&&
             sosos::user::ipc_send(manager,&request,static_cast<uint32_t>(sizeof(request))).ok()){
           pending_secret_handle=secret_handle;login_pending=true;login_status="AUTHENTICATING";
           for(auto& byte:password)byte=0U;password_length=0U;
