@@ -24,11 +24,11 @@ constexpr uint32_t kManageUsers=1U<<6U;
 constexpr uint64_t kReplaceSharedBase=64ULL*1024ULL*1024ULL*1024ULL+320ULL*1024ULL*1024ULL;
 bool has_permission(uint32_t pid,uint32_t permission) noexcept {
  const auto result=sosos::user::permission_check(pid,permission);
+ return result.ok()&&result.value==1;
+}
 bool account_database_path(const char* path) noexcept {
  return sosos::service::filesystem::is_account_database_path(
   path,sosos::service::filesystem::kCanonicalPathBytes);
-})++cursor;
- return path[cursor]=='\0';
 }
 bool remember_handle(uint32_t handle,uint32_t pid,uint32_t required_permission) noexcept {
  if(handle==0U||pid==0U)return false;
