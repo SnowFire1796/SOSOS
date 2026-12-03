@@ -26,6 +26,10 @@ inline Result storage_grant(uint64_t child_handle) noexcept{return syscall(18U,c
 inline Result input_grant(uint64_t child_handle) noexcept{return syscall(24U,child_handle);}
 inline Result keyboard_read(uint8_t* output,uint32_t capacity) noexcept{return syscall(25U,reinterpret_cast<uint64_t>(output),capacity);}
 inline Result mouse_read(user_abi::MouseReport* output) noexcept{return syscall(27U,reinterpret_cast<uint64_t>(output));}
+inline Result shared_create(uint32_t pages) noexcept{return syscall(28U,pages);}
+inline Result shared_map(uint64_t handle,uint32_t target_pid,uint64_t virtual_base,
+                         uint64_t permissions) noexcept{return syscall(29U,handle,target_pid,virtual_base,permissions);}
+inline Result shared_revoke(uint64_t handle) noexcept{return syscall(30U,handle);}
 inline Result block_info(user_abi::BlockInfo* info) noexcept{return syscall(19U,reinterpret_cast<uint64_t>(info));}
 inline Result block_read(uint64_t lba,uint8_t* output,uint32_t count=1U) noexcept{return syscall(20U,lba,reinterpret_cast<uint64_t>(output),count);}
 inline Result block_write(uint64_t lba,const uint8_t* input,uint32_t count=1U) noexcept{return syscall(21U,lba,reinterpret_cast<uint64_t>(input),count);}
