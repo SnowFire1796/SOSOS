@@ -221,7 +221,8 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       return 0;
      }
      if((key=='l'||key=='L')&&login_success&&!session_pending){
-      const sosos::desktop::SessionControlPayload payload{response_endpoint};
+      const sosos::desktop::SessionControlPayload payload{
+       static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
       const sosos::service::MessageHeader header_request{
        sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
        static_cast<uint16_t>(sosos::service::Operation::SessionLock),login_request_id++,
