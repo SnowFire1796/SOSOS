@@ -72,6 +72,9 @@ int main() {
         !is_known_syscall(static_cast<uint64_t>(Syscall::KeyboardRead)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::IpcRevoke)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::MouseRead)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedCreate)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedMap)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedRevoke)) ||
         is_known_syscall(kSyscallCount)) {
         return EXIT_FAILURE;
     }
