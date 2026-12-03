@@ -377,8 +377,8 @@ case user_abi::Syscall::IpcSend:
         return frame;
     }
     case user_abi::Syscall::IpcReceive:
-    case user_abi::Syscall::IpcReceiveTimed: {
-        const bool timed=number==user_abi::Syscall::IpcReceiveTimed;
+    case user_abi::Syscall::IpcReceiveTimed:\n    case user_abi::Syscall::IpcReceiveFrom: {
+        const bool timed=number==user_abi::Syscall::IpcReceiveTimed;\n        const bool with_sender=number==user_abi::Syscall::IpcReceiveFrom;
         const uint64_t timeout=timed?frame->r10:UINT64_MAX;
         if(process_take_ipc_cancelled(pid)){frame->rax=static_cast<uint64_t>(kErrorCancelled);return frame;}
         if(process_take_ipc_timeout(pid)){frame->rax=static_cast<uint64_t>(kErrorTimeout);return frame;}
