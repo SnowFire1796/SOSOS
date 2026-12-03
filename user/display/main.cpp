@@ -17,7 +17,7 @@ uint32_t pages_for(uint64_t pixels) noexcept {
     return pages>2048ULL?0U:static_cast<uint32_t>(pages);
 }
 void diagnostic(const char* text) noexcept {
-    uint32_t length=0U;while(text[length]!='\\0')++length;
+    uint32_t length=0U;while(text[length]!='\0')++length;
     (void)sosos::user::console_write(text,length);
 }
 bool send_hello(uint64_t manager) noexcept {
@@ -25,7 +25,7 @@ bool send_hello(uint64_t manager) noexcept {
         static_cast<uint16_t>(sosos::service::Service::Display),
         static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
     for(uint32_t attempt=0U;attempt<100000U;++attempt){
-        if(sosos::user::ipc_send(manager,&hello,sizeof(hello)).ok())return true;
+        if(sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())return true;
         (void)sosos::user::yield();
     }
     return false;
@@ -35,7 +35,7 @@ bool send_hello(uint64_t manager) noexcept {
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
     if(argc<2U)return 20;
     uint64_t manager=0U;
-    for(uint32_t i=0U;argv[1][i]!='\\0';++i){
+    for(uint32_t i=0U;argv[1][i]!='\0';++i){
         if(argv[1][i]<'0'||argv[1][i]>'9')return 21;
         const uint64_t digit=static_cast<uint64_t>(argv[1][i]-'0');
         if(manager>(UINT64_MAX-digit)/10U)return 21;
@@ -77,8 +77,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     const uint32_t background=0xFF141926U,panel=0xFF1F2738U,light=0xFF2C374CU;
     const uint32_t accent=0xFF7497FFU,white=0xFFEFF3FAU,muted=0xFFA3B1C7U,dark=0xFF0E131EU;
     if(!sosos::render::fill_rect(canvas,{0,0,info.width,info.height},background)||
-       !sosos::render::fill_rect(canvas,{0,0,5U,info.height},accent)||
        !sosos::render::fill_rect(canvas,{0,0,info.width,42U},panel)||
+       !sosos::render::fill_rect(canvas,{0,0,5U,info.height},accent)||
        !sosos::render::fill_rect(window,{0,0,window_width,window_height},panel)||
        !sosos::render::fill_rect(window,{0,0,window_width,38U},light)||
        !sosos::render::fill_rect(window,{0,0,4U,window_height},accent)){
@@ -113,6 +113,6 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
         (void)sosos::user::shared_revoke(canvas_handle);return 29;
     }
     if(!send_hello(manager))return 30;
-    diagnostic("SOSOS: PASS: supervised Ring 3 Display Service composed shared surfaces and presented through the kernel capability path\\n");
+    diagnostic("SOSOS: PASS: supervised Ring 3 Display Service composed shared surfaces and presented through the kernel capability path\n");
     for(;;)(void)sosos::user::yield();
 }
