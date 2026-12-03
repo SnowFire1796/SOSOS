@@ -3,7 +3,7 @@
 namespace {
 bool equal_text(const char* left,const char* right) noexcept {
  if(left==nullptr||right==nullptr)return false;
- uint32_t i=0U;while(left[i]!='\\0'&&left[i]==right[i])++i;
+ uint32_t i=0U;while(left[i]!='\0'&&left[i]==right[i])++i;
  return left[i]==right[i];
 }
 uint64_t parse_decimal(const char* text) noexcept {
