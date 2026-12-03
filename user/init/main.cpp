@@ -393,10 +393,12 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  sosos::user_abi::SharedInfo shared{};
  constexpr uint64_t input_base=64ULL*1024ULL*1024ULL*1024ULL+192ULL*1024ULL*1024ULL;
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
- if(!sosos::user::shared_map(shared_handle,0U,input_base,permissions).ok()||
+ if(!sosos::user::shared_info(shared_handle,&shared).ok()||
+    shared.owner_pid!=sender_pid||shared.page_count!=1U||shared.mapping_base!=0U||
+    static_cast<uint64_t>(shared.page_count)*4096ULL<sizeof(sosos::desktop::LoginSecret)||
+    !sosos::user::shared_map(shared_handle,0U,input_base,permissions).ok()||
     !sosos::user::shared_info(shared_handle,&shared).ok()||
-    shared.owner_pid!=sender_pid||shared.page_count!=1U||
-    static_cast<uint64_t>(shared.page_count)*4096ULL<sizeof(sosos::desktop::LoginSecret)){
+    shared.owner_pid!=sender_pid||shared.page_count!=1U||shared.mapping_base!=input_base){
   send_login_result(response_endpoint,header->request_id,-1,response_operation);return true;
  }
  sosos::desktop::LoginSecret secret{};
