@@ -79,7 +79,19 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   info.width,info.height,info.stride_pixels};
  sosos::display::Server<sosos::desktop::kMaxClients> server;
  ClientSlot slots[sosos::desktop::kMaxClients]{};
+ auto sweep_dead_clients=[&]() noexcept -> bool {
+  bool changed=false;
+  for(uint32_t i=0U;i<sosos::desktop::kMaxClients;++i){
+   if(!slots[i].reserved)continue;
+   const auto alive=sosos::user::process_alive(slots[i].owner_pid);
+   if(!alive.ok()||alive.value!=0)continue;
+   if(slots[i].attached)(void)server.destroy(slots[i].owner_pid,slots[i].surface);
+   slots[i]={};changed=true;
+  }
+  return changed;
+ };
  auto redraw=[&]() noexcept -> bool {
+  (void)sweep_dead_clients();
   if(!sosos::render::fill_rect(canvas,{0,0,info.width,info.height},0xFF141926U)||
      !sosos::render::fill_rect(canvas,{0,0,info.width,42U},0xFF1F2738U)||
      !sosos::render::fill_rect(canvas,{0,0,5U,info.height},0xFF7497FFU)||
@@ -101,8 +113,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  for(;;){
   alignas(8) uint8_t packet[64U]{};
   uint32_t sender=0U;
-  const auto received=sosos::user::ipc_receive_from(requests,packet,static_cast<uint32_t>(sizeof(packet)),&sender);
-  if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))continue;
+  const auto received=sosos::user::ipc_receive_from(requests,packet,static_cast<uint32_t>(sizeof(packet)),&sender,1000U);
+  if(!received.ok()){if(sweep_dead_clients())(void)redraw();continue;}\n  if(received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))continue;
   const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
   if(header->version!=sosos::service::kProtocolVersion||
      header->service!=static_cast<uint16_t>(sosos::service::Service::Display)||header->status!=0||header->request_id==0U||
