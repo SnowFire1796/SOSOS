@@ -126,7 +126,7 @@ bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager
  bool hello_received=false;
  for(uint32_t attempt=0U;attempt<200000U;++attempt){
   alignas(8) sosos::service::MessageHeader message{};
-  const auto received=sosos::user::ipc_receive_timed(manager,&message,sizeof(message),0U);
+  const auto received=sosos::user::ipc_receive_timed(manager,&message,static_cast<uint32_t>(sizeof(message)),0U);
   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(message))&&
      message.version==sosos::service::kProtocolVersion&&
      message.service==static_cast<uint16_t>(sosos::service::Service::Shell)&&
