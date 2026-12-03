@@ -809,6 +809,7 @@ bool address_space_shared_info(uint64_t shared_handle,uint32_t process_id,
     if(process_id==0U||mapping_base==nullptr||page_count==nullptr||owner_pid==nullptr||
        target==0U||!decode_shared(shared_handle,&shared_index,&shared)||
        !decode(target,&space_index,&space)||!validate_space_ownership(*space))return false;
+
     uint32_t found=0U;uint64_t base=0U;uint64_t previous=0U;
     for(uint32_t i=0U;i<space->mapping_count;++i){
         const MappingRecord& mapping=space->mappings[i];
@@ -816,6 +817,16 @@ bool address_space_shared_info(uint64_t shared_handle,uint32_t process_id,
         if(found==0U)base=mapping.virtual_address;
         else if(mapping.virtual_address!=previous+vmm::kPageSize)return false;
         previous=mapping.virtual_address;++found;
+    }
+    if(found==0U){
+        // A shared-memory grant is also a metadata-query capability. This lets
+        // recipients validate owner and size before mapping at a fixed VA.
+        bool authorized=process_id==shared->owner_pid;
+        for(uint32_t i=0U;i<shared->grant_count&&!authorized;++i)
+            authorized=shared->grant_pids[i]==process_id;
+        if(!authorized)return false;
+        *mapping_base=0U;*page_count=shared->page_count;*owner_pid=shared->owner_pid;
+        return true;
     }
     if(found!=shared->page_count)return false;
     *mapping_base=base;*page_count=found;*owner_pid=shared->owner_pid;return true;
