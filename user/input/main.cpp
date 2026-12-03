@@ -114,7 +114,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    const sosos::input::InputEvent event{sosos::input::kEventVersion,sosos::input::EventType::Mouse,
     0U,mouse.buttons,0U,static_cast<int16_t>(mouse.delta_x),static_cast<int16_t>(mouse.delta_y)};
    sosos::input::RoutedEvent routed{};
-   if(router.route(event,&routed))(void)dispatch_event(routed,console_events,clients,sosos::desktop::kMaxClients);
+   if(router.route(event,&routed))(void)dispatch_event(routed,console_events,clients,sosos::desktop::kMaxClients,router);
    (void)sosos::user::yield();
   }
   if(read.value==0&&(!mouse_result.ok()||mouse_result.value==0))(void)sosos::user::yield();
