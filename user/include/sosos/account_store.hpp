@@ -45,7 +45,7 @@ inline bool valid_verifier_phc(const char* phc) noexcept {
  if(!number(&memory_kib)||i+3U>length||phc[i++]!=','||phc[i++]!='t'||phc[i++]!='='||
     !number(&iterations)||i+3U>length||phc[i++]!=','||phc[i++]!='p'||phc[i++]!='='||
     !number(&lanes)||i>=length||phc[i++]!='$')return false;
- if(memory_kib<8192U||memory_kib>32768U||iterations==0U||iterations>6U||
+ if(memory_kib<8192U||memory_kib>65536U||iterations==0U||iterations>6U||
     lanes==0U||lanes>4U||memory_kib<8U*lanes)return false;
  const uint32_t salt_start=i;
  while(i<length&&phc[i]!='$'){
