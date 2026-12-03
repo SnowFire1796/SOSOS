@@ -36,8 +36,8 @@ struct LoginSecret {
  uint32_t magic;uint32_t version;uint32_t password_bytes;uint32_t reserved;
  char username[32];uint8_t password[128];
 };
-struct LoginSubmitPayload { uint64_t shared_handle;uint64_t response_endpoint; };
-struct SessionControlPayload { uint64_t response_endpoint; };
+struct LoginSubmitPayload { uint32_t shared_handle_low,shared_handle_high;uint32_t response_endpoint_low,response_endpoint_high; };
+struct SessionControlPayload { uint32_t response_endpoint_low,response_endpoint_high; };
 struct LoginResult { service::MessageHeader header;int32_t status;uint32_t reserved; };
 inline constexpr uint32_t kLoginSecretMagic=0x534F534CU;
 inline constexpr uint32_t kLoginSecretVersion=1U;
