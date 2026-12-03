@@ -16,6 +16,8 @@ struct SurfaceRecord {
     uint32_t frame_sequence;
     render::Surface surface;
     Damage damage;
+    int32_t x;
+    int32_t y;
     uint8_t active;
     uint8_t dirty;
     uint16_t reserved;
@@ -44,7 +46,7 @@ public:
             if (record.active != 0U) continue;
             uint32_t generation = next_generation_++;
             if (generation == 0U) generation = next_generation_++;
-            record = {owner_pid, i, generation, 0U, surface, {}, 1U, 1U, 0U};
+            record = {owner_pid, i, generation, 0U, surface, {}, 0, 0, 1U, 1U, 0U};
             *output = {static_cast<uint16_t>(i), 0U, generation};
             return true;
         }
@@ -64,6 +66,18 @@ public:
         SurfaceRecord* record = owned(caller_pid, handle);
         if (record == nullptr) return false;
         record->z_order = z;
+        record->dirty = 1U;
+        return true;
+    }
+    bool set_position(uint32_t caller_pid, Handle handle, int32_t x, int32_t y) noexcept {
+        SurfaceRecord* record = owned(caller_pid, handle);
+        if (record == nullptr || x < -static_cast<int32_t>(kMaxDimension) ||
+            x > static_cast<int32_t>(kMaxDimension) ||
+            y < -static_cast<int32_t>(kMaxDimension) ||
+            y > static_cast<int32_t>(kMaxDimension)) return false;
+        if (record->x == x && record->y == y) return true;
+        record->x = x;
+        record->y = y;
         record->dirty = 1U;
         return true;
     }
@@ -95,7 +109,8 @@ public:
     }
     bool compose(render::Surface& target) noexcept {
         if (!render::valid_surface(target)) return false;
-        // Stable insertion order for equal z values; no dynamic allocation.
+        // Full deterministic recomposition; callers clear the target to their
+        // desktop background before invoking this method.
         uint32_t order[Capacity]{};
         uint32_t count = 0U;
         for (uint32_t i = 0U; i < Capacity; ++i)
@@ -110,16 +125,36 @@ public:
             order[j] = key;
         }
         for (uint32_t n = 0U; n < count; ++n) {
-            const SurfaceRecord& record = records_[order[n]];
+            SurfaceRecord& record = records_[order[n]];
             const render::Surface& src = record.surface;
-            const uint32_t copy_w = src.width < target.width ? src.width : target.width;
-            const uint32_t copy_h = src.height < target.height ? src.height : target.height;
-            for (uint32_t y = 0U; y < copy_h; ++y) {
-                const uint32_t* source = src.pixels + static_cast<uint64_t>(y) * src.stride;
-                uint32_t* destination = target.pixels + static_cast<uint64_t>(y) * target.stride;
-                for (uint32_t x = 0U; x < copy_w; ++x)
+            const int64_t origin_x = record.x;
+            const int64_t origin_y = record.y;
+            const int64_t source_x = origin_x < 0 ? -origin_x : 0;
+            const int64_t source_y = origin_y < 0 ? -origin_y : 0;
+            const int64_t destination_x = origin_x > 0 ? origin_x : 0;
+            const int64_t destination_y = origin_y > 0 ? origin_y : 0;
+            if (source_x >= src.width || source_y >= src.height ||
+                destination_x >= target.width || destination_y >= target.height) {
+                record.dirty = 0U;
+                continue;
+            }
+            int64_t copy_w = static_cast<int64_t>(src.width) - source_x;
+            int64_t copy_h = static_cast<int64_t>(src.height) - source_y;
+            const int64_t target_w = static_cast<int64_t>(target.width) - destination_x;
+            const int64_t target_h = static_cast<int64_t>(target.height) - destination_y;
+            if (copy_w > target_w) copy_w = target_w;
+            if (copy_h > target_h) copy_h = target_h;
+            for (int64_t y = 0; y < copy_h; ++y) {
+                const uint32_t* source = src.pixels +
+                    static_cast<uint64_t>(source_y + y) * src.stride +
+                    static_cast<uint64_t>(source_x);
+                uint32_t* destination = target.pixels +
+                    static_cast<uint64_t>(destination_y + y) * target.stride +
+                    static_cast<uint64_t>(destination_x);
+                for (int64_t x = 0; x < copy_w; ++x)
                     destination[x] = render::blend_argb(destination[x], source[x]);
             }
+            record.dirty = 0U;
         }
         return true;
     }
