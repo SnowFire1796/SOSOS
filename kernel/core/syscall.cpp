@@ -455,7 +455,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
         uint32_t eax=1U,ebx=0U,ecx=0U,edx=0U;
-        __asm__ volatile("cpuid":"+a"(eax),"=b"(ebx),"=c"(ecx),"=d"(edx));
+        __asm__ volatile("cpuid":"+a"(eax),"=b"(ebx),"+c"(ecx),"=d"(edx));
         (void)ebx;(void)edx;
         if((ecx&(1U<<30U))==0U){
             frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
