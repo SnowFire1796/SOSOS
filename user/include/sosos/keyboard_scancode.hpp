@@ -6,7 +6,7 @@ class Set1Decoder {
 public:
  char feed(uint8_t code) noexcept {
   if(code==0xE0U){extended_=true;return '\0';}
-  if(extended_){extended_=false;return '\0';}
+  if(extended_){extended_=false;return code==0x1CU?'\n':'\0';}
   const bool released=(code&0x80U)!=0U;
   const uint8_t key=static_cast<uint8_t>(code&0x7FU);
   if(key==0x2AU){left_shift_=!released;return '\0';}
