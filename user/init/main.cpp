@@ -365,8 +365,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  }
  bool all_growth_found=true;
  for(bool found:found_growth)if(!found)all_growth_found=false;
- if(!listed.ok()||listed.value!=8||child_count!=8U||
-    !found_filesystem||!found_input||!found_console||!all_growth_found){
+ if(!listed.ok()||listed.value!=9||child_count!=9U||
+    !found_filesystem||!found_input||!found_console||!found_display||!all_growth_found){
   write_status("SOSOS: FAIL: dynamic parent-scoped ProcessList validation\n");return 54;
  }
  for(uint32_t i=0U;i<5U;++i){
@@ -419,12 +419,12 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   const auto display_live=sosos::user::process_status(static_cast<uint64_t>(display.handle),&exit_code);
   if(display_live.ok()&&display_live.value==1){
    reap_service(&display,&registry);
-   if(display_restarts>=3U){write_status("SOSOS: WARN: display restart budget exhausted\\n");for(;;)delay(10000U);}
-   ++display_restarts;write_status("SOSOS: WARN: display service exited; restarting\\n");
+   if(display_restarts>=3U){write_status("SOSOS: WARN: display restart budget exhausted\n");for(;;)delay(10000U);}
+   ++display_restarts;write_status("SOSOS: WARN: display service exited; restarting\n");
    while(!start_service(&display,sosos_display_service_start,static_cast<uint32_t>(display_end-display_start),
           "display","SERVICE=display",static_cast<uint16_t>(sosos::service::Service::Display),static_cast<uint64_t>(manager.value),
           0U,0U,0U,0U,&registry)){
-    if(++display_restarts>=3U){write_status("SOSOS: WARN: display restart budget exhausted\\n");for(;;)delay(10000U);}
+    if(++display_restarts>=3U){write_status("SOSOS: WARN: display restart budget exhausted\n");for(;;)delay(10000U);}
     delay(100000U);
    }
   }
