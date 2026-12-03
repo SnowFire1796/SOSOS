@@ -328,6 +328,16 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
                     space.mappings[i].virtual_address != virtual_address) return false;
             }
             if (record == UINT32_MAX) return false;
+            if (space.mappings[record].shared_handle != 0U) {
+                uint32_t shared_index = 0U;
+                SharedSlot* shared = nullptr;
+                if (!decode_shared(space.mappings[record].shared_handle,
+                                   &shared_index, &shared)) return false;
+                bool frame_owned = false;
+                for (uint32_t page = 0U; page < shared->page_count; ++page)
+                    if (shared->frames[page] == physical) { frame_owned = true; break; }
+                if (!frame_owned) return false;
+            }
             ++leaf_count;
         }
     }
@@ -488,7 +498,8 @@ bool address_space_destroy(AddressSpaceHandle handle) noexcept {
         }
         const uint64_t old_entry = *leaf;
         *leaf = 0U;
-        if (!resource_detail::release_owned(mapping.physical_address,
+        if (mapping.shared_handle == 0U &&
+            !resource_detail::release_owned(mapping.physical_address,
                 [](uint64_t frame) noexcept { return pmm_free_page(frame); })) {
             *leaf = old_entry;
             interrupts_restore(enabled);
@@ -625,7 +636,9 @@ bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address
     // Release must succeed before dropping the only ownership record. With
     // interrupts masked, the frame cannot be reallocated before the PTE is
     // cleared and any local translation is invalidated.
-    if(!pmm_free_page(physical)){interrupts_restore(enabled);return false;}
+    if(slot->mappings[record].shared_handle==0U&&!pmm_free_page(physical)){
+        interrupts_restore(enabled);return false;
+    }
     pt[ti]=0U;
     if(active_slot==index)
         __asm__ volatile("invlpg (%0)"::"r"(virtual_address):"memory");
