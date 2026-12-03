@@ -9,7 +9,7 @@ inline constexpr uint32_t kVerifierBytes=128U;
 inline constexpr uint32_t kAccountRecordBytes=172U;
 inline constexpr uint32_t kAccountStoreHeaderBytes=16U;
 inline constexpr uint32_t kAccountStoreMaxBytes=kAccountStoreHeaderBytes+
- kMaxAccounts*kAccountRecordBytes+4U;
+ kMaxAccounts*kAccountRecordBytes+8U;
 struct StoredAccount { AccountRecord account;char verifier_phc[kVerifierBytes]; };
 struct AccountDatabase {
  uint32_t next_id;
