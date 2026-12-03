@@ -8,14 +8,14 @@
 namespace {
 struct ClientEndpoint { uint32_t client_id;uint64_t endpoint;bool active; };
 uint64_t parse_handle(const char* text) noexcept {
- if(text==nullptr||text[0]=='\\0')return 0U;uint64_t value=0U;
- for(uint32_t i=0U;text[i]!='\\0';++i){if(text[i]<'0'||text[i]>'9')return 0U;
+ if(text==nullptr||text[0]=='\0')return 0U;uint64_t value=0U;
+ for(uint32_t i=0U;text[i]!='\0';++i){if(text[i]<'0'||text[i]>'9')return 0U;
   const uint64_t digit=static_cast<uint64_t>(text[i]-'0');
   if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
  return value;
 }
 void diagnostic(const char* text) noexcept {
- uint32_t size=0U;while(text[size]!='\\0')++size;(void)sosos::user::console_write(text,size);
+ uint32_t size=0U;while(text[size]!='\0')++size;(void)sosos::user::console_write(text,size);
 }
 ClientEndpoint* find_endpoint(ClientEndpoint* clients,uint32_t capacity,uint32_t pid) noexcept {
  for(uint32_t i=0U;i<capacity;++i)if(clients[i].active&&clients[i].client_id==pid)return &clients[i];
@@ -100,7 +100,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   const auto read=sosos::user::keyboard_read(scan_codes,static_cast<uint32_t>(sizeof(scan_codes)));
   if(!read.ok())return 25;
   for(uint32_t i=0U;i<static_cast<uint32_t>(read.value);++i){
-   const char character=decoder.feed(scan_codes[i]);if(character=='\\0')continue;
+   const char character=decoder.feed(scan_codes[i]);if(character=='\0')continue;
    const sosos::input::InputEvent event{sosos::input::kEventVersion,sosos::input::EventType::Key,
     static_cast<uint8_t>(character),0U,0U,0,0};
    sosos::input::RoutedEvent routed{};
