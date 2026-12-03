@@ -331,6 +331,10 @@ public:
   entry[26]=static_cast<uint8_t>(new_first);entry[27]=static_cast<uint8_t>(new_first>>8U);
   entry[28]=static_cast<uint8_t>(size);entry[29]=static_cast<uint8_t>(size>>8U);entry[30]=static_cast<uint8_t>(size>>16U);entry[31]=static_cast<uint8_t>(size>>24U);
   if(!write_sector(dir_sector,directory)){if(new_first!=0U)(void)free_chain(new_first);return false;}
+  // Commit the new directory entry before reclaiming the old cluster chain.
+  // If power is lost between these flushes, the old chain may leak, but the
+  // directory never points at clusters that have already been freed.
+  if(!sosos::storage::flush(device_))return false;
   if(old_first>=2U&&!free_chain(old_first))return false;
   return sosos::storage::flush(device_);
  }
@@ -368,8 +372,10 @@ public:
   entry[26]=static_cast<uint8_t>(new_first);entry[27]=static_cast<uint8_t>(new_first>>8U);
   entry[28]=static_cast<uint8_t>(size);entry[29]=static_cast<uint8_t>(size>>8U);entry[30]=static_cast<uint8_t>(size>>16U);entry[31]=static_cast<uint8_t>(size>>24U);
   if(!write_sector(dir_sector,directory)){if(new_first!=0U)(void)free_chain(new_first);return false;}
-  if(old_first>=2U)(void)free_chain(old_first);
-  return true;
+  // Preserve the old chain until the replacement directory entry is durable.
+  if(!sosos::storage::flush(device_))return false;
+  if(old_first>=2U&&!free_chain(old_first))return false;
+  return sosos::storage::flush(device_);
  }
 private:
  bool resolve_directory(const char* path,uint32_t* output) const noexcept {
