@@ -356,11 +356,13 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
   sosos::desktop::SessionControlPayload control{};
   const auto* control_bytes=packet+sizeof(sosos::service::MessageHeader);
   for(uint32_t i=0U;i<sizeof(control);++i)reinterpret_cast<uint8_t*>(&control)[i]=control_bytes[i];
-  if(sender_pid==0U||sender_pid!=expected_pid||control.response_endpoint==0U){
-   send_login_result(control.response_endpoint,header->request_id,-1,response_operation);return true;
+  const uint64_t response_endpoint=static_cast<uint64_t>(control.response_endpoint_low)|
+   (static_cast<uint64_t>(control.response_endpoint_high)<<32U);
+  if(sender_pid==0U||sender_pid!=expected_pid||response_endpoint==0U){
+   send_login_result(response_endpoint,header->request_id,-1,response_operation);return true;
   }
   const bool changed=lock_request?lock_active_session():logout_active_session();
-  send_login_result(control.response_endpoint,header->request_id,changed?0:-1,response_operation);
+  send_login_result(response_endpoint,header->request_id,changed?0:-1,response_operation);
   return true;
  }
  if(header->payload_bytes!=sizeof(sosos::desktop::LoginSubmitPayload)||
@@ -369,17 +371,21 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  sosos::desktop::LoginSubmitPayload request{};
  const auto* payload=packet+sizeof(sosos::service::MessageHeader);
  for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=payload[i];
- if(sender_pid==0U||sender_pid!=expected_pid||request.shared_handle==0U||request.response_endpoint==0U){
-  send_login_result(request.response_endpoint,header->request_id,-1,response_operation);return true;
+ const uint64_t shared_handle=static_cast<uint64_t>(request.shared_handle_low)|
+  (static_cast<uint64_t>(request.shared_handle_high)<<32U);
+ const uint64_t response_endpoint=static_cast<uint64_t>(request.response_endpoint_low)|
+  (static_cast<uint64_t>(request.response_endpoint_high)<<32U);
+ if(sender_pid==0U||sender_pid!=expected_pid||shared_handle==0U||response_endpoint==0U){
+  send_login_result(response_endpoint,header->request_id,-1,response_operation);return true;
  }
  sosos::user_abi::SharedInfo shared{};
  constexpr uint64_t input_base=64ULL*1024ULL*1024ULL*1024ULL+192ULL*1024ULL*1024ULL;
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
- if(!sosos::user::shared_map(request.shared_handle,0U,input_base,permissions).ok()||
-    !sosos::user::shared_info(request.shared_handle,&shared).ok()||
+ if(!sosos::user::shared_map(shared_handle,0U,input_base,permissions).ok()||
+    !sosos::user::shared_info(shared_handle,&shared).ok()||
     shared.owner_pid!=sender_pid||shared.page_count!=1U||
     static_cast<uint64_t>(shared.page_count)*4096ULL<sizeof(sosos::desktop::LoginSecret)){
-  send_login_result(request.response_endpoint,header->request_id,-1,response_operation);return true;
+  send_login_result(response_endpoint,header->request_id,-1,response_operation);return true;
  }
  sosos::desktop::LoginSecret secret{};
  const auto* source=reinterpret_cast<const volatile uint8_t*>(static_cast<uintptr_t>(input_base));
@@ -407,7 +413,7 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  for(uint32_t i=0U;i<sizeof(secret.password);++i)password[i]=0U;
  if(authenticated)
   authenticated=begin_or_unlock_session(account,desktop_handle);
- send_login_result(request.response_endpoint,header->request_id,authenticated?0:-1,response_operation);
+ send_login_result(response_endpoint,header->request_id,authenticated?0:-1,response_operation);
  return true;
 }
 
