@@ -338,12 +338,31 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))return false;
  const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
  const bool create_mode=header->operation==static_cast<uint16_t>(sosos::service::Operation::AccountCreate);
- const uint16_t response_operation=static_cast<uint16_t>(create_mode?sosos::service::Operation::AccountCreateResult:sosos::service::Operation::LoginResult);
+ const bool lock_request=header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionLock);
+ const bool logout_request=header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionLogout);
+ const uint16_t response_operation=static_cast<uint16_t>(
+  lock_request||logout_request?sosos::service::Operation::SessionResult:
+  (create_mode?sosos::service::Operation::AccountCreateResult:sosos::service::Operation::LoginResult));
  if(header->version!=sosos::service::kProtocolVersion||header->status!=0||header->request_id==0U||
     header->service!=static_cast<uint16_t>(sosos::service::Service::Shell)||
     (header->operation!=static_cast<uint16_t>(sosos::service::Operation::LoginSubmit)&&
-     header->operation!=static_cast<uint16_t>(sosos::service::Operation::AccountCreate))||
-    header->payload_bytes!=sizeof(sosos::desktop::LoginSubmitPayload)||
+     header->operation!=static_cast<uint16_t>(sosos::service::Operation::AccountCreate)&&
+     !lock_request&&!logout_request))return false;
+ if(lock_request||logout_request){
+  if(header->payload_bytes!=sizeof(sosos::desktop::SessionControlPayload)||
+     received.value!=static_cast<int64_t>(sizeof(sosos::service::MessageHeader)+sizeof(sosos::desktop::SessionControlPayload)))
+   return false;
+  sosos::desktop::SessionControlPayload control{};
+  const auto* control_bytes=packet+sizeof(sosos::service::MessageHeader);
+  for(uint32_t i=0U;i<sizeof(control);++i)reinterpret_cast<uint8_t*>(&control)[i]=control_bytes[i];
+  if(sender_pid==0U||sender_pid!=expected_pid||control.response_endpoint==0U){
+   send_login_result(control.response_endpoint,header->request_id,-1,response_operation);return true;
+  }
+  const bool changed=lock_request?lock_active_session():logout_active_session();
+  send_login_result(control.response_endpoint,header->request_id,changed?0:-1,response_operation);
+  return true;
+ }
+ if(header->payload_bytes!=sizeof(sosos::desktop::LoginSubmitPayload)||
     received.value!=static_cast<int64_t>(sizeof(sosos::service::MessageHeader)+sizeof(sosos::desktop::LoginSubmitPayload)))
   return false;
  sosos::desktop::LoginSubmitPayload request{};
