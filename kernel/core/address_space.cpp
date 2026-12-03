@@ -27,7 +27,8 @@ constexpr uint64_t kUser = vmm::kUser;
 constexpr uint64_t kNoExecute = vmm::kNoExecute;
 struct MappingRecord { uint64_t virtual_address; uint64_t physical_address; uint64_t shared_handle; };
 constexpr uint32_t kSharedSlots = 16U;
-constexpr uint32_t kSharedMaxPages = 2048U;
+constexpr uint32_t kSharedMaxPages = 16384U;
+constexpr uint32_t kSharedTotalPageQuota = 32768U;
 struct SharedSlot {
     bool used;
     uint32_t generation;
@@ -707,6 +708,9 @@ bool address_space_copy_to_user(AddressSpaceHandle handle, uint64_t destination,
 uint64_t address_space_shared_create(uint32_t owner_pid,uint32_t page_count) noexcept {
     InterruptGuard guard;
     if (owner_pid == 0U || page_count == 0U || page_count > kSharedMaxPages) return 0U;
+    uint64_t allocated_pages=0U;
+    for(uint32_t i=0U;i<kSharedSlots;++i)if(shared_slots[i].used)allocated_pages+=shared_slots[i].page_count;
+    if(allocated_pages+page_count>kSharedTotalPageQuota)return 0U;
     uint32_t index = 0U;
     while (index < kSharedSlots && shared_slots[index].used) ++index;
     if (index == kSharedSlots) return 0U;
