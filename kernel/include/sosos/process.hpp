@@ -5,6 +5,8 @@
 #include "sosos/interrupt_frame.hpp"
 namespace sosos {
 using ProcessHandle = uint64_t;
+struct ProcessIdentity { uint32_t user_id; uint32_t group_id; uint32_t permissions; uint8_t role; uint8_t reserved[3]; };
+inline constexpr uint32_t kIdentityKnownPermissions=(1U<<10U)-1U;
 inline constexpr uint64_t kUserCodeAddress = 64ULL * 1024ULL * 1024ULL * 1024ULL;
 inline constexpr uint64_t kUserDataAddress = kUserCodeAddress + 0x1000ULL;
 inline constexpr uint64_t kUserStackAddress = kUserCodeAddress + 0x2000ULL;
@@ -43,6 +45,9 @@ bool process_grant_input(ProcessHandle handle,uint32_t caller_pid) noexcept;
 bool process_grant_display(ProcessHandle handle,uint32_t caller_pid) noexcept;
 bool process_has_input_access(uint32_t process_id) noexcept;
 bool process_has_display_access(uint32_t process_id) noexcept;
+bool process_set_identity(ProcessHandle handle,uint32_t caller_pid,const ProcessIdentity& identity) noexcept;
+bool process_get_identity(uint32_t target_pid,uint32_t caller_pid,ProcessIdentity* identity) noexcept;
+bool process_has_identity_permission(uint32_t target_pid,uint32_t caller_pid,uint32_t permission) noexcept;
 AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept;
 AddressSpaceHandle process_address_space_by_id(uint32_t process_id) noexcept;
 bool process_is_child_pid(uint32_t parent_pid,uint32_t child_pid) noexcept;
