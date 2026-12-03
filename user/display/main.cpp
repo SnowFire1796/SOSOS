@@ -61,6 +61,10 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(argc<3U)return 20;
  const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]);
  if(manager==0U||requests==0U)return 21;
+ const auto self_id=sosos::user::process_id();
+ if(!self_id.ok()||self_id.value<=0)return 21;
+ const auto self_alive=sosos::user::process_alive(static_cast<uint32_t>(self_id.value));
+ if(!self_alive.ok()||self_alive.value!=1)return 21;
  sosos::user_abi::DisplayInfo info{};
  if(!sosos::user::display_info(&info).ok()||info.format!=1U||
     info.width<800U||info.height<600U||info.width>1920U||info.height>1080U||
