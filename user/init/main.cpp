@@ -11,6 +11,8 @@ extern "C" const uint8_t sosos_filesystem_service_start[];
 extern "C" const uint8_t sosos_filesystem_service_end[];
 extern "C" const uint8_t sosos_input_service_start[];
 extern "C" const uint8_t sosos_input_service_end[];
+extern "C" const uint8_t sosos_display_service_start[];
+extern "C" const uint8_t sosos_display_service_end[];
 namespace {
 void write_status(const char* text) noexcept;
 void write_number(int64_t value) noexcept;
@@ -52,6 +54,12 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
   write_status("SOSOS: FAIL: input keyboard capability grant\n");return false;
+ }
+ if(service_id==static_cast<uint16_t>(sosos::service::Service::Display)&&
+    !sosos::user::display_grant(static_cast<uint64_t>(child.value)).ok()){
+  (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
+  write_status("SOSOS: FAIL: display capability grant\n");return false;
  }
  if(service_id==static_cast<uint16_t>(sosos::service::Service::FileSystem)&&
     !sosos::user::storage_grant(static_cast<uint64_t>(child.value)).ok()){
@@ -248,7 +256,7 @@ bool filesystem_restart_test(ServiceInstance* filesystem,sosos::services::Regist
 }
 extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noexcept {
  sosos::services::Registry registry;
- ServiceInstance filesystem,input,console;
+ ServiceInstance filesystem,input,console,display;
  const auto manager=sosos::user::endpoint_create();
  const auto requests=sosos::user::endpoint_create();
  const auto responses=sosos::user::endpoint_create();
@@ -260,8 +268,10 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const uintptr_t console_end=reinterpret_cast<uintptr_t>(sosos_console_service_end);
  const uintptr_t input_start=reinterpret_cast<uintptr_t>(sosos_input_service_start);
  const uintptr_t input_end=reinterpret_cast<uintptr_t>(sosos_input_service_end);
- if(fs_end<=fs_start||console_end<=console_start||input_end<=input_start||fs_end-fs_start>65536U||console_end-console_start>65536U||input_end-input_start>65536U){write_status("SOSOS: FAIL: embedded service image bounds\n");return 51;}
- uint32_t fs_restarts=0U,input_restarts=0U,console_restarts=0U;
+ const uintptr_t display_start=reinterpret_cast<uintptr_t>(sosos_display_service_start);
+ const uintptr_t display_end=reinterpret_cast<uintptr_t>(sosos_display_service_end);
+ if(fs_end<=fs_start||console_end<=console_start||input_end<=input_start||display_end<=display_start||fs_end-fs_start>65536U||console_end-console_start>65536U||input_end-input_start>65536U||display_end-display_start>65536U){write_status("SOSOS: FAIL: embedded service image bounds\n");return 51;}
+ uint32_t fs_restarts=0U,input_restarts=0U,console_restarts=0U,display_restarts=0U;
  while(!start_service(&filesystem,sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start),
        "filesystem","SERVICE=filesystem",static_cast<uint16_t>(sosos::service::Service::FileSystem),static_cast<uint64_t>(manager.value),
        static_cast<uint64_t>(requests.value),kReceiveRight,static_cast<uint64_t>(responses.value),kSendRight,&registry)){
