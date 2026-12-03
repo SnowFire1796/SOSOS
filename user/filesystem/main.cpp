@@ -44,7 +44,7 @@ void forget_handle(uint32_t handle) noexcept {
  for(auto& owner:handle_owners)if(owner.handle==handle){owner={};return;}
 }
 bool require_path_permission(uint32_t pid,const char* path,bool write) noexcept {
- if(write&&account_database_path(path))return has_permission(pid,kManageUsers);
+ if(account_database_path(path))return has_permission(pid,kManageUsers);
  return has_permission(pid,write?kWriteFiles:kReadFiles);
 }
 void reclaim_dead_handles(sosos::storage::Vfs& vfs) noexcept {
