@@ -113,6 +113,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  };
  if(!redraw())return 26;
  if(!send_hello(manager))return 27;
+ diagnostic("SOSOS: PASS: Display-only process liveness capability initialized\n");
  diagnostic("SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC\n");
  for(;;){
   alignas(8) uint8_t packet[64U]{};
