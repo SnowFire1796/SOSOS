@@ -32,13 +32,13 @@ $(BUILD_DIR)/user_memory.o: user/runtime_memory.cpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/user_crt0.o: user/crt0.S | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
-$(BUILD_DIR)/sample.o: user/sample/main.cpp user/include/sosos/runtime.hpp kernel/include/sosos/user_abi.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/sample.o: user/sample/main.cpp user/include/sosos/runtime.hpp user/include/sosos/desktop_protocol.hpp user/include/sosos/software_renderer.hpp user/include/sosos/input_protocol.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/user_abi.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/sample.elf: $(BUILD_DIR)/sample.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/sample.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
 $(BUILD_DIR)/sample.sos: $(BUILD_DIR)/sample.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@
-$(BUILD_DIR)/input.o: user/input/main.cpp user/include/sosos/runtime.hpp user/include/sosos/keyboard_scancode.hpp user/include/sosos/input_protocol.hpp user/include/sosos/service_protocol.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/input.o: user/input/main.cpp user/include/sosos/runtime.hpp user/include/sosos/keyboard_scancode.hpp user/include/sosos/input_protocol.hpp user/include/sosos/desktop_protocol.hpp user/include/sosos/service_protocol.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/input.elf: $(BUILD_DIR)/input.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/input.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
@@ -56,7 +56,7 @@ $(BUILD_DIR)/filesystem.elf: $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/user_crt0.o 
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
 $(BUILD_DIR)/filesystem.sos: $(BUILD_DIR)/filesystem.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@ --stack-pages=12
-$(BUILD_DIR)/display.o: user/display/main.cpp user/include/sosos/runtime.hpp user/include/sosos/software_renderer.hpp user/include/sosos/display_service.hpp user/include/sosos/service_protocol.hpp kernel/include/sosos/vmm_paging.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/display.o: user/display/main.cpp user/include/sosos/runtime.hpp user/include/sosos/software_renderer.hpp user/include/sosos/display_service.hpp user/include/sosos/desktop_protocol.hpp user/include/sosos/service_protocol.hpp kernel/include/sosos/vmm_paging.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/display.elf: $(BUILD_DIR)/display.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/display.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
@@ -227,7 +227,7 @@ test-shell-runtime: $(BUILD_DIR)/test-shell-runtime
 	$(BUILD_DIR)/test-shell-runtime
 
 .PHONY: verify-user
-verify-user: $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf $(BUILD_DIR)/filesystem.elf $(BUILD_DIR)/input.elf
+verify-user: $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf $(BUILD_DIR)/filesystem.elf $(BUILD_DIR)/input.elf $(BUILD_DIR)/display.elf $(BUILD_DIR)/sample.elf
 	sh tests/check_user_elf.sh $(OBJDUMP) $(BUILD_DIR)/init.elf $(BUILD_DIR)/console.elf $(BUILD_DIR)/filesystem.elf $(BUILD_DIR)/input.elf
 
 $(BUILD_DIR)/test-graphics-format: tests/test_graphics_format.cpp kernel/include/sosos/graphics_format.hpp | $(BUILD_DIR)
