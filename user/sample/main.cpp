@@ -23,7 +23,7 @@ void diagnostic(const char* text) noexcept {
 bool receive_display_reply(uint64_t endpoint,uint32_t request_id,sosos::desktop::DisplayReply* output) noexcept {
  for(uint32_t attempt=0U;attempt<100000U;++attempt){
   sosos::desktop::DisplayReply reply{};
-  const auto received=sosos::user::ipc_receive_timed(endpoint,&reply,sizeof(reply),0U);
+  const auto received=sosos::user::ipc_receive_timed(endpoint,&reply,static_cast<uint32_t>(sizeof(reply)),0U);
   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(reply))&&
      reply.header.service==static_cast<uint16_t>(sosos::service::Service::Display)&&
      reply.header.request_id==request_id){*output=reply;return true;}
@@ -34,7 +34,7 @@ bool receive_display_reply(uint64_t endpoint,uint32_t request_id,sosos::desktop:
 bool receive_input_reply(uint64_t endpoint,uint32_t request_id,sosos::desktop::InputReply* output) noexcept {
  for(uint32_t attempt=0U;attempt<100000U;++attempt){
   sosos::desktop::InputReply reply{};
-  const auto received=sosos::user::ipc_receive_timed(endpoint,&reply,sizeof(reply),0U);
+  const auto received=sosos::user::ipc_receive_timed(endpoint,&reply,static_cast<uint32_t>(sizeof(reply)),0U);
   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(reply))&&
      reply.header.service==static_cast<uint16_t>(sosos::service::Service::Input)&&
      reply.header.request_id==request_id){*output=reply;return true;}
@@ -68,7 +68,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
    static_cast<uint16_t>(sosos::desktop::DisplayOperation::Reserve),1U,
    static_cast<uint32_t>(sizeof(sosos::desktop::DisplayReserve)-sizeof(sosos::service::MessageHeader)),0},
   response_endpoint,width,height,stride,x,y,20U};
- if(!sosos::user::ipc_send(display_requests,&reserve,sizeof(reserve)).ok())return 15;
+ if(!sosos::user::ipc_send(display_requests,&reserve,static_cast<uint32_t>(sizeof(reserve))).ok())return 15;
  sosos::desktop::DisplayReply reserve_reply{};
  if(!receive_display_reply(response_endpoint,1U,&reserve_reply)||reserve_reply.status!=0||
     reserve_reply.slot>=sosos::desktop::kMaxClients||reserve_reply.mapping_base==0U)return 16;
@@ -98,7 +98,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
    static_cast<uint16_t>(sosos::desktop::DisplayOperation::Attach),2U,
    static_cast<uint32_t>(sizeof(sosos::desktop::DisplayAttach)-sizeof(sosos::service::MessageHeader)),0},
   response_endpoint,reserve_reply.slot,width,height,stride,shared_handle,reserve_reply.mapping_base};
- if(!sosos::user::ipc_send(display_requests,&attach,sizeof(attach)).ok())return 20;
+ if(!sosos::user::ipc_send(display_requests,&attach,static_cast<uint32_t>(sizeof(attach))).ok())return 20;
  sosos::desktop::DisplayReply attach_reply{};
  if(!receive_display_reply(response_endpoint,2U,&attach_reply)||attach_reply.status!=0)return 21;
  sosos::desktop::InputRegister input{
@@ -106,7 +106,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
    static_cast<uint16_t>(sosos::desktop::InputOperation::Register),3U,
    static_cast<uint32_t>(sizeof(sosos::desktop::InputRegister)-sizeof(sosos::service::MessageHeader)),0},
   response_endpoint,event_endpoint,x,y,width,height,20U};
- if(!sosos::user::ipc_send(input_control,&input,sizeof(input)).ok())return 22;
+ if(!sosos::user::ipc_send(input_control,&input,static_cast<uint32_t>(sizeof(input))).ok())return 22;
  sosos::desktop::InputReply input_reply{};
  if(!receive_input_reply(response_endpoint,3U,&input_reply)||input_reply.status!=0||
     input_reply.client_id!=client_id)return 23;
@@ -117,7 +117,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  diagnostic("SOSOS: PASS: dynamic application registered shared surface with Display and Input services\n");
  for(;;){
   sosos::input::RoutedEvent event{};
-  const auto received=sosos::user::ipc_receive_timed(event_endpoint,&event,sizeof(event),0U);
+  const auto received=sosos::user::ipc_receive_timed(event_endpoint,&event,static_cast<uint32_t>(sizeof(event)),0U);
   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(event))&&
      event.target_client==client_id&&sosos::input::valid(event.event)&&
      event.event.type==sosos::input::EventType::Key&&event.event.ascii=='z'){
@@ -131,7 +131,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      static_cast<uint16_t>(sosos::desktop::InputOperation::Unregister),4U,
      static_cast<uint32_t>(sizeof(sosos::desktop::InputUnregister)-sizeof(sosos::service::MessageHeader)),0},
     response_endpoint};
-   if(!sosos::user::ipc_send(input_control,&unregister,sizeof(unregister)).ok())return 25;
+   if(!sosos::user::ipc_send(input_control,&unregister,static_cast<uint32_t>(sizeof(unregister))).ok())return 25;
    sosos::desktop::InputReply input_ack{};
    if(!receive_input_reply(response_endpoint,4U,&input_ack)||input_ack.status!=0)return 26;
    sosos::desktop::DisplayControl detach{
@@ -139,7 +139,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach),5U,
      static_cast<uint32_t>(sizeof(sosos::desktop::DisplayControl)-sizeof(sosos::service::MessageHeader)),0},
     response_endpoint,reserve_reply.slot,0,0,0U};
-   if(!sosos::user::ipc_send(display_requests,&detach,sizeof(detach)).ok())return 27;
+   if(!sosos::user::ipc_send(display_requests,&detach,static_cast<uint32_t>(sizeof(detach))).ok())return 27;
    sosos::desktop::DisplayReply display_ack{};
    if(!receive_display_reply(response_endpoint,5U,&display_ack)||display_ack.status!=0)return 28;
    if(!sosos::user::shared_revoke(shared_handle).ok())return 29;
