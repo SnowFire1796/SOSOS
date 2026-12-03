@@ -237,7 +237,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  }
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=new_process_id;
- process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.cleanup_pending=false;
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -338,7 +338,7 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  process.address_space=space;process.exit_code=-1;process.thread_handle=0U;
  process.entry_point=kSosTextBase+header.entry_offset;
  process.user_stack_pointer=initial_rsp;process.thread_finished=false;
- process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.cleanup_pending=false;process.parent_pid=0U;
+ process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.parent_pid=0U;
  for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -359,7 +359,7 @@ bool process_destroy(ProcessHandle handle) noexcept {
  for(uint32_t child=0U;child<process_capacity;++child)
   if(processes[child].used&&processes[child].parent_pid==process->process_id)
    processes[child].parent_pid=0U;
- process->used=false; process->cleanup_pending=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
+ process->used=false; process->cleanup_pending=false; process->display_access=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
  if(process->generation==0U) process->generation=1U;
  return true;
 }
