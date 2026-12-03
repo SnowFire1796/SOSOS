@@ -1,6 +1,7 @@
 #include "sosos/runtime.hpp"
 #include "sosos/service_protocol.hpp"
 #include "sosos/file_service_protocol.hpp"
+#include "sosos/file_authorization.hpp"
 #include "sosos/vfs.hpp"
 #include "sosos/ramfs_vfs.hpp"
 #include "sosos/fat32.hpp"
@@ -23,23 +24,10 @@ constexpr uint32_t kManageUsers=1U<<6U;
 constexpr uint64_t kReplaceSharedBase=64ULL*1024ULL*1024ULL*1024ULL+320ULL*1024ULL*1024ULL;
 bool has_permission(uint32_t pid,uint32_t permission) noexcept {
  const auto result=sosos::user::permission_check(pid,permission);
- return result.ok()&&result.value==1;
-}
 bool account_database_path(const char* path) noexcept {
- static constexpr char expected[]="ACCOUNTS.DB";
- if(path==nullptr||path[0]!='/')return false;
- // FAT32 path traversal collapses repeated separators. Apply the same
- // canonical interpretation before checking the protected account database,
- // otherwise paths such as //ACCOUNTS.DB bypass ManageUsers authorization.
- uint32_t cursor=0U;
- while(path[cursor]=='/')++cursor;
- for(uint32_t i=0U;i<sizeof(expected)-1U;++i){
-  char value=path[cursor+i];
-  if(value>='a'&&value<='z')value=static_cast<char>(value-'a'+'A');
-  if(value!=expected[i])return false;
- }
- cursor+=static_cast<uint32_t>(sizeof(expected)-1U);
- while(path[cursor]=='/')++cursor;
+ return sosos::service::filesystem::is_account_database_path(
+  path,sosos::service::filesystem::kCanonicalPathBytes);
+})++cursor;
  return path[cursor]=='\0';
 }
 bool remember_handle(uint32_t handle,uint32_t pid,uint32_t required_permission) noexcept {
