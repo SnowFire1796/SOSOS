@@ -30,27 +30,39 @@ inline bool valid_verifier_phc(const char* phc) noexcept {
  constexpr char prefix[]="$argon2id$v=19$m=";
  uint32_t i=0U;for(;i<sizeof(prefix)-1U;++i)if(phc[i]!=prefix[i])return false;
  const uint32_t length=string_length(phc,kVerifierBytes);
- if(length<48U||length>=kVerifierBytes)return false;
- const uint32_t params_start=i;while(i<length&&phc[i]!='$'){
-  const char c=phc[i];
-  if(!((c>='0'&&c<='9')||c==','||c=='='||c=='m'||c=='t'||c=='p'))return false;
-  ++i;
- }
- if(i==params_start||i>=length)return false;
- ++i;const uint32_t salt_start=i;
+ if(length<52U||length>=kVerifierBytes)return false;
+ auto number=[&](uint32_t* value) noexcept -> bool {
+  if(value==nullptr)return false;
+  uint32_t parsed=0U,digits=0U;
+  while(i<length&&phc[i]>='0'&&phc[i]<='9'){
+   const uint32_t digit=static_cast<uint32_t>(phc[i]-'0');
+   if(parsed>(UINT32_MAX-digit)/10U)return false;
+   parsed=parsed*10U+digit;++i;++digits;
+  }
+  if(digits==0U)return false;*value=parsed;return true;
+ };
+ uint32_t memory_kib=0U,iterations=0U,lanes=0U;
+ if(!number(&memory_kib)||i+3U>length||phc[i++]!=','||phc[i++]!='t'||phc[i++]!='='||
+    !number(&iterations)||i+3U>length||phc[i++]!=','||phc[i++]!='p'||phc[i++]!='='||
+    !number(&lanes)||i>=length||phc[i++]!='$')return false;
+ if(memory_kib<8192U||memory_kib>32768U||iterations==0U||iterations>6U||
+    lanes==0U||lanes>4U||memory_kib<8U*lanes)return false;
+ const uint32_t salt_start=i;
  while(i<length&&phc[i]!='$'){
   const char c=phc[i];
   if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='+'||c=='/'||c=='='))return false;
+  if(c=='='&&i+2U<length&&phc[i+1U]!='$')return false;
   ++i;
  }
- if(i-salt_start<8U||i>=length)return false;
+ if(i-salt_start<11U||i-salt_start>64U||i>=length)return false;
  ++i;const uint32_t hash_start=i;
  while(i<length){
   const char c=phc[i];
   if(!((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='+'||c=='/'||c=='='))return false;
+  if(c=='='&&i+1U<length)return false;
   ++i;
  }
- return i-hash_start>=16U;
+ return i-hash_start>=22U&&i-hash_start<=86U;
 }
 inline bool valid_stored_account(const StoredAccount& entry) noexcept {
  if(!valid_account(entry.account)||entry.account.id==UINT32_MAX||string_length(entry.verifier_phc,kVerifierBytes)>=kVerifierBytes)return false;
