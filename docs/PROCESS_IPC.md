@@ -66,7 +66,7 @@ Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavail
 - IPC endpoint and grant tables grow dynamically from initial capacities of eight and 16. The per-process grant quota is 64; sender and receiver waiters remain four each per endpoint.
 - Message queue: 8 messages per endpoint, maximum payload 64 bytes.
 - The Memory Manager chooses the largest available power-of-two aligned buddy arena up to 1 GiB, with a 4 MiB minimum fallback. Buddy state storage scales with arena size. The slab-backed kernel heap uses in-page slab metadata for 32–2048-byte classes and page-granular large allocations; it has no fixed slab-descriptor table.
-- No per-process memory/CPU quotas, demand paging, COW, or shared-memory IPC.
+- No per-process memory/CPU quotas, demand paging, or COW. Shared memory is a separate bounded owner-scoped API: the owner creates/revokes objects and explicitly grants a recipient, which maps the object into its own address space.
 - Single CPU only. Local interrupt masking is not an SMP lock; TLB invalidation is local and there is no remote shootdown.
 - Kernel faults, NMI, double fault, and machine check remain fatal. Only the tested synchronous CPL3 fault path is contained.
 
