@@ -333,13 +333,18 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         if(!user_abi::is_user_range(frame->rdi,bytes)){
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
-        uint32_t row[1920U];
+        uint32_t chunk[256U];
         for(uint32_t y=0U;y<height;++y){
-            const uint64_t offset=static_cast<uint64_t>(y)*stride*sizeof(uint32_t);
-            if(!process_copy_from_user(row,frame->rdi+offset,
-                                       static_cast<uint64_t>(width)*sizeof(uint32_t))||
-               !graphics::present_row(y,row,width)){
-                frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+            for(uint32_t x=0U;x<width;){
+                const uint32_t count=(width-x)>256U?256U:(width-x);
+                const uint64_t pixel_offset=static_cast<uint64_t>(y)*stride+x;
+                const uint64_t offset=pixel_offset*sizeof(uint32_t);
+                if(!process_copy_from_user(chunk,frame->rdi+offset,
+                                           static_cast<uint64_t>(count)*sizeof(uint32_t))||
+                   !graphics::present_span(y,x,chunk,count)){
+                    frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+                }
+                x+=count;
             }
         }
         frame->rax=0U;return frame;
