@@ -1,5 +1,6 @@
 # SOSOS
 
+**Made by Abolfazl Noorazary. All rights reserved. ©**
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
 > **Status:** Experimental x86-64 BIOS-bootable prototype. Milestones 18–20 bring up a Ring 3 System Manager, FileSystem, Input, and Console services, with dynamic process/address-space/IPC resource tables and hardened lifecycle cleanup. QEMU acceptance verifies capability-scoped storage and keyboard input, persistent FAT32 operations, VFS mount routing, FileSystem fault/reap/restart, disk-loaded `.sos` execution, and keyboard-driven Console shell input. These remain deliberately bounded prototype mechanisms, not a production-ready OS; UEFI is not implemented.
