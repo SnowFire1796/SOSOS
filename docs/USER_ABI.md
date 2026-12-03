@@ -63,7 +63,7 @@
 | 25 | KeyboardRead | RDI=output buffer, RSI=capacity (1–32); returns queued PS/2 or USB HID boot-keyboard scancodes only to an authorized process |
 | 26 | IpcRevoke | RDI=endpoint, RSI=target PID; requires Transfer and revokes that process's grant on the endpoint |
 | 27 | MouseRead | RDI=writable MouseReport pointer; returns 1 with one USB HID boot-mouse report, 0 when no report is ready; requires input capability |
-| 28 | SharedCreate | RDI=page count (1–2048); creates an owner-scoped shared-memory object |
+| 28 | SharedCreate | RDI=page count (1–16384); creates an owner-scoped shared-memory object (bounded by the global 32768-page shared-memory quota) |
 | 29 | SharedMap | RDI=shared handle, RSI=target PID (0=self), RDX=virtual base, R10=user/NX permissions; owner may map into self/direct child, or an explicitly granted recipient may map into itself |
 | 30 | SharedRevoke | RDI=shared handle; only the owner may revoke it across all address spaces |
 | 31 | DisplayGrant | RDI=direct-child handle; only the kernel-registered Init supervisor can delegate framebuffer presentation authority |
