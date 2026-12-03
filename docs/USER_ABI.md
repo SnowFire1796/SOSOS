@@ -64,13 +64,14 @@
 | 26 | IpcRevoke | RDI=endpoint, RSI=target PID; requires Transfer and revokes that process's grant on the endpoint |
 | 27 | MouseRead | RDI=writable MouseReport pointer; returns 1 with one USB HID boot-mouse report, 0 when no report is ready; requires input capability |
 | 28 | SharedCreate | RDI=page count (1–2048); creates an owner-scoped shared-memory object |
-| 29 | SharedMap | RDI=shared handle, RSI=target PID (0=self), RDX=virtual base, R10=user/NX permissions; only the object owner may explicitly map it into a live target process |
+| 29 | SharedMap | RDI=shared handle, RSI=target PID (0=self), RDX=virtual base, R10=user/NX permissions; owner may map into self/direct child, or an explicitly granted recipient may map into itself |
 | 30 | SharedRevoke | RDI=shared handle; only the owner may revoke it across all address spaces |
 | 31 | DisplayGrant | RDI=direct-child handle; only the kernel-registered Init supervisor can delegate framebuffer presentation authority |
 | 32 | DisplayInfo | RDI=writable DisplayInfo pointer; returns dimensions and pixel format; this metadata query is public |
 | 33 | DisplayPresent | RDI=ARGB buffer, RSI=width, RDX=height, R10=stride in pixels; requires display authority and copies bounded chunks to the kernel-owned framebuffer |
 | 34 | IpcReceiveFrom | RDI=endpoint, RSI=payload buffer, RDX=capacity, R10=writable sender-PID pointer, R8=timeout ticks; returns the kernel-authenticated sender PID |
 | 35 | SharedInfo | RDI=shared handle, RSI=writable SharedInfo pointer; requires the object to be mapped in the caller's address space and returns its owner, mapping base, and page count |
+| 36 | SharedGrant | RDI=shared handle, RSI=target PID; only the object owner may authorize one recipient to map the object into its own address space (bounded to eight outstanding grants) |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled. Other syscalls may return subsystem-specific errors.
 
@@ -98,4 +99,4 @@ Do not treat this experimental ABI as a compatibility guarantee until the loader
 
 ## Display and shared-memory capabilities
 
-Syscalls 28–30 create, explicitly map, inspect, and revoke owner-scoped shared-memory objects. A mapping into another process is an explicit action by the object owner; the target cannot forge or revoke the owner's object. Syscalls 31–33 delegate presentation authority from the kernel-registered supervisor, query public display metadata, and present an ARGB frame through bounded kernel-validated user copies. The physical framebuffer address is never mapped into user space. Syscall 34 provides authenticated IPC sender metadata so user-space services can bind requests to kernel-reported PIDs. Syscall 35 lets a process verify the shared-memory object mapped into its own address space before dereferencing it.
+Syscalls 28–30 and 35–36 create, inspect, revoke, and share owner-scoped shared-memory objects. The owner can map directly into itself or a direct child; for other recipients it must issue a bounded grant, and the recipient must perform its own mapping. The recipient cannot forge or revoke the owner's object. Syscalls 31–33 delegate presentation authority from the kernel-registered supervisor, query public display metadata, and present an ARGB frame through bounded kernel-validated user copies. The physical framebuffer address is never mapped into user space. Syscall 34 provides authenticated IPC sender metadata so user-space services can bind requests to kernel-reported PIDs. Syscall 35 lets a process verify the shared-memory object mapped into its own address space before dereferencing it.
