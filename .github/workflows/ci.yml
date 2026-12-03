@@ -57,6 +57,8 @@ jobs:
             build/console.sos
             build/input.elf
             build/input.sos
+            build/display.elf
+            build/display.sos
             build/filesystem.elf
             build/filesystem.sos
             build/storage.img
