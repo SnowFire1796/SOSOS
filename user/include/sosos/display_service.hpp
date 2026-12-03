@@ -34,7 +34,7 @@ template <uint32_t Capacity = kMaxSurfaces>
 class Server {
     static_assert(Capacity > 0U && Capacity <= kMaxSurfaces);
 public:
-    constexpr Server() noexcept : records_{}, next_generation_(1U) {}
+    constexpr Server() noexcept : records_{}, next_generation_(1U), damage_count_(0U), full_damage_(true), damage_regions_{} {}
     bool create(uint32_t owner_pid, const render::Surface& surface,
                 Handle* output) noexcept {
         if (owner_pid == 0U || output == nullptr || !render::valid_surface(surface) ||
@@ -47,6 +47,7 @@ public:
             uint32_t generation = next_generation_++;
             if (generation == 0U) generation = next_generation_++;
             record = {owner_pid, i, generation, 0U, surface, {}, 0, 0, 1U, 1U, 0U};
+            mark_surface(record);
             *output = {static_cast<uint16_t>(i), 0U, generation};
             return true;
         }
@@ -55,6 +56,7 @@ public:
     bool destroy(uint32_t caller_pid, Handle handle) noexcept {
         SurfaceRecord* record = find(handle);
         if (record == nullptr || record->owner_pid != caller_pid) return false;
+        mark_surface(*record);
         record->active = 0U;
         record->dirty = 0U;
         record->surface = {};
@@ -65,6 +67,7 @@ public:
     bool set_z_order(uint32_t caller_pid, Handle handle, uint32_t z) noexcept {
         SurfaceRecord* record = owned(caller_pid, handle);
         if (record == nullptr) return false;
+        mark_surface(*record);
         record->z_order = z;
         record->dirty = 1U;
         return true;
@@ -76,8 +79,10 @@ public:
             y < -static_cast<int32_t>(kMaxDimension) ||
             y > static_cast<int32_t>(kMaxDimension)) return false;
         if (record->x == x && record->y == y) return true;
+        mark_surface(*record);
         record->x = x;
         record->y = y;
+        mark_surface(*record);
         record->dirty = 1U;
         return true;
     }
@@ -86,6 +91,7 @@ public:
         if (record == nullptr || !valid_damage(region, record->surface.width,
                                                record->surface.height)) return false;
         record->damage = region;
+        mark_rect(static_cast<int64_t>(record->x) + region.x, static_cast<int64_t>(record->y) + region.y, region.width, region.height);
         ++record->frame_sequence;
         if (record->frame_sequence == 0U) ++record->frame_sequence;
         record->dirty = 1U;
@@ -97,6 +103,7 @@ public:
         for (uint32_t i = 0U; i < Capacity; ++i) {
             SurfaceRecord& record = records_[i];
             if (record.active != 0U && record.owner_pid == owner_pid) {
+                mark_surface(record);
                 record.active = 0U;
                 record.dirty = 0U;
                 record.surface = {};
@@ -158,6 +165,44 @@ public:
         }
         return true;
     }
+    bool compose_incremental(render::Surface& target, uint32_t background) noexcept {
+        if (!render::valid_surface(target)) return false;
+        if (full_damage_) {
+            if (!render::fill_rect(target,{0,0,target.width,target.height},background) ||
+                !compose(target)) return false;
+            full_damage_=false;damage_count_=0U;return true;
+        }
+        uint32_t order[Capacity]{};uint32_t count=0U;
+        for(uint32_t i=0U;i<Capacity;++i)if(records_[i].active!=0U)order[count++]=i;
+        for(uint32_t i=1U;i<count;++i){const uint32_t key=order[i];uint32_t j=i;
+            while(j>0U&&records_[order[j-1U]].z_order>records_[key].z_order){order[j]=order[j-1U];--j;}
+            order[j]=key;
+        }
+        for(uint32_t d=0U;d<damage_count_;++d){
+            render::Rect clipped{};
+            if(!render::clip_rect(damage_regions_[d],target.width,target.height,&clipped))continue;
+            if(!render::fill_rect(target,clipped,background))return false;
+            for(uint32_t n=0U;n<count;++n){
+                const SurfaceRecord& record=records_[order[n]];
+                const int64_t left=record.x,top=record.y;
+                const int64_t right=left+record.surface.width,bottom=top+record.surface.height;
+                const int64_t il=left>clipped.x?left:clipped.x;
+                const int64_t it=top>clipped.y?top:clipped.y;
+                const int64_t cr=static_cast<int64_t>(clipped.x)+clipped.width;
+                const int64_t cb=static_cast<int64_t>(clipped.y)+clipped.height;
+                const int64_t ir=right<cr?right:cr,ib=bottom<cb?bottom:cb;
+                if(il>=ir||it>=ib)continue;
+                for(int64_t y=it;y<ib;++y){
+                    const uint32_t* src=record.surface.pixels+static_cast<uint64_t>(y-top)*record.surface.stride+static_cast<uint64_t>(il-left);
+                    uint32_t* dst=target.pixels+static_cast<uint64_t>(y)*target.stride+static_cast<uint64_t>(il);
+                    for(int64_t x=il;x<ir;++x)dst[x-il]=render::blend_argb(dst[x-il],src[x-il]);
+                }
+            }
+        }
+        damage_count_=0U;
+        for(uint32_t i=0U;i<Capacity;++i)records_[i].dirty=0U;
+        return true;
+    }
     const SurfaceRecord* inspect(Handle handle) const noexcept {
         if (!valid_handle(handle) || handle.slot >= Capacity) return nullptr;
         const SurfaceRecord& record = records_[handle.slot];
@@ -167,6 +212,20 @@ public:
 private:
     SurfaceRecord records_[Capacity];
     uint32_t next_generation_;
+    static constexpr uint32_t kDamageCapacity=64U;
+    uint32_t damage_count_;
+    bool full_damage_;
+    render::Rect damage_regions_[kDamageCapacity];
+    void mark_rect(int64_t x,int64_t y,uint32_t width,uint32_t height) noexcept {
+        if(width==0U||height==0U)return;
+        if(x<INT32_MIN||x>INT32_MAX||y<INT32_MIN||y>INT32_MAX){full_damage_=true;damage_count_=0U;return;}
+        if(full_damage_)return;
+        if(damage_count_==kDamageCapacity){full_damage_=true;damage_count_=0U;return;}
+        damage_regions_[damage_count_++]={static_cast<int32_t>(x),static_cast<int32_t>(y),width,height};
+    }
+    void mark_surface(const SurfaceRecord& record) noexcept {
+        mark_rect(record.x,record.y,record.surface.width,record.surface.height);
+    }
     SurfaceRecord* find(Handle handle) noexcept {
         if (!valid_handle(handle) || handle.slot >= Capacity) return nullptr;
         SurfaceRecord& record = records_[handle.slot];
