@@ -745,6 +745,9 @@ bool address_space_shared_map(uint64_t shared_handle,uint32_t owner_pid,
     if (owner_pid == 0U || !decode_shared(shared_handle, &shared_index, &shared) ||
         shared->owner_pid != owner_pid || !decode(target, &space_index, &space) ||
         !validate_space_ownership(*space) ||
+        ((caller_pid==shared->owner_pid) ?
+          (target_pid!=caller_pid&&!process_is_child_pid(caller_pid,target_pid)) :
+          (target_pid!=caller_pid)) ||
         (virtual_base & (vmm::kPageSize - 1U)) != 0U ||
         !valid_user_page(virtual_base, permissions) || (permissions & vmm::kGlobal) != 0U ||
         shared->page_count > (user_abi::kUserAddressMax - virtual_base + 1U) / vmm::kPageSize ||
@@ -774,7 +777,15 @@ bool address_space_shared_map(uint64_t shared_handle,uint32_t owner_pid,
             __asm__ volatile("invlpg (%0)" : : "r"(address) : "memory");
     }
     interrupts_restore(enabled);
-    if (mapped == shared->page_count) return true;
+    if (mapped == shared->page_count) {
+        if(caller_pid!=shared->owner_pid){
+            for(uint32_t i=0U;i<shared->grant_count;++i)if(shared->grant_pids[i]==caller_pid){
+                for(uint32_t j=i+1U;j<shared->grant_count;++j)shared->grant_pids[j-1U]=shared->grant_pids[j];
+                shared->grant_pids[--shared->grant_count]=0U;break;
+            }
+        }
+        return true;
+    }
     while (mapped != 0U) {
         --mapped;
         (void)address_space_unmap_page(target,
@@ -803,6 +814,17 @@ bool address_space_shared_info(uint64_t shared_handle,uint32_t process_id,
     }
     if(found!=shared->page_count)return false;
     *mapping_base=base;*page_count=found;*owner_pid=shared->owner_pid;return true;
+}
+bool address_space_shared_grant(uint64_t shared_handle,uint32_t owner_pid,uint32_t target_pid) noexcept {
+    InterruptGuard guard;
+    uint32_t index=0U;SharedSlot* shared=nullptr;
+    if(owner_pid==0U||target_pid==0U||owner_pid==target_pid||
+       !process_exists(target_pid)||!decode_shared(shared_handle,&index,&shared)||
+       shared->owner_pid!=owner_pid)return false;
+    for(uint32_t i=0U;i<shared->grant_count;++i)
+        if(shared->grant_pids[i]==target_pid)return true;
+    if(shared->grant_count>=8U)return false;
+    shared->grant_pids[shared->grant_count++]=target_pid;return true;
 }
 bool address_space_shared_revoke(uint64_t shared_handle,uint32_t owner_pid) noexcept {
     InterruptGuard guard;
