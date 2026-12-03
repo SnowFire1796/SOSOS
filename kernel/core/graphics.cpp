@@ -62,6 +62,19 @@ bool initialize(const BootInfoV1& info) noexcept {
  stride=mode.pitch/4U;return true;
 }
 bool available() noexcept{return pixels!=nullptr;}
+uint32_t width() noexcept{return available()?mode.width:0U;}
+uint32_t height() noexcept{return available()?mode.height:0U;}
+bool present_row(uint32_t y,const uint32_t* argb,uint32_t count) noexcept {
+ if(!available()||argb==nullptr||y>=mode.height||count!=mode.width)return false;
+ volatile uint32_t* destination=pixels+static_cast<uint64_t>(y)*stride;
+ for(uint32_t x=0U;x<count;++x){
+  const uint32_t value=argb[x];
+  destination[x]=pack_rgb(mode,static_cast<uint8_t>((value>>16U)&0xFFU),
+                          static_cast<uint8_t>((value>>8U)&0xFFU),
+                          static_cast<uint8_t>(value&0xFFU));
+ }
+ return true;
+}
 void draw_core_desktop() noexcept {
  if(!available())return;
  const uint32_t bg=color(20U,25U,38U),panel=color(31U,39U,56U),light=color(44U,55U,76U);
