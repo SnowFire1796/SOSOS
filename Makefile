@@ -141,9 +141,9 @@ test-input-protocol: $(BUILD_DIR)/test-input-protocol
 
 
 $(BUILD_DIR)/test-input-router: tests/test_input_router.cpp user/include/sosos/input_router.hpp user/include/sosos/input_protocol.hpp | $(BUILD_DIR)
-\t$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include $< -o $@
+	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include $< -o $@
 test-input-router: $(BUILD_DIR)/test-input-router
-\t$(BUILD_DIR)/test-input-router
+	$(BUILD_DIR)/test-input-router
 
 $(BUILD_DIR)/test-user-abi: tests/test_user_abi.cpp kernel/include/sosos/user_abi.hpp | $(BUILD_DIR)
 	$(CLANGXX) -std=c++20 -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Ikernel/include $< -o $@
