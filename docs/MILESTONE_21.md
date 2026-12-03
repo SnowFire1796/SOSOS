@@ -11,13 +11,14 @@
 - [x] Bounded user-space Display Service model: generation-tagged handles, per-process surface ownership, bounded positioning/clipping, z-order, damage validation, owner revocation, and deterministic software composition.
 - [x] Kernel-enforced owner-scoped shared-memory objects: bounded page allocation, generation-tagged handles, owner-to-child mapping plus explicit target-side grants for other processes, NX user mappings, owner-only revocation across all address spaces, and teardown on process exit.
 - [x] Live Ring 3 Display Service uses bounded shared-memory canvas/window surfaces; surface pointers are derived from its own mapped objects, never supplied by an untrusted client.
-- [x] Kernel-mediated presentation syscall validates the delegated Display capability, dimensions, stride, user range, and copies each row to the kernel-owned framebuffer; physical framebuffer memory is never mapped into user space.
+- [x] Kernel-mediated full-frame and rectangle presentation syscalls validate the delegated Display capability, dimensions, stride, source range, and copy bounded pixels to the kernel-owned framebuffer; physical framebuffer memory is never mapped into user space.
+- [x] Display Service consumes clipped damage rectangles from the compositor and transfers only those rectangles, retaining full-frame presentation as an initial/overflow fallback.
 - [x] Init supervises a Ring 3 Display Service, delegates its display capability, and requires a successful present before its Hello handshake.
 - [x] Dynamic client-owned shared surfaces: clients reserve bounded mapping slots, grant their shared-memory object to the Display Service, and the compositor maps it into its own address space. Owners can attach, move, request full-surface damage, and detach; owner exit revokes mappings and the compositor removes stale surfaces before composition; a Display-only liveness query periodically reclaims abandoned reservations even when no further client message arrives.
 - [x] QEMU screenshot acceptance checks the Ring 3 Display Service and dynamic application surface (minimum 800x600, accent stripe, background, and a client title-bar pixel), paired with a serial marker emitted only after the present syscall succeeds.
 - [x] QEMU Ring 3 parent/child shared-memory integration test: child writes to a kernel-granted shared page, unauthorized child revocation is denied, parent verifies data and revokes the mapping.
 
-The supervised Display Service owns a shared-memory desktop canvas and supports up to 32 dynamically registered client surfaces. A client reserves a compositor slot, receives a bounded virtual mapping address, grants its shared-memory object to the Display Service, and the compositor maps it into its own address space before attaching it. The server verifies the mapping through SharedInfo before dereferencing it. Move, damage, and detach requests are owner-checked. The kernel retains the physical framebuffer mapping and accepts only delegated presentation calls. Composition uses a bounded 64-region damage queue; damaged rectangles are cleared and recomposed in stable z-order, with a safe full-frame fallback on queue overflow. The framebuffer presentation syscall still copies the full frame.
+The supervised Display Service owns a shared-memory desktop canvas and supports up to 32 dynamically registered client surfaces. A client reserves a compositor slot, receives a bounded virtual mapping address, grants its shared-memory object to the Display Service, and the compositor maps it into its own address space before attaching it. The server verifies the mapping through SharedInfo before dereferencing it. Move, damage, and detach requests are owner-checked. The kernel retains the physical framebuffer mapping and accepts only delegated presentation calls. Composition uses a bounded 64-region damage queue; damaged rectangles are cleared and recomposed in stable z-order, with a safe full-frame fallback on queue overflow. Incremental composition and rectangle-based framebuffer transfer are both active; the full-frame path remains the fallback for initial composition and damage-queue overflow.
 
 ## M21.2 — UI framework and input abstraction
 - [x] UI value types, theme primitives, widget kinds, event vocabulary, and deterministic flex layout.
@@ -27,6 +28,8 @@ The supervised Display Service owns a shared-memory desktop canvas and supports 
 - [x] Strict UTF-8 scalar decoding, Unicode scalar validation, PSF2 bitmap-font parsing with Unicode cmap lookup, bounded RTL/LTR directional-run reordering, and a font-backed UTF-8 renderer.
 - [x] Accessibility roles, accessible names/descriptions, state flags, and a validated semantic snapshot API for UI widgets.
 - [ ] Full UAX #9 BiDi embeddings/isolates, Arabic joining/shaping, grapheme-cluster layout, and a bundled production-quality Unicode font asset.
+- [ ] Dedicated supervised Font Service with a bundled Unicode font asset and glyph-cache protocol.
+- [ ] Accessibility event delivery, focus/announcement stream, and screen-reader integration; current work is semantic metadata/snapshot only.
 - [x] Bounded host-tested input-routing policy: per-client bounds/z-order, focus-directed key delivery, pointer hit testing, drag capture, and client teardown.
 - [x] Ring 3 Input service routes live keyboard and mouse events through the policy to the logical Console client over its existing IPC event channel.
 - [x] Multi-client registration/focus management and per-client IPC routing: each application registers its bounds, z-order, and event endpoint with the Input Service; pointer hit-testing, click-to-focus, capture, key routing, and stale endpoint cleanup are live.
@@ -38,17 +41,19 @@ Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The I
 - [x] Account record type with role and explicit permission-bitmask policy.
 - [x] Session create/lock/unlock/end state machine with an external credential-verifier boundary.
 - [x] Versioned, bounded persistent account database at `/ACCOUNTS.DB`, stored through the Ring 3 FileSystem service with corruption detection, account uniqueness checks, bounded Argon2id PHC syntax/cost validation (8–64 MiB, 1–6 iterations, 1–4 lanes), and a host-tested external credential-verifier callback boundary.
-- [x] Vetted Argon2 reference implementation (20190702, Argon2id v1.3) is vendored under its upstream license; PHC verification uses caller-owned bounded scratch memory, one lane, an 8 MiB memory profile, constant-time digest comparison, and explicit wiping. RFC-compatible known-vector, mismatch, capacity, and wipe tests run in CI.
-- [ ] Secure salt generation, interactive credential provisioning, and end-to-end use of the verifier in a login service; no custom password hash or plaintext password storage.
-- [ ] Kernel-enforced capability-backed authorization and per-user file/process isolation.
-- [ ] Graphical login, session create/lock/logout, and multi-user lifecycle.
+- [x] Vetted Argon2 reference implementation (20190702, Argon2id v1.3) is vendored under its upstream license; the live Init verifier and account-creation path use caller-owned 64 MiB scratch memory, one lane, constant-time digest comparison, and explicit wiping. The host provisioner uses Argon2id v1.3 (64 MiB, 3 passes, one lane).
+- [x] End-to-end Argon2id verification is integrated into the graphical login service; passwords are never stored in plaintext.
+- [x] Interactive standard-account creation uses a 16-byte salt from a kernel RDRAND-only entropy syscall, Argon2id PHC generation, and a shared-memory FAT32 whole-file replacement transaction. It fails closed when RDRAND is unavailable; older hardware must use the host CSPRNG provisioner.
+- [x] Kernel-owned process identities and permission checks enforce LaunchApps/ViewProcesses, supervisor-only raw storage/input/display delegation, per-user filesystem read/write authorization, PID-owned open handles, and sensitive account-database access checks.
+- [x] Graphical login, session creation, password unlock, lock, and logout are integrated. Lock/logout update identities for all live processes with the session user's UID.
+- [ ] Concurrent multi-user sessions, account recovery, password reset, and account-administration UI.
 - [ ] Interactive desktop shell, cursor, application launch, and recovery.
 
 
 ### Offline account provisioning
 Build the host-side provisioner with `make account-provisioner`, then create an account database using an interactive hidden-password prompt and the host OS CSPRNG:
 `build/account-provisioner <username> <admin|standard|guest> build/ACCOUNTS.DB`
-Embed it in the FAT32 image with `make ACCOUNT_DB=build/ACCOUNTS.DB`. The provisioner uses Argon2id v1.3 (64 MiB, 3 passes, one lane) and never accepts a password on the command line. The boot-time FileSystem smoke test validates and opens the supplied database.
+Embed it in the FAT32 image with `make ACCOUNT_DB=build/ACCOUNTS.DB`. The provisioner uses Argon2id v1.3 (64 MiB, 3 passes, one lane) and never accepts a password on the command line. The boot-time FileSystem path validates the supplied database. On-device account creation is available only when the CPU exposes RDRAND; there is no weak fallback.
 
 ## Security and performance requirements
 - Software rendering is the required baseline; GPU acceleration is not claimed.
