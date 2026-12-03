@@ -74,7 +74,7 @@ int main() {
         !is_known_syscall(static_cast<uint64_t>(Syscall::MouseRead)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::SharedCreate)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::SharedMap)) ||
-        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedRevoke)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedRevoke)) ||\n        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedInfo)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::DisplayGrant)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::DisplayInfo)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::DisplayPresent)) ||
