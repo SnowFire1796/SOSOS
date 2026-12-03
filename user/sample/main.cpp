@@ -189,7 +189,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        event.event.type==sosos::input::EventType::Key){
      const uint8_t key=event.event.ascii;
      if(key=='q'&&(login_success||session_locked)&&!session_pending){
-      const sosos::desktop::SessionControlPayload payload{response_endpoint};
+      const sosos::desktop::SessionControlPayload payload{static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
       const sosos::service::MessageHeader header_request{
        sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
        static_cast<uint16_t>(sosos::service::Operation::SessionLogout),login_request_id++,
@@ -251,7 +251,8 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
          for(uint32_t i=0U;i<sizeof(secret->username);++i)secret->username[i]=username[i];
          for(uint32_t i=0U;i<password_length;++i)secret->password[i]=password[i];
          const uint64_t secret_handle=static_cast<uint64_t>(secret_object.value);
-         const sosos::desktop::LoginSubmitPayload payload{secret_handle,response_endpoint};
+         const sosos::desktop::LoginSubmitPayload payload{static_cast<uint32_t>(secret_handle),static_cast<uint32_t>(secret_handle>>32U),
+          static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
          const sosos::service::MessageHeader request_header{
           sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
           static_cast<uint16_t>(create_mode?sosos::service::Operation::AccountCreate:sosos::service::Operation::LoginSubmit),login_request_id,
