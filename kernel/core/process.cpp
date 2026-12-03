@@ -86,7 +86,7 @@ void process_task_finish(ProcessSlot& process) noexcept {
  // one non-preemptible transition. Otherwise the scheduler can reap this
  // task's stack after thread_terminate() but before thread_finished is set.
  InterruptGuard guard;
- address_space_shared_revoke_owner(process.process_id);
+ (void)address_space_shared_cleanup_process(process.process_id);
  if(process.thread_handle!=0U)(void)thread_terminate(process.thread_handle);
  process.thread_finished=true;
  for(uint32_t i=0U;i<4U;++i){
@@ -353,7 +353,7 @@ bool process_destroy(ProcessHandle handle) noexcept {
   for(uint32_t w=0U;w<4U;++w)
    if(processes[p].waiters[w]==process->process_id)processes[p].waiters[w]=0U;
  process->cleanup_pending=true;
- address_space_shared_revoke_owner(process->process_id);
+ if(!address_space_shared_cleanup_process(process->process_id))return false;
  if(!address_space_destroy(process->address_space)) return false;
  // A child must never retain authority to a parent PID after that parent is
  // destroyed. Orphans become kernel-owned and can only be reaped by the kernel.
