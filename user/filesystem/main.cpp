@@ -26,14 +26,21 @@ bool has_permission(uint32_t pid,uint32_t permission) noexcept {
  return result.ok()&&result.value==1;
 }
 bool account_database_path(const char* path) noexcept {
- static constexpr char expected[]="/ACCOUNTS.DB";
- if(path==nullptr)return false;
- for(uint32_t i=0U;i<sizeof(expected);++i){
-  char value=path[i];
+ static constexpr char expected[]="ACCOUNTS.DB";
+ if(path==nullptr||path[0]!='/')return false;
+ // FAT32 path traversal collapses repeated separators. Apply the same
+ // canonical interpretation before checking the protected account database,
+ // otherwise paths such as //ACCOUNTS.DB bypass ManageUsers authorization.
+ uint32_t cursor=0U;
+ while(path[cursor]=='/')++cursor;
+ for(uint32_t i=0U;i<sizeof(expected)-1U;++i){
+  char value=path[cursor+i];
   if(value>='a'&&value<='z')value=static_cast<char>(value-'a'+'A');
   if(value!=expected[i])return false;
  }
- return true;
+ cursor+=static_cast<uint32_t>(sizeof(expected)-1U);
+ while(path[cursor]=='/')++cursor;
+ return path[cursor]=='\\0';
 }
 bool remember_handle(uint32_t handle,uint32_t pid,uint32_t required_permission) noexcept {
  if(handle==0U||pid==0U)return false;
