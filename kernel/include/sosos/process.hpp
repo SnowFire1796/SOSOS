@@ -6,6 +6,13 @@
 namespace sosos {
 using ProcessHandle = uint64_t;
 struct ProcessIdentity { uint32_t user_id; uint32_t group_id; uint32_t permissions; uint8_t role; uint8_t reserved[3]; };
+inline constexpr uint32_t kIdentityPermissionReadFiles=1U<<0U;
+inline constexpr uint32_t kIdentityPermissionWriteFiles=1U<<1U;
+inline constexpr uint32_t kIdentityPermissionLaunchApps=1U<<2U;
+inline constexpr uint32_t kIdentityPermissionViewProcesses=1U<<3U;
+inline constexpr uint32_t kIdentityPermissionManageProcesses=1U<<4U;
+inline constexpr uint32_t kIdentityPermissionChangeSettings=1U<<5U;
+inline constexpr uint32_t kIdentityPermissionManageUsers=1U<<6U;
 inline constexpr uint32_t kIdentityKnownPermissions=(1U<<10U)-1U;
 inline constexpr uint64_t kUserCodeAddress = 64ULL * 1024ULL * 1024ULL * 1024ULL;
 inline constexpr uint64_t kUserDataAddress = kUserCodeAddress + 0x1000ULL;
