@@ -50,7 +50,7 @@ for attempt in range(3):
     while time.monotonic() < deadline:
         with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
             serial_text = stream.read()
-            if "SOSOS: PASS: Input Service decoded and forwarded Enter" in serial_text and "help ls cd mkdir write run ps" in serial_text:
+            if "SOSOS: PASS: Input Service decoded and forwarded Enter" in serial_text and "help ls cd cat mkdir write run ps" in serial_text:
                 help_seen = True
                 break
         time.sleep(0.05)
