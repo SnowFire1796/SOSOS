@@ -341,6 +341,20 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=process_set_identity(frame->rdi,pid,identity)?0U:static_cast<uint64_t>(kErrorDenied);
         return frame;
     }
+    case user_abi::Syscall::IdentitySetUser: {
+        if(frame->rdi==0U||frame->rdi>UINT32_MAX){
+            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
+        }
+        user_abi::ProcessIdentity requested{};
+        if(!process_copy_from_user(&requested,frame->rsi,sizeof(requested))){
+            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
+        }
+        const ProcessIdentity identity{requested.user_id,requested.group_id,requested.permissions,
+                                        requested.role,{requested.reserved[0],requested.reserved[1],requested.reserved[2]}};
+        frame->rax=process_set_identity_for_user(static_cast<uint32_t>(frame->rdi),pid,identity)?
+                   0U:static_cast<uint64_t>(kErrorDenied);
+        return frame;
+    }
     case user_abi::Syscall::IdentityGet: {
         if(frame->rdi>UINT32_MAX){frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;}
         ProcessIdentity identity{};
