@@ -11,7 +11,7 @@
 - [x] Bounded user-space Display Service model: generation-tagged handles, per-process surface ownership, bounded positioning/clipping, z-order, damage validation, owner revocation, and deterministic software composition.
 - [ ] Replace the raw surface pointer model with kernel-enforced revocable shared-memory capabilities and physical framebuffer mapping.
 - [ ] Launch the Display Service as a supervised Ring 3 process and route input events to it.
-- [ ] QEMU graphical output capture and pixel-level screenshot assertions.
+- [x] QEMU graphical output capture and pixel-level assertions for the current kernel bring-up desktop (minimum 800x600, accent stripe, and background pixels).
 
 The Display Service model is not yet a privileged cross-process mapping implementation. Composition currently redraws every visible surface in stable z-order; damage is tracked for clients but is not yet used for incremental repaint. IPC remains control-plane transport; pixel buffers require explicit shared-memory grants.
 
