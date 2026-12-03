@@ -604,7 +604,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  }
  write_status("SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering\n");
  if(!start_desktop_client(&desktop_handle,&desktop_pid,static_cast<uint64_t>(manager.value),
-    display.pid,input.pid,static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value))){
+    display.pid,input.pid,static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value),
+    static_cast<uint64_t>(login_requests.value))){
   write_status("SOSOS: FAIL: dynamic Ring 3 desktop client registration\n");return 62;
  }
  write_status("SOSOS: PASS: Init launched dynamic Ring 3 desktop client\n");
