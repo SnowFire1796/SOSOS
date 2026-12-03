@@ -30,7 +30,7 @@ jobs:
             llvm-addr2line -e build/sosos-kernel.elf -f -C 0x1093a3 || true
             llvm-objdump -d --start-address=0x109300 --stop-address=0x109420 build/sosos-kernel.elf || true
           fi
-          for image in build/init.elf build/console.elf build/input.elf; do
+          for image in build/init.elf build/console.elf build/input.elf build/display.elf; do
             if [ -f "$image" ]; then
               echo "=== $image ==="
               llvm-objdump -d "$image" || true
