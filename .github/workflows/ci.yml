@@ -21,7 +21,9 @@ jobs:
           sudo apt-get install -y clang lld llvm binutils make python3 qemu-system-x86
 
       - name: Build BIOS disk image
-        run: make clean all
+        run: |
+          set -o pipefail
+          make clean all 2>&1 | tee ci-build.log
 
       - name: Capture kernel and user-space symbol diagnostics
         if: always()
@@ -38,10 +40,14 @@ jobs:
           done
 
       - name: Run static image and unit tests
-        run: make test-static
+        run: |
+          set -o pipefail
+          make test-static 2>&1 | tee ci-static.log
 
       - name: Boot image in QEMU and verify serial diagnostics
-        run: make test-qemu
+        run: |
+          set -o pipefail
+          make test-qemu 2>&1 | tee ci-qemu.log
 
       - name: Preserve image and serial and QEMU debug logs
         if: always()
@@ -65,4 +71,7 @@ jobs:
             build/serial.log
             build/sosos.ppm
             build/qemu-debug.log
+            ci-build.log
+            ci-static.log
+            ci-qemu.log
           if-no-files-found: ignore
