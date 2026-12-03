@@ -69,7 +69,7 @@ $(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/
 $(BUILD_DIR)/init.elf: $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
 $(BUILD_DIR)/init.sos: $(BUILD_DIR)/init.elf tools/mk_sos.py
-	python3 tools/mk_sos.py $< $@
+	python3 tools/mk_sos.py $< $@ --stack-pages=12
 $(BUILD_DIR)/init_image.o: kernel/arch/x86_64/init_image.S $(BUILD_DIR)/init.sos | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/%.o: kernel/core/%.cpp kernel/include/sosos/boot_info.hpp kernel/include/sosos/kernel.hpp kernel/include/sosos/pmm_ranges.hpp kernel/include/sosos/boot_validation.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/interrupt_frame.hpp kernel/include/sosos/tss.hpp kernel/include/sosos/kernel_stack.hpp kernel/include/sosos/thread_handle.hpp kernel/include/sosos/user_abi.hpp kernel/include/sosos/address_space.hpp kernel/include/sosos/process_handle.hpp kernel/include/sosos/ipc.hpp kernel/include/sosos/process.hpp kernel/include/sosos/syscall.hpp kernel/include/sosos/user_runtime.hpp kernel/include/sosos/sos_image.hpp kernel/include/sosos/storage_service.hpp | $(BUILD_DIR)
