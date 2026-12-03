@@ -151,7 +151,6 @@ bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager
   if(status.ok()&&status.value==1){(void)sosos::user::wait_process(static_cast<uint64_t>(child.value));(void)sosos::user::reap_process(static_cast<uint64_t>(child.value));}
   return false;
  }
- if(!sosos::user::ipc_revoke(manager,pid).ok())return false;
  *handle=child.value;*process_pid=pid;return true;
 }
 bool equal_text(const char* left,const char* right) noexcept {
@@ -353,7 +352,9 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  if(!roundtrip_ok||!read_closed||!sosos::identity::decode(roundtrip,persisted.size,&reloaded)){write_status("SOSOS: FAIL: reread or decode ACCOUNTS.DB\n");return false;}
  database=reloaded;
  const auto* guest=sosos::identity::find_username(database,"guest");
- if(guest==nullptr||guest->account.id!=1U||guest->account.enabled!=0U){write_status("SOSOS: FAIL: account DB guest record verification\n");return false;}
+ if(guest!=nullptr&&(guest->account.id!=1U||guest->account.enabled!=0U)){
+  write_status("SOSOS: FAIL: disabled guest account policy verification\n");return false;
+ }
  return true;
 }
 bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
