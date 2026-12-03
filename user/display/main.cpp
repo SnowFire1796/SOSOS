@@ -8,7 +8,8 @@
 
 namespace {
 constexpr uint64_t kCanvasBase=64ULL*1024ULL*1024ULL*1024ULL+64ULL*1024ULL*1024ULL;
-constexpr uint64_t kCanvasPermissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;\nconstexpr uint64_t kClientPermissions=sosos::vmm::kUser|sosos::vmm::kNoExecute;
+constexpr uint64_t kCanvasPermissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+constexpr uint64_t kClientPermissions=sosos::vmm::kUser|sosos::vmm::kNoExecute;
 struct ClientSlot {
  bool reserved;bool attached;uint16_t reserved16;
  uint32_t owner_pid;uint32_t width;uint32_t height;uint32_t stride;
