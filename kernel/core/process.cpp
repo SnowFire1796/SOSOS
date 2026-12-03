@@ -388,7 +388,7 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
  }
  process->parent_pid=parent_pid;
  if(parent_pid!=0U){
-  for(uint32_t p=0U;p<process_capacity;++p)if(processes[p].used&&processes[p].process_id==parent_pid){process->identity=processes[p].identity;break;}
+  for(uint32_t p=0U;p<process_capacity;++p)if(processes[p].used&&processes[p].process_id==parent_pid){process->identity=(parent_pid==supervisor_pid)?ProcessIdentity{65534U,65534U,kIdentityPermissionReadFiles|kIdentityPermissionLaunchApps,3U,{0U,0U,0U}}:processes[p].identity;break;}
  }
  process->thread_handle=thread;
  if(!address_space_sync_kernel_mappings(process->address_space)){
@@ -424,7 +424,7 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
  }
  process->parent_pid=parent_pid;
  if(parent_pid!=0U){
-  for(uint32_t p=0U;p<process_capacity;++p)if(processes[p].used&&processes[p].process_id==parent_pid){process->identity=processes[p].identity;break;}
+  for(uint32_t p=0U;p<process_capacity;++p)if(processes[p].used&&processes[p].process_id==parent_pid){process->identity=(parent_pid==supervisor_pid)?ProcessIdentity{65534U,65534U,kIdentityPermissionReadFiles|kIdentityPermissionLaunchApps,3U,{0U,0U,0U}}:processes[p].identity;break;}
  }
  process->thread_handle=thread;
  if(!address_space_sync_kernel_mappings(process->address_space)){
