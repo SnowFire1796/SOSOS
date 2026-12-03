@@ -820,17 +820,6 @@ bool address_space_shared_grant(uint64_t shared_handle,uint32_t owner_pid,uint32
     InterruptGuard guard;
     uint32_t index=0U;SharedSlot* shared=nullptr;
     if(owner_pid==0U||target_pid==0U||owner_pid==target_pid||
-       !process_exists(target_pid)||!decode_shared(shared_handle,&index,&shared)||
-       shared->owner_pid!=owner_pid)return false;
-    for(uint32_t i=0U;i<shared->grant_count;++i)
-        if(shared->grant_pids[i]==target_pid)return true;
-    if(shared->grant_count>=8U)return false;
-    shared->grant_pids[shared->grant_count++]=target_pid;return true;
-}
-bool address_space_shared_grant(uint64_t shared_handle,uint32_t owner_pid,uint32_t target_pid) noexcept {
-    InterruptGuard guard;
-    uint32_t index=0U;SharedSlot* shared=nullptr;
-    if(owner_pid==0U||target_pid==0U||owner_pid==target_pid||
        process_address_space_by_id(target_pid)==0U||
        !decode_shared(shared_handle,&index,&shared)||shared->owner_pid!=owner_pid)return false;
     for(uint32_t i=0U;i<shared->grant_count;++i)
