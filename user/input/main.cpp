@@ -46,7 +46,8 @@ void handle_control(uint64_t control,sosos::input::Router<sosos::desktop::kMaxCl
   const bool registered=valid&&router.register_client(sender,
    {request.x,request.y,request.width,request.height},request.z_order);
   if(registered)clients[slot]={sender,request.event_endpoint,true};
-  const bool acknowledged=send_reply(request.response_endpoint,header->operation,header->request_id,registered?0:-1,sender);\n  if(registered&&!acknowledged){(void)router.unregister_client(sender);clients[slot]={};}
+  const bool acknowledged=send_reply(request.response_endpoint,header->operation,header->request_id,registered?0:-1,sender);
+  if(registered&&!acknowledged){(void)router.unregister_client(sender);clients[slot]={};}
   return;
  }
  if(header->operation==static_cast<uint16_t>(sosos::desktop::InputOperation::Unregister)&&
