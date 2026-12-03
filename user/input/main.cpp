@@ -58,17 +58,17 @@ void handle_control(uint64_t control,sosos::input::Router<sosos::desktop::kMaxCl
   if(removed)*client={};
   (void)send_reply(request.response_endpoint,header->operation,header->request_id,removed?0:-1,sender);
  }
- (void)input_pid;
 }
 bool dispatch_event(const sosos::input::RoutedEvent& routed,uint64_t console_endpoint,
-                    ClientEndpoint* clients,uint32_t capacity) noexcept {
+                    ClientEndpoint* clients,uint32_t capacity,
+                    sosos::input::Router<sosos::desktop::kMaxClients>& router) noexcept {
  if(routed.target_client==1U)
   return sosos::user::ipc_send(console_endpoint,&routed.event,
     static_cast<uint32_t>(sizeof(routed.event))).ok();
  ClientEndpoint* client=find_endpoint(clients,capacity,routed.target_client);
  if(client==nullptr)return false;
- return sosos::user::ipc_send(client->endpoint,&routed,
-    static_cast<uint32_t>(sizeof(routed))).ok();
+ if(sosos::user::ipc_send(client->endpoint,&routed,static_cast<uint32_t>(sizeof(routed))).ok())return true;
+ (void)router.unregister_client(routed.target_client);*client={};return false;
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
