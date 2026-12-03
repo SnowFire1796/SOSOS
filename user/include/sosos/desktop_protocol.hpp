@@ -37,6 +37,7 @@ struct LoginSecret {
  char username[32];uint8_t password[128];
 };
 struct LoginSubmitPayload { uint64_t shared_handle;uint64_t response_endpoint; };
+struct SessionControlPayload { uint64_t response_endpoint; };
 struct LoginResult { service::MessageHeader header;int32_t status;uint32_t reserved; };
 inline constexpr uint32_t kLoginSecretMagic=0x534F534CU;
 inline constexpr uint32_t kLoginSecretVersion=1U;
@@ -56,6 +57,7 @@ static_assert(sizeof(DisplayReply)<=64U);
 static_assert(sizeof(InputRegister)<=64U);
 static_assert(sizeof(InputReply)<=64U);
 static_assert(sizeof(LoginSubmitPayload)==16U);
+static_assert(sizeof(SessionControlPayload)==8U);
 static_assert(sizeof(LoginResult)==28U);
 }
 #endif
