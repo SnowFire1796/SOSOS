@@ -238,7 +238,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  }
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=new_process_id;
- process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};process.identity={0U,0U,0U,0U,{0U,0U,0U}};
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
