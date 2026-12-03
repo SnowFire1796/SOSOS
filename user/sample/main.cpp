@@ -108,7 +108,9 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   for(uint32_t i=0U;i<shown;++i)mask[i]='-';
   if(!sosos::render::draw_text(surface,44,194,shown==0U?"-":mask,0xFFFFFFFFU,2U)||
      !sosos::render::draw_text(surface,38,254,login_status,login_success?0xFF8FE0B2U:0xFFE3C58DU,1U)||
-     !sosos::render::draw_text(surface,38,286,"/ CREATE  TAB SWITCH  ENTER SUBMIT  Q EXIT",0xFF899BB9U,1U))return false;
+     !sosos::render::draw_text(surface,38,286,
+      login_success?"L LOCK  Q LOGOUT":(session_locked?"ENTER PASSWORD  Q LOGOUT":"/ CREATE  TAB SWITCH  ENTER SUBMIT  Q EXIT"),
+      0xFF899BB9U,1U))return false;
   return true;
  };
  auto request_redraw=[&]() noexcept -> bool {
