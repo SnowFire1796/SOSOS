@@ -99,7 +99,7 @@ public:
     int32_t pointer_y() const noexcept { return pointer_y_; }
 
     bool route(const InputEvent& event, RoutedEvent* output) noexcept {
-        if (output == nullptr || !valid(event) || !valid()) return false;
+        if (output == nullptr || !sosos::input::valid(event) || !valid()) return false;
         uint32_t target = 0U;
         if (event.type == EventType::Key) {
             if (focused_pid_ == 0U || find(focused_pid_) == nullptr) return false;
