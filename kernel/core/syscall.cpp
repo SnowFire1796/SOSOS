@@ -280,7 +280,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
                   static_cast<uint64_t>(kErrorDenied);
         return frame;
     case user_abi::Syscall::SharedCreate: {
-        if (frame->rdi == 0U || frame->rdi > 2048U) {
+        if (frame->rdi == 0U || frame->rdi > 16384U) {
             frame->rax = static_cast<uint64_t>(kErrorInvalid); return frame;
         }
         const uint64_t handle = address_space_shared_create(pid, static_cast<uint32_t>(frame->rdi));
