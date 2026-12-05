@@ -488,11 +488,15 @@ bool address_space_destroy(AddressSpaceHandle handle) noexcept {
     const bool enabled = interrupts_disable();
     slot->destroying = true;
 
-    // Each successful leaf release is committed to the ownership ledger.
-    // A later failure leaves a valid, retryable partial teardown state.
-    for (uint32_t i = 0U; i < slot->mapping_count; ++i) {
-        MappingRecord& mapping = slot->mappings[i];
-        if (mapping.physical_address == 0U) continue;
+    // Commit each successful unmap to the ownership ledger immediately.
+    // This makes a partially completed teardown safe to retry: no retry can
+    // encounter a PTE that was already cleared by an earlier attempt.
+    for (uint32_t i = 0U; i < slot->mapping_count;) {
+        const MappingRecord mapping = slot->mappings[i];
+        if (mapping.physical_address == 0U) {
+            interrupts_restore(enabled);
+            return false;
+        }
         uint64_t* leaf = nullptr;
         if (!walk_leaf(*slot, mapping.virtual_address, false, &leaf) ||
             leaf == nullptr || (*leaf & kPresent) == 0U ||
@@ -509,6 +513,10 @@ bool address_space_destroy(AddressSpaceHandle handle) noexcept {
             interrupts_restore(enabled);
             return false;
         }
+
+        for (uint32_t next = i + 1U; next < slot->mapping_count; ++next)
+            slot->mappings[next - 1U] = slot->mappings[next];
+        --slot->mapping_count;
     }
 
     if (!free_space_tables(*slot)) {
