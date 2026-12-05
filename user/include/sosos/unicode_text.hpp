@@ -233,213 +233,96 @@ struct FontFace { void* context;GlyphLookup lookup;uint16_t line_height; };
     (c>=0x0370U&&c<=0x058FU)||(c>=0x0900U&&c<=0x1FFFU))return BidiClass::L;
  if((c>=0x0590U&&c<=0x05FFU)||(c>=0x07C0U&&c<=0x08FFU)||
     (c>=0xFB1DU&&c<=0xFB4FU)||(c>=0x10800U&&c<=0x10FFFU))return BidiClass::R;
- if((c>=0x0600U&&c<=0x07BFU)||(c>=0xFB50U&&c<=0xFDFFU)||
-    (c>=0xFE70U&&c<=0xFEFFU))return BidiClass::AL;
+ if((c>=0x0600U&&c<=0x07BFU)||(c>=0xFB50U&&c<=0xFDFFU)||(c>=0xFE70U&&c<=0xFEFFU))return BidiClass::AL;
  return BidiClass::ON;
 }
-constexpr bool bidi_strong_l(BidiClass c) noexcept{return c==BidiClass::L;}
-constexpr bool bidi_strong_r(BidiClass c) noexcept{return c==BidiClass::R||c==BidiClass::AL||c==BidiClass::EN||c==BidiClass::AN;}
-constexpr BidiClass bidi_fsi_direction(const uint32_t* cps,uint32_t count,uint32_t start,bool fallback_rtl) noexcept {
- uint32_t nested=0U;
- for(uint32_t i=start+1U;i<count;++i){
-  const BidiClass c=bidi_class(cps[i]);
+constexpr BidiClass fsi_direction(const uint32_t* cps,uint32_t count,uint32_t start,bool fallback_rtl) noexcept {
+ uint32_t nested=0U;for(uint32_t i=start+1U;i<count;++i){const BidiClass c=bidi_class(cps[i]);
   if(c==BidiClass::LRI||c==BidiClass::RLI||c==BidiClass::FSI){++nested;continue;}
-  if(c==BidiClass::PDI){if(nested==0U)break;--nested;continue;}
-  if(nested!=0U)continue;
-  if(c==BidiClass::L)return BidiClass::L;
-  if(c==BidiClass::R||c==BidiClass::AL)return BidiClass::R;
- }
+  if(c==BidiClass::PDI){if(nested==0U)break;--nested;continue;}if(nested!=0U)continue;
+  if(c==BidiClass::L)return BidiClass::L;if(c==BidiClass::R||c==BidiClass::AL)return BidiClass::R;}
  return fallback_rtl?BidiClass::R:BidiClass::L;
 }
 inline uint32_t mirrored_codepoint(uint32_t c) noexcept {
- switch(c){
- case '(':return ')';case ')':return '(';case '[':return ']';case ']':return '[';
+ switch(c){case '(':return ')';case ')':return '(';case '[':return ']';case ']':return '[';
  case '{':return '}';case '}':return '{';case '<':return '>';case '>':return '<';
- case 0x00ABU:return 0x00BBU;case 0x00BBU:return 0x00ABU;
- case 0x2039U:return 0x203AU;case 0x203AU:return 0x2039U;
- case 0x2045U:return 0x2046U;case 0x2046U:return 0x2045U;
- case 0x2208U:return 0x220BU;case 0x220BU:return 0x2208U;
- case 0x2264U:return 0x2265U;case 0x2265U:return 0x2264U;
- default:return c;
- }
+ case 0x00ABU:return 0x00BBU;case 0x00BBU:return 0x00ABU;case 0x2039U:return 0x203AU;case 0x203AU:return 0x2039U;default:return c;}
 }
-inline bool visual_order_uax9(const uint32_t* cps,uint32_t count,bool base_rtl,
-                              uint32_t* order,uint8_t* levels) noexcept {
+inline bool visual_order_uax9(const uint32_t* cps,uint32_t count,bool base_rtl,uint32_t* order,uint8_t* levels) noexcept {
  if(cps==nullptr||order==nullptr||levels==nullptr||count==0U||count>1024U)return false;
- struct Status {uint8_t level;int8_t override_dir;bool isolate;};
+ struct Status{uint8_t level;int8_t override_dir;bool isolate;};
  Status stack[126U]{};uint32_t top=0U,overflow_embedding=0U,overflow_isolate=0U,valid_isolate=0U;
- stack[0]={static_cast<uint8_t>(base_rtl?1U:0U),0,false};
- BidiClass types[1024U]{};
+ stack[0]={static_cast<uint8_t>(base_rtl?1U:0U),0,false};BidiClass types[1024U]{};
  for(uint32_t i=0U;i<count;++i){
-  const BidiClass c=bidi_class(cps[i]);const Status current=stack[top];
-  levels[i]=current.level;order[i]=i;types[i]=c;
+  const BidiClass c=bidi_class(cps[i]);const Status current=stack[top];levels[i]=current.level;order[i]=i;types[i]=c;
   if(c==BidiClass::RLE||c==BidiClass::RLO||c==BidiClass::LRE||c==BidiClass::LRO){
-   types[i]=BidiClass::BN;
-   const uint8_t next=static_cast<uint8_t>((current.level+((c==BidiClass::RLE||c==BidiClass::RLO)?1U:2U))&
-    ((c==BidiClass::RLE||c==BidiClass::RLO)?0xFEU:0xFEU));
-   const uint8_t adjusted=(c==BidiClass::RLE||c==BidiClass::RLO)?
+   types[i]=BidiClass::BN;const uint8_t next=(c==BidiClass::RLE||c==BidiClass::RLO)?
     static_cast<uint8_t>((current.level+1U)|1U):static_cast<uint8_t>((current.level+2U)&~1U);
-   (void)next;
-   if(overflow_isolate==0U&&overflow_embedding==0U&&adjusted<=125U&&top+1U<126U){
-    stack[++top]={adjusted,(c==BidiClass::RLO?-1:(c==BidiClass::LRO?1:0)),false};
-   }else if(overflow_isolate==0U)++overflow_embedding;
-   continue;
+   if(overflow_isolate==0U&&overflow_embedding==0U&&next<=125U&&top+1U<126U)
+    stack[++top]={next,(c==BidiClass::RLO?-1:(c==BidiClass::LRO?1:0)),false};
+   else if(overflow_isolate==0U)++overflow_embedding;continue;
   }
-  if(c==BidiClass::PDF){
-   types[i]=BidiClass::BN;
-   if(overflow_isolate==0U){if(overflow_embedding!=0U)--overflow_embedding;
-    else if(top!=0U&&!stack[top].isolate)--top;}
-   continue;
-  }
+  if(c==BidiClass::PDF){types[i]=BidiClass::BN;if(overflow_isolate==0U){
+   if(overflow_embedding!=0U)--overflow_embedding;else if(top!=0U&&!stack[top].isolate)--top;}continue;}
   if(c==BidiClass::LRI||c==BidiClass::RLI||c==BidiClass::FSI){
-   types[i]=BidiClass::ON;
-   const BidiClass dir=c==BidiClass::LRI?BidiClass::L:
-    (c==BidiClass::RLI?BidiClass::R:bidi_fsi_direction(cps,count,i,(current.level&1U)!=0U));
-   const uint8_t adjusted=dir==BidiClass::R?
-    static_cast<uint8_t>((current.level+1U)|1U):static_cast<uint8_t>((current.level+2U)&~1U);
-   if(overflow_isolate==0U&&overflow_embedding==0U&&adjusted<=125U&&top+1U<126U){
-    stack[++top]={adjusted,0,true};++valid_isolate;
-   }else ++overflow_isolate;
-   continue;
+   types[i]=BidiClass::ON;const BidiClass dir=c==BidiClass::LRI?BidiClass::L:
+    (c==BidiClass::RLI?BidiClass::R:fsi_direction(cps,count,i,(current.level&1U)!=0U));
+   const uint8_t next=dir==BidiClass::R?static_cast<uint8_t>((current.level+1U)|1U):static_cast<uint8_t>((current.level+2U)&~1U);
+   if(overflow_isolate==0U&&overflow_embedding==0U&&next<=125U&&top+1U<126U){stack[++top]={next,0,true};++valid_isolate;}
+   else ++overflow_isolate;continue;
   }
   if(c==BidiClass::PDI){
    if(overflow_isolate!=0U)--overflow_isolate;
-   else if(valid_isolate!=0U){
-    overflow_embedding=0U;
-    while(top!=0U&&!stack[top].isolate)--top;
-    if(top!=0U)--top;
-    --valid_isolate;
-   }
+   else if(valid_isolate!=0U){overflow_embedding=0U;while(top!=0U&&!stack[top].isolate)--top;if(top!=0U)--top;--valid_isolate;}
    levels[i]=stack[top].level;types[i]=BidiClass::ON;continue;
   }
-  if(c==BidiClass::B){top=0U;overflow_embedding=overflow_isolate=valid_isolate=0U;stack[0]={static_cast<uint8_t>(base_rtl?1U:0U),0,false};}
+  if(c==BidiClass::B){top=0U;overflow_embedding=0U;overflow_isolate=0U;valid_isolate=0U;
+   stack[0]={static_cast<uint8_t>(base_rtl?1U:0U),0,false};}
   if(stack[top].override_dir==1)types[i]=BidiClass::L;
   else if(stack[top].override_dir==-1)types[i]=BidiClass::R;
  }
- // W1: NSM inherits the preceding type (or ON after isolate controls).
  BidiClass previous=base_rtl?BidiClass::R:BidiClass::L;
- for(uint32_t i=0U;i<count;++i){
-  if(types[i]==BidiClass::NSM)types[i]=(previous==BidiClass::LRI||previous==BidiClass::RLI||
-   previous==BidiClass::FSI||previous==BidiClass::PDI)?BidiClass::ON:previous;
-  else if(types[i]!=BidiClass::BN)previous=types[i];
- }
- // W2 and W3: European digits after Arabic strong text become Arabic digits; AL becomes R.
+ for(uint32_t i=0U;i<count;++i){if(types[i]==BidiClass::NSM)types[i]=(previous==BidiClass::LRI||previous==BidiClass::RLI||previous==BidiClass::FSI||previous==BidiClass::PDI)?BidiClass::ON:previous;
+  else if(types[i]!=BidiClass::BN)previous=types[i];}
  BidiClass strong=base_rtl?BidiClass::R:BidiClass::L;
- for(uint32_t i=0U;i<count;++i){
-  if(types[i]==BidiClass::L||types[i]==BidiClass::R||types[i]==BidiClass::AL)strong=types[i];
-  else if(types[i]==BidiClass::EN&&strong==BidiClass::AL)types[i]=BidiClass::AN;
- }
+ for(uint32_t i=0U;i<count;++i){if(types[i]==BidiClass::L||types[i]==BidiClass::R||types[i]==BidiClass::AL)strong=types[i];
+  else if(types[i]==BidiClass::EN&&strong==BidiClass::AL)types[i]=BidiClass::AN;}
  for(uint32_t i=0U;i<count;++i)if(types[i]==BidiClass::AL)types[i]=BidiClass::R;
- // W4: resolve separators between like-number types.
  for(uint32_t i=1U;i+1U<count;++i){
   if(types[i]==BidiClass::ES&&types[i-1U]==BidiClass::EN&&types[i+1U]==BidiClass::EN)types[i]=BidiClass::EN;
-  else if(types[i]==BidiClass::CS&&types[i-1U]==types[i+1U]&&
-   (types[i-1U]==BidiClass::EN||types[i-1U]==BidiClass::AN))types[i]=types[i-1U];
- }
- // W5: an ET run adjacent to EN becomes EN.
- for(uint32_t i=0U;i<count;){
-  if(types[i]!=BidiClass::ET){++i;continue;}
-  const uint32_t start=i;while(i<count&&types[i]==BidiClass::ET)++i;
+  else if(types[i]==BidiClass::CS&&types[i-1U]==types[i+1U]&&(types[i-1U]==BidiClass::EN||types[i-1U]==BidiClass::AN))types[i]=types[i-1U];}
+ for(uint32_t i=0U;i<count;){if(types[i]!=BidiClass::ET){++i;continue;}const uint32_t start=i;while(i<count&&types[i]==BidiClass::ET)++i;
   const bool adjacent=(start!=0U&&types[start-1U]==BidiClass::EN)||(i<count&&types[i]==BidiClass::EN);
-  if(adjacent)for(uint32_t j=start;j<i;++j)types[j]=BidiClass::EN;
- }
- // W6/W7.
- for(uint32_t i=0U;i<count;++i)
-  if(types[i]==BidiClass::ES||types[i]==BidiClass::ET||types[i]==BidiClass::CS)types[i]=BidiClass::ON;
+  if(adjacent)for(uint32_t j=start;j<i;++j)types[j]=BidiClass::EN;}
+ for(uint32_t i=0U;i<count;++i)if(types[i]==BidiClass::ES||types[i]==BidiClass::ET||types[i]==BidiClass::CS)types[i]=BidiClass::ON;
  strong=base_rtl?BidiClass::R:BidiClass::L;
- for(uint32_t i=0U;i<count;++i){
-  if(types[i]==BidiClass::L||types[i]==BidiClass::R)strong=types[i];
-  else if(types[i]==BidiClass::EN&&strong==BidiClass::L)types[i]=BidiClass::L;
- }
- // N0: common paired brackets (ASCII and guillemets) inherit enclosed strong direction.
- struct Bracket {uint32_t cp,index;};
- Bracket brackets[64U]{};uint32_t depth=0U;
- auto close_for=[](uint32_t cp) noexcept -> uint32_t {
-  switch(cp){case '(':return ')';case '[':return ']';case '{':return '}';case '<':return '>';
-   case 0x00ABU:return 0x00BBU;case 0x2039U:return 0x203AU;default:return 0U;}
- };
- for(uint32_t i=0U;i<count;++i){
-  const uint32_t close=close_for(cps[i]);
-  if(close!=0U&&depth<64U){brackets[depth++]={cps[i],i};continue;}
-  if(depth!=0U&&cps[i]==(brackets[depth-1U].cp=='('?')':
-    (brackets[depth-1U].cp=='['?']':(brackets[depth-1U].cp=='{'?'}':
-    (brackets[depth-1U].cp=='<'?'>':(brackets[depth-1U].cp==0x00ABU?0x00BBU:0x203AU)))))){
-   const uint32_t open=brackets[--depth].index;
-   const BidiClass embedding=(levels[open]&1U)!=0U?BidiClass::R:BidiClass::L;
-   BidiClass enclosed=BidiClass::ON;
-   for(uint32_t j=open+1U;j<i;++j){
-    const BidiClass c=types[j];
-    if(c==embedding){enclosed=embedding;break;}
-    if((embedding==BidiClass::L&&c==BidiClass::R)||(embedding==BidiClass::R&&c==BidiClass::L))enclosed=c;
-   }
-   if(enclosed!=BidiClass::ON){types[open]=enclosed;types[i]=enclosed;}
-  }
- }
- // N1/N2: resolve neutral sequences from surrounding strong types.
- auto neutral=[](BidiClass c) noexcept {
-  return c==BidiClass::ON||c==BidiClass::WS||c==BidiClass::S||c==BidiClass::B||
-   c==BidiClass::LRI||c==BidiClass::RLI||c==BidiClass::FSI||c==BidiClass::PDI||c==BidiClass::BN;
- };
- auto strong_for_neutral=[](BidiClass c) noexcept {
-  return (c==BidiClass::EN||c==BidiClass::AN)?BidiClass::R:c;
- };
- for(uint32_t i=0U;i<count;){
-  if(!neutral(types[i])){++i;continue;}
-  const uint32_t start=i;while(i<count&&neutral(types[i]))++i;
-  BidiClass before=start==0U?((levels[start]&1U)?BidiClass::R:BidiClass::L):strong_for_neutral(types[start-1U]);
-  BidiClass after=i==count?((levels[start]&1U)?BidiClass::R:BidiClass::L):strong_for_neutral(types[i]);
+ for(uint32_t i=0U;i<count;++i){if(types[i]==BidiClass::L||types[i]==BidiClass::R)strong=types[i];else if(types[i]==BidiClass::EN&&strong==BidiClass::L)types[i]=BidiClass::L;}
+ auto neutral=[](BidiClass c) noexcept{return c==BidiClass::ON||c==BidiClass::WS||c==BidiClass::S||c==BidiClass::B||c==BidiClass::LRI||c==BidiClass::RLI||c==BidiClass::FSI||c==BidiClass::PDI||c==BidiClass::BN;};
+ auto strong_type=[](BidiClass c) noexcept{return (c==BidiClass::EN||c==BidiClass::AN)?BidiClass::R:c;};
+ for(uint32_t i=0U;i<count;){if(!neutral(types[i])){++i;continue;}const uint32_t start=i;while(i<count&&neutral(types[i]))++i;
+  BidiClass before=start==0U?((levels[start]&1U)?BidiClass::R:BidiClass::L):strong_type(types[start-1U]);
+  BidiClass after=i==count?((levels[start]&1U)?BidiClass::R:BidiClass::L):strong_type(types[i]);
   if(before!=BidiClass::L&&before!=BidiClass::R)before=(levels[start]&1U)?BidiClass::R:BidiClass::L;
   if(after!=BidiClass::L&&after!=BidiClass::R)after=(levels[start]&1U)?BidiClass::R:BidiClass::L;
   const BidiClass resolved=before==after?before:((levels[start]&1U)?BidiClass::R:BidiClass::L);
-  for(uint32_t j=start;j<i;++j)types[j]=resolved;
- }
- // I1/I2: implicit level resolution.
- for(uint32_t i=0U;i<count;++i){
-  uint8_t level=levels[i];
-  if((level&1U)==0U){
-   if(types[i]==BidiClass::R&&level<125U)++level;
-   else if((types[i]==BidiClass::EN||types[i]==BidiClass::AN)&&level<124U)level=static_cast<uint8_t>(level+2U);
-  }else if((types[i]==BidiClass::L||types[i]==BidiClass::EN||types[i]==BidiClass::AN)&&level<125U)++level;
-  levels[i]=level;
- }
- // L1: reset separators and trailing whitespace to paragraph level.
- for(uint32_t i=0U;i<count;++i)if(types[i]==BidiClass::B||types[i]==BidiClass::S){
-  levels[i]=static_cast<uint8_t>(base_rtl?1U:0U);
-  uint32_t j=i;while(j>0U&&(types[j-1U]==BidiClass::WS||types[j-1U]==BidiClass::BN)){--j;levels[j]=static_cast<uint8_t>(base_rtl?1U:0U);}
- }
- for(uint32_t i=count;i>0U;--i){const uint32_t j=i-1U;
-  if(types[j]==BidiClass::WS||types[j]==BidiClass::BN)levels[j]=static_cast<uint8_t>(base_rtl?1U:0U);
-  else break;
- }
- // L2: reverse contiguous sequences from the maximum level down to the lowest odd level.
- uint8_t maximum=0U,minimum_odd=0xFFU;
- for(uint32_t i=0U;i<count;++i){if(levels[i]>maximum)maximum=levels[i];if((levels[i]&1U)!=0U&&levels[i]<minimum_odd)minimum_odd=levels[i];}
- if(minimum_odd!=0xFFU)for(int32_t level=maximum;level>=static_cast<int32_t>(minimum_odd);--level){
-  uint32_t i=0U;while(i<count){while(i<count&&levels[order[i]]<level)++i;const uint32_t start=i;
-   while(i<count&&levels[order[i]]>=level)++i;
-   if(i>start)for(uint32_t l=start,r=i-1U;l<r;++l,--r){const uint32_t tmp=order[l];order[l]=order[r];order[r]=tmp;}
-  }
- }
- // L3: preserve combining-mark order within each grapheme cluster after run reversal.
- struct Cluster {uint32_t start,end,position;};Cluster clusters[1024U]{};uint32_t cluster_count=0U;
- for(uint32_t i=0U;i<count;){
-  const uint32_t start=i++;
-  if(!combining(cps[start]))while(i<count&&combining(cps[i]))++i;
-  else while(i<count&&combining(cps[i]))++i;
-  clusters[cluster_count++]={start,i,0U};
- }
- for(uint32_t c=0U;c<cluster_count;++c){
-  uint32_t position=0U;while(position<count&&order[position]!=clusters[c].start)++position;
-  clusters[c].position=position;
- }
- for(uint32_t i=1U;i<cluster_count;++i){
-  Cluster value=clusters[i];uint32_t j=i;
-  while(j>0U&&clusters[j-1U].position>value.position){clusters[j]=clusters[j-1U];--j;}
-  clusters[j]=value;
- }
- uint32_t output=0U;
- for(uint32_t c=0U;c<cluster_count;++c)
-  for(uint32_t j=clusters[c].start;j<clusters[c].end;++j)order[output++]=j;
+  for(uint32_t j=start;j<i;++j)types[j]=resolved;}
+ for(uint32_t i=0U;i<count;++i){uint8_t level=levels[i];
+  if((level&1U)==0U){if(types[i]==BidiClass::R&&level<125U)++level;
+   else if((types[i]==BidiClass::EN||types[i]==BidiClass::AN)&&level<124U)level=static_cast<uint8_t>(level+2U);}
+  else if((types[i]==BidiClass::L||types[i]==BidiClass::EN||types[i]==BidiClass::AN)&&level<125U)++level;
+  levels[i]=level;}
+ for(uint32_t i=0U;i<count;++i)if(types[i]==BidiClass::B||types[i]==BidiClass::S){levels[i]=static_cast<uint8_t>(base_rtl?1U:0U);
+  uint32_t j=i;while(j>0U&&(types[j-1U]==BidiClass::WS||types[j-1U]==BidiClass::BN)){--j;levels[j]=static_cast<uint8_t>(base_rtl?1U:0U);}}
+ for(uint32_t i=count;i>0U;--i){const uint32_t j=i-1U;if(types[j]==BidiClass::WS||types[j]==BidiClass::BN)levels[j]=static_cast<uint8_t>(base_rtl?1U:0U);else break;}
+ uint8_t maximum=0U,minimum_odd=0xFFU;for(uint32_t i=0U;i<count;++i){if(levels[i]>maximum)maximum=levels[i];if((levels[i]&1U)!=0U&&levels[i]<minimum_odd)minimum_odd=levels[i];}
+ if(minimum_odd!=0xFFU)for(int32_t level=maximum;level>=static_cast<int32_t>(minimum_odd);--level){uint32_t i=0U;
+  while(i<count){while(i<count&&levels[order[i]]<level)++i;const uint32_t start=i;while(i<count&&levels[order[i]]>=level)++i;
+   if(i>start)for(uint32_t l=start,r=i-1U;l<r;++l,--r){const uint32_t tmp=order[l];order[l]=order[r];order[r]=tmp;}}}
+ struct Cluster{uint32_t start,end,position;};Cluster clusters[1024U]{};uint32_t cluster_count=0U;
+ for(uint32_t i=0U;i<count;){const uint32_t start=i++;while(i<count&&combining(cps[i]))++i;clusters[cluster_count++]={start,i,0U};}
+ for(uint32_t c=0U;c<cluster_count;++c){uint32_t p=0U;while(p<count&&order[p]!=clusters[c].start)++p;clusters[c].position=p;}
+ for(uint32_t i=1U;i<cluster_count;++i){const Cluster value=clusters[i];uint32_t j=i;while(j>0U&&clusters[j-1U].position>value.position){clusters[j]=clusters[j-1U];--j;}clusters[j]=value;}
+ uint32_t output=0U;for(uint32_t c=0U;c<cluster_count;++c)for(uint32_t j=clusters[c].start;j<clusters[c].end;++j)order[output++]=j;
  return output==count;
 }
 
