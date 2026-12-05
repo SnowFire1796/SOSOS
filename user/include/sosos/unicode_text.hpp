@@ -230,11 +230,11 @@ struct FontFace { void* context;GlyphLookup lookup;uint16_t line_height; };
 #endif
 ||c=='%'||c==0x00A2U||c==0x00A3U||c==0x00A5U||c==0x20ACU)return BidiClass::ET;
  if((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>=0x00C0U&&c<=0x02AFU)||
-    (c>=0x0370U&&c<=0x058FU)||(c>=0x0900U&&c<=0x1FFFU&&c<0x0590U))return BidiClass::L;
+    (c>=0x0370U&&c<=0x058FU)||(c>=0x0900U&&c<=0x1FFFU))return BidiClass::L;
  if((c>=0x0590U&&c<=0x05FFU)||(c>=0x07C0U&&c<=0x08FFU)||
-    (c>=0xFB1DU&&c<=0xFDFFU)||(c>=0xFE70U&&c<=0xFEFFU)||
-    (c>=0x10800U&&c<=0x10FFFU))return BidiClass::R;
- if((c>=0x0600U&&c<=0x07BFU)||(c>=0xFB50U&&c<=0xFB1CU))return BidiClass::AL;
+    (c>=0xFB1DU&&c<=0xFB4FU)||(c>=0x10800U&&c<=0x10FFFU))return BidiClass::R;
+ if((c>=0x0600U&&c<=0x07BFU)||(c>=0xFB50U&&c<=0xFDFFU)||
+    (c>=0xFE70U&&c<=0xFEFFU))return BidiClass::AL;
  return BidiClass::ON;
 }
 constexpr bool bidi_strong_l(BidiClass c) noexcept{return c==BidiClass::L;}
@@ -363,7 +363,7 @@ inline bool visual_order_uax9(const uint32_t* cps,uint32_t count,bool base_rtl,
   if(close!=0U&&depth<64U){brackets[depth++]={cps[i],i};continue;}
   if(depth!=0U&&cps[i]==(brackets[depth-1U].cp=='('?')':
     (brackets[depth-1U].cp=='['?']':(brackets[depth-1U].cp=='{'?'}':
-    (brackets[depth-1U].cp=='>'?'<':(brackets[depth-1U].cp==0x00ABU?0x00BBU:0x203AU)))))){
+    (brackets[depth-1U].cp=='<'?'>':(brackets[depth-1U].cp==0x00ABU?0x00BBU:0x203AU)))))){
    const uint32_t open=brackets[--depth].index;
    const BidiClass embedding=(levels[open]&1U)!=0U?BidiClass::R:BidiClass::L;
    BidiClass enclosed=BidiClass::ON;
