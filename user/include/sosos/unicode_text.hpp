@@ -148,6 +148,12 @@ inline bool grapheme_break_before(const uint32_t* cps,uint32_t count,uint32_t i)
  }
  return true; // GB999
 }
+constexpr bool default_ignorable(uint32_t cp) noexcept{
+ uint32_t lo=0U,hi=static_cast<uint32_t>(sizeof(kDefaultIgnorableRanges)/sizeof(kDefaultIgnorableRanges[0]));
+ while(lo<hi){const uint32_t mid=lo+(hi-lo)/2U;const DefaultIgnorableRange& r=kDefaultIgnorableRanges[mid];
+  if(cp<r.first)hi=mid;else if(cp>r.last)lo=mid+1U;else return true;}
+ return false;
+}
 constexpr bool bidi_format_control(uint32_t cp) noexcept{
  const BidiClass c=bidi_class(cp);
  return c==BidiClass::LRE||c==BidiClass::RLE||c==BidiClass::PDF||
