@@ -18,7 +18,7 @@ size_t numlen(uint32_t num){(void)num;return 0U;}
 size_t strlen(const char* text){
  size_t length=0U;
  if(text==NULL)return 0U;
- while(text[length]!='\\0')++length;
+ while(text[length]!='\0')++length;
  return length;
 }
 void explicit_bzero(void* memory,size_t bytes){
