@@ -59,7 +59,7 @@ for marker in \
   'SOSOS: PASS: Ring 3 input service forwarded USB mouse report' \
   'SOSOS: PASS: Display-only process liveness capability initialized' \
   'SOSOS: PASS: independent Ring 3 Font Service registered with bounded glyph cache' \
-  'SOSOS: PASS: Font Service served its first glyph request over IPC' \
+  'SOSOS: PASS: Font Service served its first Unicode glyph request over IPC' \
   'SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC' \
   'SOSOS: PASS: untrusted Ring 3 process denied display grant and presentation; display metadata remains public' \
   'SOSOS: PASS: dynamic application registered shared surface with Display and Input services' \
