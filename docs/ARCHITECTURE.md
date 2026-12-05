@@ -62,7 +62,7 @@ A small amount of early hardware support may be needed during bootstrap (for exa
 
 ## 4. Language and compilation model
 
-- Kernel and core services: freestanding C++26, compiled with Clang/Clang++ 21 or newer; the required language mode is explicit in every C++ build and host-test target.
+- Kernel and core services: freestanding C++20, compiled with Clang/Clang++ 21 or newer; the required language mode is explicit in every C++ build and host-test target.
 - CPU entry, interrupt stubs, context switching, and other ABI-sensitive routines: Assembly per architecture.
 - No assumption that a hosted C++ standard library or an existing operating system is available.
 - Exceptions, RTTI, global constructors, stack protection, and compiler runtime helpers must be explicitly controlled and supplied where needed.
