@@ -11,15 +11,25 @@ permissions:
 jobs:
   x86_64-bios:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      CLANG: clang-21
+      CLANGXX: clang++-21
+      LD_LLD: ld.lld-21
+      OBJCOPY: llvm-objcopy-21
+      OBJDUMP: llvm-objdump-21
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install build and emulator tools
+      - name: Install LLVM 21, build tools, and emulator
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld llvm binutils make python3 qemu-system-x86
+          sudo apt-get install -y wget lsb-release software-properties-common binutils make python3 qemu-system-x86
+          wget -q https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 21
+          sudo apt-get install -y clang-21 lld-21 llvm-21
 
       - name: Build BIOS disk image
         run: |
@@ -30,13 +40,13 @@ jobs:
         if: always()
         run: |
           if [ -f build/sosos-kernel.elf ]; then
-            llvm-addr2line -e build/sosos-kernel.elf -f -C 0x1093a3 || true
-            llvm-objdump -d --start-address=0x109300 --stop-address=0x109420 build/sosos-kernel.elf || true
+            llvm-addr2line-21 -e build/sosos-kernel.elf -f -C 0x1093a3 || true
+            llvm-objdump-21 -d --start-address=0x109300 --stop-address=0x109420 build/sosos-kernel.elf || true
           fi
           for image in build/init.elf build/console.elf build/input.elf build/display.elf; do
             if [ -f "$image" ]; then
               echo "=== $image ==="
-              llvm-objdump -d "$image" || true
+              llvm-objdump-21 -d "$image" || true
             fi
           done
 
