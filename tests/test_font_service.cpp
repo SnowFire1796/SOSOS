@@ -33,7 +33,22 @@ int main(){using namespace sosos::text;
    if(candidate==cp)return true;if(candidate<cp)low=mid+1U;else high=mid;}
   return false;
  };
- if(!has_glyph(0x0041U)||!has_glyph(0xFE91U)||!has_glyph(0xFEFCU))return 9;
+ if(!has_glyph(0x0041U)||!has_glyph(0xFE91U)||!has_glyph(0xFEFCU)||!has_glyph(0x0020U))return 9;
+ for(uint32_t i=0U;i<ArabicFont_Amiri16.glyphCount;++i){
+  const ArabicGlyph& item=ArabicFont_Amiri16_glyphs[i];
+  if(item.width>32U||item.height>32U||item.xAdvance>64U)return 10;
+  if(i!=0U&&ArabicFont_Amiri16_glyphs[i-1U].codepoint>=item.codepoint)return 11;
+  const uint32_t source_bytes=(static_cast<uint32_t>(item.width)*item.height+1U)/2U;
+  if(item.bitmapIndex>sizeof(ArabicFont_Amiri16_bitmap)||
+     source_bytes>sizeof(ArabicFont_Amiri16_bitmap)-item.bitmapIndex)return 12;
+ }
+ request.header.operation=static_cast<uint16_t>(sosos::font::Operation::Release);
+ request.response_endpoint=0U;request.codepoint=31U;
+ if(!sosos::font::valid_release(request))return 13;
+ request.codepoint=32U;if(sosos::font::valid_release(request))return 14;
+ request.header.operation=static_cast<uint16_t>(sosos::font::Operation::Lookup);
+ request.response_endpoint=1U;request.codepoint=0xD800U;
+ if(sosos::font::valid_lookup(request))return 15;
  std::cout<<"PASS: Amiri16 Latin/Arabic glyph asset, font IPC protocol, and PSF2 parsing\n";
  return EXIT_SUCCESS;
 }
