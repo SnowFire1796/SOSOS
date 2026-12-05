@@ -83,6 +83,7 @@ int main() {
         !is_known_syscall(static_cast<uint64_t>(Syscall::DisplayPresent)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::SharedPin)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::SharedUnpin)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::IdentitySetUser)) ||
         is_known_syscall(kSyscallCount)) {
         return EXIT_FAILURE;
     }

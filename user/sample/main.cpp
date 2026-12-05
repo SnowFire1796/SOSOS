@@ -306,7 +306,13 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   if(address==0U||handle==0U)return 2;
   auto* shared=reinterpret_cast<volatile uint32_t*>(static_cast<uintptr_t>(address));
   shared[0]=0x534F534FU;shared[1]=0x4D323153U;
-  if(sosos::user::shared_revoke(handle).value!=-2)return 3;
+  if(!sosos::user::shared_pin(handle).ok())return 4;
+  shared[2]=0x50494E4EU;
+  for(uint32_t attempt=0U;attempt<1000000U&&shared[3]!=0x52454C53U;++attempt)
+   (void)sosos::user::yield();
+  if(shared[3]!=0x52454C53U)return 5;
+  if(!sosos::user::shared_unpin(handle).ok())return 6;
+  shared[4]=0x554E504EU;
   return 0;
  }
  static constexpr char message[]="SOSOS: PASS: disk-loaded sample application executed\n";

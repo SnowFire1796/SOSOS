@@ -579,7 +579,7 @@ bool shared_memory_smoke_test() noexcept {
   (void)sosos::user::shared_revoke(shared_handle);return false;
  }
  auto* shared=reinterpret_cast<volatile uint32_t*>(static_cast<uintptr_t>(shared_address));
- shared[0]=0U;shared[1]=0U;
+ shared[0]=0U;shared[1]=0U;shared[2]=0U;shared[3]=0U;shared[4]=0U;
  char address_text[24U],handle_text[24U];
  (void)decimal(address_text,shared_address);
  (void)decimal(handle_text,shared_handle);
@@ -598,11 +598,19 @@ bool shared_memory_smoke_test() noexcept {
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
   return false;
  }
+ bool pin_seen=false;
+ for(uint32_t attempt=0U;attempt<100000U;++attempt){
+  if(shared[2]==0x50494E4EU){pin_seen=true;break;}
+  (void)sosos::user::yield();
+ }
+ const bool revoke_blocked=pin_seen&&sosos::user::shared_revoke(shared_handle).value==-2;
+ shared[3]=0x52454C53U;
  const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
  const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(child.value));
- const bool shared_data=shared[0]==0x534F534FU&&shared[1]==0x4D323153U;
+ const bool shared_data=shared[0]==0x534F534FU&&shared[1]==0x4D323153U&&
+  shared[4]==0x554E504EU;
  const bool revoked=sosos::user::shared_revoke(shared_handle).ok();
- return waited.ok()&&reaped.ok()&&reaped.value==0&&shared_data&&revoked;
+ return waited.ok()&&reaped.ok()&&reaped.value==0&&shared_data&&revoke_blocked&&revoked;
 }
 void write_status(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;

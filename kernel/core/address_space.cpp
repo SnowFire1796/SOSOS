@@ -927,6 +927,14 @@ bool address_space_shared_cleanup_process(uint32_t process_id) noexcept {
     for (uint32_t i = 0U; i < kSharedSlots; ++i) {
         SharedSlot& slot = shared_slots[i];
         if (!slot.used) continue;
+        // A terminating process can no longer read its mappings, so retire
+        // its own pins before attempting owner revocation or dropping grants.
+        for(uint32_t pin=0U;pin<8U;++pin){
+            if(slot.pin_pids[pin]==process_id){
+                if(slot.pin_counts[pin]>slot.pin_total)return false;
+                slot.pin_total-=slot.pin_counts[pin];slot.pin_pids[pin]=0U;slot.pin_counts[pin]=0U;
+            }
+        }
         if (slot.owner_pid == process_id) {
             const uint64_t handle = encode_shared(i, slot.generation);
             if (!address_space_shared_revoke(handle, process_id)) return false;
@@ -934,9 +942,6 @@ bool address_space_shared_cleanup_process(uint32_t process_id) noexcept {
         }
         // Grants are PID-scoped capabilities. Reclaim them when a recipient
         // exits so service restarts cannot exhaust the bounded grant table.
-        for(uint32_t pin=0U;pin<8U;++pin){
-            if(slot.pin_pids[pin]==process_id){slot.pin_total-=slot.pin_counts[pin];slot.pin_pids[pin]=0U;slot.pin_counts[pin]=0U;}
-        }
         for (uint32_t grant = 0U; grant < slot.grant_count;) {
             if (slot.grant_pids[grant] != process_id) {
                 ++grant;
