@@ -47,14 +47,15 @@ Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The I
 - [x] Kernel-owned process identities and permission checks enforce LaunchApps/ViewProcesses, supervisor-only raw storage/input/display delegation, per-user filesystem read/write authorization, PID-owned open handles, and sensitive account-database access checks.
 - [x] Graphical login, session creation, password unlock, lock, and logout are integrated. Lock suspends ordinary live tasks for the session UID while retaining the trusted lock-screen controller; logout changes former session processes to the reserved guest identity with zero permissions. Concurrent independent user sessions are not implemented.
 - [x] Task suspension during session lock, including preservation/restoration of Ready/Blocked state and wakeups arriving during suspension; trusted lock-screen controller remains schedulable with zero user permissions.
-- [ ] Concurrent multi-user sessions, account recovery, password reset, and account-administration UI.
+- [x] Host-side offline password reset authorized by an enabled, unlocked administrator with ManageUsers; Argon2id verification and rehashing, hidden confirmation prompts, CSPRNG salt, atomic database replacement, and clearing the target lock flag.
+- [ ] Concurrent multi-user sessions, recovery when administrator credentials are lost, on-device password reset, and account-administration UI.
 - [ ] Full interactive desktop shell, cursor management, application launch lifecycle, account recovery, and recovery UI.
 
 
 ### Offline account provisioning
 Build the host-side provisioner with `make account-provisioner`, then create an account database using an interactive hidden-password prompt and the host OS CSPRNG:
 `build/account-provisioner <username> <admin|standard|guest> build/ACCOUNTS.DB`
-Embed it in the FAT32 image with `make ACCOUNT_DB=build/ACCOUNTS.DB`. The provisioner uses Argon2id v1.3 (64 MiB, 3 passes, one lane) and never accepts a password on the command line. The boot-time FileSystem path validates the supplied database. On-device account creation is available only when the CPU exposes RDRAND; there is no weak fallback.
+Embed it in the FAT32 image with `make ACCOUNT_DB=build/ACCOUNTS.DB`. The provisioner uses Argon2id v1.3 (64 MiB, 3 passes, one lane) and never accepts a password on the command line. An administrator can reset an existing account with `build/account-provisioner reset <admin-user> <target-user> build/ACCOUNTS.DB`; the tool verifies the administrator's current password, prompts twice for the new password, and atomically replaces the database. It clears the target's locked flag but preserves the enabled/disabled state. This is not a recovery path if all administrator credentials are lost. The boot-time FileSystem path validates the supplied database. On-device account creation is available only when the CPU exposes RDRAND; there is no weak fallback.
 
 ## Security and performance requirements
 - Software rendering is the required baseline; GPU acceleration is not claimed.
