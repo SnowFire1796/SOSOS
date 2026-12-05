@@ -69,4 +69,4 @@ Output: build/sosos.img and build/sosos-kernel.elf. See [Development and Test En
 
 ## License
 
-The repository is a private, proprietary development project. No open-source license is granted. All rights are reserved by the project owner unless a separate written license explicitly says otherwise. GitHub visibility does not itself grant rights to use, modify, redistribute, or commercially exploit the source.
+The repository was a private, proprietary development project. No open-source license is granted. All rights are reserved by the project owner unless a separate written license explicitly says otherwise. GitHub visibility does not itself grant rights to use, modify, redistribute, or commercially exploit the source.
