@@ -13,6 +13,19 @@ int decode_string(argon2_context *ctx,const char *str,argon2_type type){
 size_t b64len(uint32_t len){(void)len;return 0U;}
 size_t numlen(uint32_t num){(void)num;return 0U;}
 
+/* Minimal freestanding C runtime primitives required by the upstream Argon2
+ * verifier. Wiping uses volatile stores so the compiler cannot elide it. */
+size_t strlen(const char* text){
+ size_t length=0U;
+ if(text==NULL)return 0U;
+ while(text[length]!='\\0')++length;
+ return length;
+}
+void explicit_bzero(void* memory,size_t bytes){
+ volatile unsigned char* output=(volatile unsigned char*)memory;
+ while(bytes!=0U){*output=0U;++output;--bytes;}
+}
+
 /* Convenience entry points are not used; allocations must flow through the
  * explicit caller-owned Argon2 memory callbacks. */
 void *malloc(size_t size){(void)size;return NULL;}
