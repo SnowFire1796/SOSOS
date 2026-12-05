@@ -39,6 +39,10 @@ int main(){using namespace sosos::text;
  const uint32_t latin_then_yezidi[]={'A',0x10E80U};
  if(!paragraph_rtl_uax9(yezidi_rtl,1U)||
     paragraph_rtl_uax9(latin_then_yezidi,2U))return 30;
+ const uint32_t isolate_rtl_inside_ltr_outside[]={0x2066U,0x05D0U,0x2069U,'A'};
+ const uint32_t isolate_ltr_inside_rtl_outside[]={0x2067U,'A',0x2069U,0x05D0U};
+ if(paragraph_rtl_uax9(isolate_rtl_inside_ltr_outside,4U)||
+    !paragraph_rtl_uax9(isolate_ltr_inside_rtl_outside,4U))return 37;
  if(bidi_class(0x10E80U)!=BidiClass::R||bidi_class(0x1EE00U)!=BidiClass::AL||
     bidi_class(0x0661U)!=BidiClass::AN||bidi_class(0x202AU)!=BidiClass::LRE||
     bidi_class(0x10FFFFU)!=BidiClass::BN)return 16;
