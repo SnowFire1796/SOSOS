@@ -35,6 +35,7 @@ uint64_t parse_handle(const char* text) noexcept {
  return value;
 }
 
+void diagnostic(const char* text) noexcept;
 bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t response,
                uint32_t font_pid,int32_t x,int32_t y,const char* text) noexcept {
  if(text==nullptr||endpoint==0U||response==0U||font_pid==0U)return false;
@@ -47,7 +48,8 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
    static_cast<uint16_t>(sosos::font::Operation::Lookup),request_id,
    static_cast<uint32_t>(sizeof(request)-sizeof(request.header)),0};
   request.response_endpoint=response;request.codepoint=static_cast<uint8_t>(text[i]);
-  if(!sosos::user::ipc_send(endpoint,&request,sizeof(request)).ok())return false;
+  if(i==0U)diagnostic("SOSOS: DEBUG: Display sending first Font Service lookup\n");
+  if(!sosos::user::ipc_send(endpoint,&request,sizeof(request)).ok()){diagnostic("SOSOS: DEBUG: Font Service request send failed\n");return false;}
   sosos::font::GlyphReply glyph{};bool received_glyph=false;
   for(uint32_t attempt=0U;attempt<100000U;++attempt){
    const auto received=sosos::user::ipc_receive_timed(response,&glyph,sizeof(glyph),0U);
@@ -57,18 +59,21 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
       glyph.header.request_id==request_id){received_glyph=true;break;}
    (void)sosos::user::yield();
   }
-  if(!received_glyph||glyph.header.status!=0||glyph.codepoint!=request.codepoint||
+  if(!received_glyph){diagnostic("SOSOS: DEBUG: Font Service lookup timed out\n");return false;}
+  if(glyph.header.status!=0||glyph.codepoint!=request.codepoint){diagnostic("SOSOS: DEBUG: Font Service rejected glyph lookup\n");return false;}
+  if(
      glyph.shared_handle==0U||glyph.width>32U||glyph.height>32U||glyph.stride==0U||
      glyph.stride>16U||glyph.advance>64U||glyph.slot>=32U||
      static_cast<uint32_t>(glyph.stride)*glyph.height>512U||
      glyph.bitmap_offset>16384U||static_cast<uint32_t>(glyph.stride)*glyph.height>16384U-glyph.bitmap_offset)return false;
   sosos::user_abi::SharedInfo info{};
-  if(!sosos::user::shared_info(glyph.shared_handle,&info).ok()||info.owner_pid!=font_pid||info.page_count!=4U)return false;
+  if(!sosos::user::shared_info(glyph.shared_handle,&info).ok()||info.owner_pid!=font_pid||info.page_count!=4U){diagnostic("SOSOS: DEBUG: Font shared-info validation failed\n");return false;}
   if(info.mapping_base==0U){
    if(!sosos::user::shared_map(glyph.shared_handle,0U,cache_base,read_only).ok()||
-      !sosos::user::shared_info(glyph.shared_handle,&info).ok())return false;
+      !sosos::user::shared_info(glyph.shared_handle,&info).ok()){diagnostic("SOSOS: DEBUG: Font shared-cache mapping failed\n");return false;}
   }
-  if(info.mapping_base!=cache_base||!sosos::user::shared_pin(glyph.shared_handle).ok())return false;
+  if(info.mapping_base!=cache_base){diagnostic("SOSOS: DEBUG: Font cache base mismatch\n");return false;}
+  if(!sosos::user::shared_pin(glyph.shared_handle).ok()){diagnostic("SOSOS: DEBUG: Font cache pin failed\n");return false;}
   const auto* bitmap=reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(cache_base+glyph.bitmap_offset));
   for(uint32_t gy=0U;gy<glyph.height;++gy)for(uint32_t gx=0U;gx<glyph.width;++gx){
    const uint8_t packed=bitmap[gy*glyph.stride+gx/2U];

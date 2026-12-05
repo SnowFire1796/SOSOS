@@ -115,16 +115,18 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   alignas(8) sosos::font::LookupRequest request{};uint32_t sender=0U;
   const auto received=sosos::user::ipc_receive_from(requests,&request,sizeof(request),&sender,1000U);
   if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(request))||sender==0U)continue;
+  static bool first_received=false;if(!first_received){log("SOSOS: DEBUG: Font Service received first IPC request\n");first_received=true;}
   if(sosos::font::valid_release(request)){release_slot(request.codepoint,sender);continue;}
-  if(!sosos::font::valid_lookup(request))continue;
+  if(!sosos::font::valid_lookup(request)){if(!first_request)log("SOSOS: DEBUG: Font Service rejected malformed lookup request\n");continue;}
   sosos::font::GlyphReply reply{};reply.header={sosos::service::kProtocolVersion,
    sosos::font::kServiceId,static_cast<uint16_t>(sosos::font::Operation::Lookup),
    request.header.request_id,static_cast<uint32_t>(sizeof(reply)-sizeof(reply.header)),0};
   reply.codepoint=request.codepoint;
   CacheEntry* glyph=nullptr;
-  if(!rasterize(request.codepoint,sender,&glyph)||
-     !sosos::user::shared_grant(cache_handle,sender).ok()){
-   reply.header.status=-1;
+  if(!rasterize(request.codepoint,sender,&glyph)){
+   if(!first_request)log("SOSOS: DEBUG: Font glyph rasterization failed\n");reply.header.status=-1;
+  }else if(!sosos::user::shared_grant(cache_handle,sender).ok()){
+   if(!first_request)log("SOSOS: DEBUG: Font shared grant failed\n");reply.header.status=-1;
   }else{
    if(!first_request){log("SOSOS: PASS: Font Service served its first Unicode glyph request over IPC\n");first_request=true;}
    reply.shared_handle=cache_handle;reply.bitmap_offset=glyph->offset;
