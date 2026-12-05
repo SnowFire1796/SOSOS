@@ -297,19 +297,20 @@ bool user_process_ipc_self_test() noexcept {
  for(uint32_t i=0U;i<sizeof(sos_image::kMagic);++i)
   parent_header.magic[i]=sos_image::kMagic[i];
  parent_header.version=sos_image::kVersion;
- parent_header.header_size=sizeof(sos_image::Header);
+ parent_header.header_size=static_cast<uint16_t>(sizeof(sos_image::Header));
  parent_header.machine=sos_image::kMachineX86_64;
  parent_header.abi_version=sos_image::kAbiVersion;
- parent_header.image_size=sizeof(sos_image::Header)+parent_code_size;
+ const uint32_t parent_text_size=128U+child_size;
+ parent_header.image_size=static_cast<uint32_t>(sizeof(sos_image::Header))+parent_text_size;
  parent_header.entry_offset=0U;
- parent_header.text_offset=sizeof(sos_image::Header);
- parent_header.text_size=parent_code_size;
+ parent_header.text_offset=static_cast<uint32_t>(sizeof(sos_image::Header));
+ parent_header.text_size=parent_text_size;
  parent_header.stack_pages=2U;
  const auto* header_bytes=reinterpret_cast<const uint8_t*>(&parent_header);
  for(uint32_t i=0U;i<sizeof(parent_header);++i)parent_image[i]=header_bytes[i];
  for(uint32_t i=0U;i<parent_code_size;++i)
   parent_image[sizeof(parent_header)+i]=parent_code[i];
- const uint64_t parent_image_size=sizeof(parent_header)+parent_code_size;
+ const uint64_t parent_image_size=sizeof(parent_header)+parent_text_size;
  const ProcessHandle parent_handle=process_spawn_supervisor_sos(
      parent_image,parent_image_size,nullptr,0U,nullptr,0U);
  if(parent_handle==0U){serial_write("SOSOS: FAIL supervisor parent spawn failed\n");return false;}
