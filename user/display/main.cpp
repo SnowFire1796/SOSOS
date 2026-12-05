@@ -17,6 +17,7 @@ struct ClientSlot {
  uint32_t pages;int32_t x;int32_t y;uint32_t z_order;uint64_t mapping_base;uint64_t shared_handle;
  sosos::display::Handle surface;
 };
+sosos::font::RequestIdSequence g_font_request_ids{1U};
 uint32_t pages_for(uint64_t pixels) noexcept {
  if(pixels==0U||pixels>1920ULL*1080ULL)return 0U;
  const uint64_t bytes=pixels*sizeof(uint32_t);
@@ -41,8 +42,9 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
  if(text==nullptr||endpoint==0U||response==0U||font_pid==0U)return false;
  constexpr uint64_t cache_base=64ULL*1024ULL*1024ULL*1024ULL+224ULL*1024ULL*1024ULL;
  constexpr uint64_t read_only=sosos::vmm::kUser|sosos::vmm::kNoExecute;
- int64_t cursor=x;uint32_t request_id=1U;const int64_t baseline=static_cast<int64_t>(y)+20;
+ int64_t cursor=x;const int64_t baseline=static_cast<int64_t>(y)+20;
  for(uint32_t i=0U;text[i]!='\0'&&i<96U;++i){
+  const uint32_t request_id=g_font_request_ids.take();
   sosos::font::LookupRequest request{};
   request.header={sosos::service::kProtocolVersion,sosos::font::kServiceId,
    static_cast<uint16_t>(sosos::font::Operation::Lookup),request_id,
@@ -94,7 +96,7 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
   release.codepoint=glyph.slot;
   const bool released=sosos::user::ipc_send(endpoint,&release,sizeof(release)).ok();
   if(!unpinned||!released)return false;
-  cursor+=glyph.advance;++request_id;if(request_id==0U)request_id=1U;
+  cursor+=glyph.advance;
  }
  return true;
 }
