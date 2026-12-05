@@ -69,8 +69,8 @@ bool load_database(const char* path,sosos::identity::AccountDatabase& database){
  input.seekg(0,std::ios::beg);
  std::array<uint8_t,sosos::identity::kAccountStoreMaxBytes> bytes{};
  input.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(length));
- return input.good()||input.eof()?sosos::identity::decode(bytes.data(),
-  static_cast<uint32_t>(length),&database):false;
+ if(input.gcount()!=static_cast<std::streamsize>(length))return false;
+ return sosos::identity::decode(bytes.data(),static_cast<uint32_t>(length),&database);
 }
 bool write_database_atomic(const char* path,const sosos::identity::AccountDatabase& database){
  using namespace sosos::identity;
