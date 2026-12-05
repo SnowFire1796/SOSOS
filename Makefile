@@ -2,7 +2,7 @@ BUILD_DIR ?= build
 ACCOUNT_DB ?=
 ACCOUNT_DB_ARG := $(if $(strip $(ACCOUNT_DB)),--file ACCOUNTS.DB=$(ACCOUNT_DB),)
 -include $(wildcard $(BUILD_DIR)/*.d)
-CXX_STD ?= c++26
+CXX_STD ?= c++20
 CLANG ?= clang
 CLANGXX ?= clang++
 LD_LLD ?= ld.lld
