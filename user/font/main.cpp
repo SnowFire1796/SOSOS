@@ -95,6 +95,13 @@ bool hello(uint64_t endpoint) noexcept {
  for(uint32_t i=0U;i<100000U;++i){if(sosos::user::ipc_send(endpoint,&h,sizeof(h)).ok())return true;(void)sosos::user::yield();}
  return false;
 }
+bool send_glyph_reply(uint64_t endpoint,const sosos::font::GlyphReply& reply) noexcept{
+ for(uint32_t attempt=0U;attempt<1024U;++attempt){
+  if(sosos::user::ipc_send_timed(endpoint,&reply,sizeof(reply),0U).ok())return true;
+  (void)sosos::user::yield();
+ }
+ return false;
+}
 void release_slot(uint32_t slot,uint32_t sender) noexcept {
  if(slot>=kCacheSlots)return;CacheEntry& entry=cache[slot];
  if(!entry.valid||entry.owner_pid!=sender||entry.references==0U)return;
@@ -137,7 +144,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    reply.advance=glyph->advance;reply.x_offset=glyph->x_offset;reply.y_offset=glyph->y_offset;
    reply.slot=static_cast<uint16_t>(glyph-cache);
   }
-  const auto sent=sosos::user::ipc_send_timed(request.response_endpoint,&reply,sizeof(reply),0U);
-  if(!sent.ok())log("SOSOS: WARN: Font Service could not enqueue glyph reply\\n");
+  const bool sent=send_glyph_reply(request.response_endpoint,reply);
+  if(!sent)log("SOSOS: WARN: Font Service could not enqueue glyph reply\\n");
  }
 }
