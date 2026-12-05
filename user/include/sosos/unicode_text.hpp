@@ -222,7 +222,9 @@ inline bool visual_order_uax9(const uint32_t* cps,uint32_t n,bool rtl,uint32_t* 
  struct OpenBracket{uint32_t index,pair;};struct BracketPair{uint32_t open,close;};
  OpenBracket opens[63U]{};BracketPair pairs[63U]{};uint32_t open_count=0U,pair_count=0U;
  for(uint32_t i=0U;i<n;++i){
-  if(cps[i]==0x2066U||cps[i]==0x2067U||cps[i]==0x2068U||cps[i]==0x2069U){open_count=0U;continue;}
+  const BidiClass source_class=bidi_class(cps[i]);
+  if(cps[i]==0x2066U||cps[i]==0x2067U||cps[i]==0x2068U||
+     cps[i]==0x2069U||source_class==BidiClass::B){open_count=0U;continue;}
   uint32_t pair=0U;uint8_t kind=0U;if(!bidi_bracket(cps[i],&pair,&kind))continue;
   if(kind==1U){if(open_count<63U)opens[open_count++]={i,pair};}
   else{
