@@ -118,9 +118,10 @@ int64_t send_hello(uint64_t manager) noexcept {
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
  int64_t last_error=-1;
  for(uint32_t attempt=0U;attempt<100000U;++attempt){
-  const auto sent=sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello)));
+  const auto sent=sosos::user::ipc_send_timed(manager,&hello,static_cast<uint32_t>(sizeof(hello)),0U);
   if(sent.ok())return 1;
   last_error=sent.value;
+  if(sent.value!=-4)return last_error;
   (void)sosos::user::yield();
  }
  return last_error;
