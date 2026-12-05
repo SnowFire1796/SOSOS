@@ -175,10 +175,13 @@ bool fs_test_fail(const char* stage) noexcept {
 
 bool initialize_authentication_memory() noexcept {
  const auto created=sosos::user::shared_create(kAuthScratchPages);
- if(!created.ok()||created.value==0)return false;
+ if(!created.ok()||created.value==0){
+  write_status("SOSOS: WARN: Argon2id shared scratch allocation failed\\n");return false;
+ }
  g_auth_scratch_handle=static_cast<uint64_t>(created.value);
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
  if(!sosos::user::shared_map(g_auth_scratch_handle,0U,kAuthScratchBase,permissions).ok()){
+  write_status("SOSOS: WARN: Argon2id shared scratch mapping failed\\n");
   (void)sosos::user::shared_revoke(g_auth_scratch_handle);g_auth_scratch_handle=0U;return false;
  }
  auto* bytes=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(kAuthScratchBase));
