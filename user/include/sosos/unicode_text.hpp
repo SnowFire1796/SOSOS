@@ -148,6 +148,12 @@ inline bool grapheme_break_before(const uint32_t* cps,uint32_t count,uint32_t i)
  }
  return true; // GB999
 }
+constexpr bool bidi_format_control(uint32_t cp) noexcept{
+ const BidiClass c=bidi_class(cp);
+ return c==BidiClass::LRE||c==BidiClass::RLE||c==BidiClass::PDF||
+        c==BidiClass::LRO||c==BidiClass::RLO||c==BidiClass::BN||
+        c==BidiClass::LRI||c==BidiClass::RLI||c==BidiClass::FSI||c==BidiClass::PDI;
+}
 inline bool bidi_bracket(uint32_t cp,uint32_t* pair,uint8_t* type) noexcept{
  if(pair==nullptr||type==nullptr)return false;
  uint32_t lo=0U,hi=static_cast<uint32_t>(sizeof(kBidiBrackets)/sizeof(kBidiBrackets[0]));
