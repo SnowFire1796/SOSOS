@@ -147,7 +147,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   static_cast<uint16_t>(sosos::service::Operation::Hello),0xD35U,0U,0};
  if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())return 24;
  if(!sosos::user::ipc_transfer(response_endpoint,init_pid,1U).ok())return 24;
- diagnostic("SOSOS: PASS: graphical login surface registered with Display and Input services\n");
+ diagnostic("SOSOS: PASS: dynamic application registered shared surface with Display and Input services\n");
  for(;;){
   alignas(8) uint8_t packet[64U]{};
   const auto received=sosos::user::ipc_receive_timed(response_endpoint,packet,sizeof(packet),0U);
@@ -221,7 +221,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       if(!receive_display_reply(response_endpoint,5U,&display_ack)||display_ack.status!=0)return 28;
       if(pending_secret_handle!=0U)(void)sosos::user::shared_revoke(pending_secret_handle);
       (void)sosos::user::shared_revoke(shared_handle);
-      diagnostic("SOSOS: PASS: login client detached surfaces and revoked shared memory\n");
+      diagnostic("SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory\n");
       return 0;
      }
      if((key=='l'||key=='L')&&login_success&&!session_pending){
