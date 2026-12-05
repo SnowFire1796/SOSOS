@@ -18,6 +18,7 @@ struct ClientSlot {
  sosos::display::Handle surface;
 };
 sosos::font::RequestIdSequence g_font_request_ids{1U};
+bool g_font_first_lookup_logged=false;
 uint32_t pages_for(uint64_t pixels) noexcept {
  if(pixels==0U||pixels>1920ULL*1080ULL)return 0U;
  const uint64_t bytes=pixels*sizeof(uint32_t);
@@ -53,7 +54,7 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
    static_cast<uint16_t>(sosos::font::Operation::Lookup),request_id,
    static_cast<uint32_t>(sizeof(request)-sizeof(request.header)),0};
   request.response_endpoint=response;request.codepoint=static_cast<uint8_t>(text[i]);
-  if(i==0U)diagnostic("SOSOS: DEBUG: Display sending first Font Service lookup\n");
+  if(i==0U&&!g_font_first_lookup_logged){diagnostic("SOSOS: DEBUG: Display sending first Font Service lookup\n");g_font_first_lookup_logged=true;}
   if(!send_font_message(endpoint,request)){diagnostic("SOSOS: WARN: Font Service request queue unavailable\n");return false;}
   sosos::font::GlyphReply glyph{};bool received_glyph=false;
   // A blocking timed receive yields the CPU to the Font Service instead of
