@@ -16,7 +16,7 @@
 //   This header is a bitmap rendering of that font and inherits the same licence.
 // ----------------------------------------------------------------------------
 #pragma once
-#include "../ArabicFont.h"
+#include "ArabicFont.h"
 
 static const uint8_t ArabicFont_Amiri16_bitmap[] AR_PROGMEM = {
   0x1E, 0x04, 0xF0, 0x3F, 0x02, 0xF0, 0x1E, 0x00, 0xC0, 0x0A, 0x00, 0x80, 0x01, 0x08, 0x50, 0xC8,

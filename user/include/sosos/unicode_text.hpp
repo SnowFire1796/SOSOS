@@ -125,7 +125,7 @@ inline bool visual_order_uax9(const uint32_t* cps,uint32_t n,bool rtl,uint32_t* 
  for(uint32_t i=0U;i<n;++i){const BidiClass c=bidi_class(cps[i]);const Status cur=stack[top];levels[i]=cur.level;order[i]=i;types[i]=c;
   if(c==BidiClass::RLE||c==BidiClass::RLO||c==BidiClass::LRE||c==BidiClass::LRO){
    types[i]=BidiClass::BN;const uint8_t lev=(c==BidiClass::RLE||c==BidiClass::RLO)?static_cast<uint8_t>((cur.level+1U)|1U):static_cast<uint8_t>((cur.level+2U)&~1U);
-   if(oi==0U&&oe==0U&&lev<=125U&&top<125U)stack[++top]={lev,c==BidiClass::RLO?-1:(c==BidiClass::LRO?1:0),false};else if(oi==0U)++oe;continue;}
+   if(oi==0U&&oe==0U&&lev<=125U&&top<125U)stack[++top]={lev,static_cast<int8_t>(c==BidiClass::RLO?-1:(c==BidiClass::LRO?1:0)),false};else if(oi==0U)++oe;continue;}
   if(c==BidiClass::PDF){types[i]=BidiClass::BN;if(oi==0U){if(oe!=0U)--oe;else if(top!=0U&&!stack[top].isolate)--top;}continue;}
   if(c==BidiClass::LRI||c==BidiClass::RLI||c==BidiClass::FSI){
    types[i]=BidiClass::ON;const BidiClass d=c==BidiClass::LRI?BidiClass::L:(c==BidiClass::RLI?BidiClass::R:fsi_direction(cps,n,i,(cur.level&1U)!=0U));
