@@ -45,7 +45,7 @@ inline void accessibility_emit(WidgetTree& tree,AccessibilityEventType type,uint
  event.widget_id=id;event.type=type;
  const WidgetNode* node=find_widget(tree,id);
  if(node!=nullptr){event.role=node->accessibility_role;event.state=node->accessibility_state;}
- if(text!=nullptr){uint32_t i=0U;while(i<sizeof(event.text)-1U&&text[i]!='\\0'){event.text[i]=text[i];++i;}event.text[i]='\\0';}
+ if(text!=nullptr){uint32_t i=0U;while(i<sizeof(event.text)-1U&&text[i]!='\0'){event.text[i]=text[i];++i;}event.text[i]='\0';}
  q.events[tail]=event;++q.count;
 }
 inline bool attach_accessibility_queue(WidgetTree* tree,AccessibilityQueue* queue) noexcept {
@@ -166,7 +166,7 @@ inline bool is_descendant(const WidgetTree& tree,uint32_t candidate,uint32_t anc
  return false;
 }
 inline void clear_inactive_targets(WidgetTree& tree,uint32_t id) noexcept {
- if(is_descendant(tree,tree.focused,id))tree.focused=0U;
+ if(is_descendant(tree,tree.focused,id)){tree.focused=0U;accessibility_emit(tree,AccessibilityEventType::FocusChanged,0U,nullptr);}
  if(is_descendant(tree,tree.pointer_capture,id))tree.pointer_capture=0U;
 }
 inline bool set_widget_visible(WidgetTree* tree,uint32_t id,bool visible) noexcept {
