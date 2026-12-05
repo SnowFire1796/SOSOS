@@ -34,8 +34,8 @@ sosos::identity::Session g_session{};
 sosos::identity::AccountRecord g_session_account{};
 uint64_t g_next_session_id=1U,g_session_tick=0U;
 constexpr uint64_t kAuthScratchBase=64ULL*1024ULL*1024ULL*1024ULL+256ULL*1024ULL*1024ULL;
-constexpr uint32_t kAuthScratchPages=16384U;
-constexpr uint64_t kAuthScratchBytes=64ULL*1024ULL*1024ULL;
+constexpr uint32_t kAuthScratchPages=6144U;
+constexpr uint64_t kAuthScratchBytes=24ULL*1024ULL*1024ULL;
 uint64_t g_auth_scratch_handle=0U;
 uint32_t decimal(char* output,uint64_t value) noexcept {
  char reverse[24];uint32_t count=0U;
