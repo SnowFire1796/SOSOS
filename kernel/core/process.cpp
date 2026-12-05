@@ -251,6 +251,9 @@ bool process_run(ProcessHandle handle) noexcept {
   if(!decode(handle,&index,&process)||process->exited)return false;
   generation=process->generation;space=process->address_space;
   entry_point=process->entry_point;user_stack_pointer=process->user_stack_pointer;
+  serial_write("SOSOS: DEBUG: process_run pid=");serial_write_hex(process->process_id);
+  serial_write(" entry=");serial_write_hex(entry_point);
+  serial_write(" stack=");serial_write_hex(user_stack_pointer);serial_write("\n");
   process->exit_code=-1;
  }
  const uint64_t old_rsp0=tss_rsp0();
@@ -691,7 +694,10 @@ void process_request_exit(InterruptFrame* frame,int64_t code) noexcept {
  InterruptGuard guard;
  if(frame==nullptr||current_slot==kNoCurrentProcess||current_slot>=process_capacity)return;
  ProcessSlot& process=processes[current_slot];
- process.exit_code=code;frame->rip=reinterpret_cast<uint64_t>(&sosos_user_exit_stub);
+ process.exit_code=code;
+ serial_write("SOSOS: DEBUG: process exit pid=");serial_write_hex(process.process_id);
+ serial_write(" code=");serial_write_hex(static_cast<uint64_t>(code));serial_write("\n");
+ frame->rip=reinterpret_cast<uint64_t>(&sosos_user_exit_stub);
  frame->cs=kKernelCodeSelector;frame->ss=kKernelDataSelector;frame->rsp=tss_rsp0();
  frame->rflags=0x202U;frame->rax=static_cast<uint64_t>(code);
 }
