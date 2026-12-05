@@ -713,7 +713,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  if(!shared_memory_smoke_test()){
   write_status("SOSOS: FAIL: cross-process shared-memory grant/revoke test\n");return 60;
  }
- write_status("SOSOS: PASS: owner-scoped shared memory, child mapping, child write, denied revoke, and teardown\n");
+ write_status("SOSOS: PASS: owner-scoped shared memory, child mapping, pin-protected read, denied revoke while pinned, unpin, and teardown\n");
  while(!start_service(&input,sosos_input_service_start,static_cast<uint32_t>(input_end-input_start),
        "input","SERVICE=input",static_cast<uint16_t>(sosos::service::Service::Input),static_cast<uint64_t>(manager.value),
        static_cast<uint64_t>(events.value),kSendRight,static_cast<uint64_t>(input_control.value),kReceiveRight,&registry)){
