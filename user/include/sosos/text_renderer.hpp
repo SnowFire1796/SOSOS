@@ -20,6 +20,7 @@ inline bool draw_utf8(render::Surface& target,const FontFace& font,int32_t x,int
  int64_t cursor=x;int64_t mark_anchor=x;bool drew=false;
  for(uint32_t visual=0U;visual<shaped_count;++visual){
   const uint32_t raw_cp=shaped[order[visual]];
+  if(bidi_format_control(raw_cp))continue; // Formatting controls affect layout, not glyph output.
   const uint32_t cp=(levels[order[visual]]&1U)!=0U?mirrored_codepoint(raw_cp):raw_cp;GlyphBitmap glyph{};
   if(!font.lookup(font.context,cp,&glyph)||glyph.alpha==nullptr||glyph.width==0U||
      glyph.height==0U||glyph.stride==0U||glyph.advance>4096U)return false;
