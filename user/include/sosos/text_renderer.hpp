@@ -13,11 +13,13 @@ inline bool draw_utf8(render::Surface& target,const FontFace& font,int32_t x,int
   if(decoded.bytes==0U||count==1024U)return false;
   codepoints[count++]=decoded.codepoint;offset+=decoded.bytes;
  }
+ uint32_t shaped[1024U]{};uint32_t shaped_count=0U;
+ if(!shape_arabic(codepoints,count,shaped,1024U,&shaped_count))return false;
  uint32_t order[1024U]{};uint8_t levels[1024U]{};
- if(!visual_order(codepoints,count,force_rtl||paragraph_rtl(codepoints,count),order,levels))return false;
+ if(!visual_order(shaped,shaped_count,force_rtl||paragraph_rtl(shaped,shaped_count),order,levels))return false;
  int64_t cursor=x;int64_t mark_anchor=x;bool drew=false;
- for(uint32_t visual=0U;visual<count;++visual){
-  const uint32_t cp=codepoints[order[visual]];GlyphBitmap glyph{};
+ for(uint32_t visual=0U;visual<shaped_count;++visual){
+  const uint32_t cp=shaped[order[visual]];GlyphBitmap glyph{};
   if(!font.lookup(font.context,cp,&glyph)||glyph.alpha==nullptr||glyph.width==0U||
      glyph.height==0U||glyph.stride==0U||glyph.advance>4096U)return false;
   const bool mark=combining(cp);const int64_t origin=mark?mark_anchor:cursor;
