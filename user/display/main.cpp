@@ -133,9 +133,9 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Reserve)&&
      received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayReserve))){
    sosos::desktop::DisplayReserve request{};for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
-   const uint64_t pixels=static_cast<uint64_t>(request.stride)*request.height;
-   const uint64_t bytes=pixels*sizeof(uint32_t);
-   const uint32_t required_pages=pages_for(pixels);
+   const uint64_t requested_pixels=static_cast<uint64_t>(request.stride)*request.height;
+   const uint64_t bytes=requested_pixels*sizeof(uint32_t);
+   const uint32_t required_pages=pages_for(requested_pixels);
    uint32_t slot=0U;while(slot<sosos::desktop::kMaxClients&&slots[slot].reserved)++slot;
    const auto owner_alive=sosos::user::process_alive(sender);
    const bool alive=owner_alive.ok()&&owner_alive.value==1;
