@@ -40,7 +40,7 @@ const ArabicGlyph* find_glyph(uint32_t cp) noexcept {
 }
 const ArabicGlyph* resolve_glyph(uint32_t cp) noexcept {
  const ArabicGlyph* glyph=find_glyph(cp);if(glyph!=nullptr)return glyph;
- const sosos::unicode::ArabicForms* forms=sosos::unicode::arabic_forms(cp);
+ const sosos::text::ArabicForms* forms=sosos::text::arabic_forms(cp);
  if(forms!=nullptr&&forms->isolated!=0U){glyph=find_glyph(forms->isolated);if(glyph!=nullptr)return glyph;}
  return find_glyph(0x003FU);
 }

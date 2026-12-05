@@ -138,7 +138,7 @@ test-argon2-verify: $(BUILD_DIR)/test-argon2-verify
 	$(BUILD_DIR)/test-argon2-verify
 
 $(BUILD_DIR)/test-unicode-text: tests/test_unicode_text.cpp user/include/sosos/unicode_text.hpp | $(BUILD_DIR)
-	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Iuser/include $< -o $@
+	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Iuser/include -Ithird_party/amiri $< -o $@
 test-unicode-text: $(BUILD_DIR)/test-unicode-text
 	$(BUILD_DIR)/test-unicode-text
 
