@@ -3,7 +3,6 @@
 // Generated from Unicode 17.0.0 UCD files:
 // DerivedBidiClass.txt, BidiBrackets.txt, and BidiMirroring.txt.
 // Unicode data is distributed under the Unicode License v3.
-namespace sosos::text {
 struct BidiRange { uint32_t first,last; BidiClass value; };
 inline constexpr BidiRange kBidiRanges[] = {
  {0x0U,0x8U,BidiClass::BN},
@@ -1836,5 +1835,4 @@ inline constexpr BidiMirror kBidiMirrors[] = {
  {0xFF62U,0xFF63U},
  {0xFF63U,0xFF62U}
 };
-}
 #endif
