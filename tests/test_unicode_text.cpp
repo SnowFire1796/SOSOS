@@ -80,12 +80,18 @@ int main(){using namespace sosos::text;
  const uint32_t marked_lam_alef[]={0x0628U,0x0644U,0x064EU,0x0627U};
  if(!shape_arabic(marked_lam_alef,4U,shaped,8U,&shaped_count)||shaped_count!=3U||
     shaped[1U]!=0xFEFCU||shaped[2U]!=0x064EU)return 15;
+ uint32_t grapheme_case_index=0U;
  for(const GraphemeConformanceCase& test:kGraphemeConformanceCases){
   const uint32_t* sequence=kGraphemeConformanceCodepoints+test.offset;
   for(uint32_t i=1U;i<test.count;++i){
    const bool expected=(test.break_mask&(1U<<(i-1U)))!=0U;
-   if(grapheme_break_before(sequence,test.count,i)!=expected)return 29;
+   if(grapheme_break_before(sequence,test.count,i)!=expected){
+    std::cerr<<"GraphemeBreakTest failure: case "<<grapheme_case_index
+             <<", boundary "<<i<<", expected "<<expected<<"\n";
+    return 29;
+   }
   }
+  ++grapheme_case_index;
  }
  std::cout<<"PASS: UTF-8, Arabic shaping, Unicode 17 bidi data, N0, mirroring, all official UAX #29 grapheme vectors, embeddings and isolates\n";
  return EXIT_SUCCESS;
