@@ -113,7 +113,7 @@ bool reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t stat
  return sosos::user::ipc_send(endpoint,&response,static_cast<uint32_t>(sizeof(response))).ok();
 }
 int64_t send_hello(uint64_t manager) noexcept {
- const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
+ sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::Display),
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
  int64_t last_error=-1;
