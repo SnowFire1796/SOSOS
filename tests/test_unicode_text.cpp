@@ -43,7 +43,9 @@ int main(){using namespace sosos::text;
     bidi_class(0x0661U)!=BidiClass::AN||bidi_class(0x202AU)!=BidiClass::LRE||
     bidi_class(0x10FFFFU)!=BidiClass::BN)return 16;
  if(!bidi_format_control(0x202AU)||!bidi_format_control(0x2066U)||
-    !bidi_format_control(0x00ADU)||bidi_format_control('A'))return 32;
+    !bidi_format_control(0x00ADU)||bidi_format_control('A')||
+    !default_ignorable(0x200EU)||!default_ignorable(0xFE0FU)||
+    !default_ignorable(0x200DU)||default_ignorable('A'))return 32;
  if(mirrored_codepoint(0x0F3AU)!=0x0F3BU||
     mirrored_codepoint(0x2208U)!=0x220BU||
     mirrored_codepoint(0x2A2BU)!=0x2A2CU)return 17;
