@@ -66,7 +66,7 @@ $(BUILD_DIR)/display.elf: $(BUILD_DIR)/display.o $(BUILD_DIR)/user_crt0.o $(BUIL
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/display.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
 $(BUILD_DIR)/display.sos: $(BUILD_DIR)/display.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@ --stack-pages=8
-$(BUILD_DIR)/font.o: user/font/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/font_service_protocol.hpp user/include/sosos/software_renderer.hpp user/include/sosos/unicode_text.hpp kernel/include/sosos/vmm_paging.hpp third_party/amiri/ArabicFont_Amiri16.h third_party/amiri/ArabicFont.h | $(BUILD_DIR)
+$(BUILD_DIR)/font.o: user/font/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/font_service_protocol.hpp user/include/sosos/software_renderer.hpp user/include/sosos/unicode_text.hpp user/include/sosos/unicode_bidi_data.hpp user/include/sosos/unicode_grapheme_data.hpp kernel/include/sosos/vmm_paging.hpp third_party/amiri/ArabicFont_Amiri16.h third_party/amiri/ArabicFont.h | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/font.elf: $(BUILD_DIR)/font.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/font.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
@@ -142,7 +142,7 @@ $(BUILD_DIR)/test-unicode-text: tests/test_unicode_text.cpp tests/unicode_graphe
 test-unicode-text: $(BUILD_DIR)/test-unicode-text
 	$(BUILD_DIR)/test-unicode-text
 
-$(BUILD_DIR)/test-font-service: tests/test_font_service.cpp third_party/amiri/ArabicFont_Amiri16.h third_party/amiri/ArabicFont.h user/include/sosos/font_service_protocol.hpp user/include/sosos/psf2_font.hpp user/include/sosos/text_renderer.hpp user/include/sosos/unicode_text.hpp user/include/sosos/software_renderer.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/test-font-service: tests/test_font_service.cpp third_party/amiri/ArabicFont_Amiri16.h third_party/amiri/ArabicFont.h user/include/sosos/font_service_protocol.hpp user/include/sosos/psf2_font.hpp user/include/sosos/text_renderer.hpp user/include/sosos/unicode_text.hpp user/include/sosos/unicode_bidi_data.hpp user/include/sosos/unicode_grapheme_data.hpp user/include/sosos/software_renderer.hpp | $(BUILD_DIR)
 	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Iuser/include -Ithird_party/amiri $< -o $@
 test-font-service: $(BUILD_DIR)/test-font-service
 	$(BUILD_DIR)/test-font-service
