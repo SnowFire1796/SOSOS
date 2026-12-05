@@ -186,7 +186,6 @@ bool initialize_authentication_memory() noexcept {
  }
  auto* bytes=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(kAuthScratchBase));
  for(uint64_t i=0U;i<kAuthScratchBytes;++i)bytes[i]=0U;
- write_status("SOSOS: PASS: Argon2id verifier scratch reserved in isolated shared memory\n");
  return true;
 }
 struct Argon2VerifyContext { uint8_t* scratch;size_t capacity; };
