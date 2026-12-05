@@ -120,7 +120,8 @@ public:
  bool create_file(const char* path) noexcept { return create_entry(path,0x20U); }
  bool create_directory(const char* path) noexcept {
   uint32_t parent=0U;char name[11U];
-  if(!resolve_parent(path,&parent,name)||entry_exists(parent,name))return false;
+  bool exists=false;
+  if(!resolve_parent(path,&parent,name)||!entry_exists(parent,name,&exists)||exists)return false;
   const uint32_t cluster=allocate_cluster();if(cluster==0U)return false;
   uint32_t lba=0U;if(!cluster_lba(geometry_,cluster,&lba)){(void)set_fat_entry(cluster,0U);return false;}
   uint8_t zero[kSectorBytes]{};
