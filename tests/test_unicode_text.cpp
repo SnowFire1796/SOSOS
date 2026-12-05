@@ -26,7 +26,7 @@ int main(){using namespace sosos::text;
  if(!shape_arabic(lam_alef_joined,3U,shaped,8U,&shaped_count)||shaped_count!=2U||
     shaped[0]!=0xFE91U||shaped[1]!=0xFEFCU)return 11;
  const uint32_t isolate_text[]={0x05D0U,0x2066U,'A','1',0x2069U,0x05D1U};
- uint32_t bidi_order[8U]{};uint8_t bidi_levels[8U]{};
+ uint32_t bidi_order[32U]{};uint8_t bidi_levels[32U]{};
  if(!visual_order_uax9(isolate_text,6U,true,bidi_order,bidi_levels)||
     (bidi_levels[2U]&1U)!=0U||(bidi_levels[5U]&1U)==0U)return 12;
  const uint32_t embedded_text[]={0x05D0U,0x202BU,'A','B',0x202CU,0x05D1U};
