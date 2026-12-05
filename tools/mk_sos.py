@@ -12,9 +12,9 @@ import sys
 
 HEADER = struct.Struct("<8sHHHHIIIIIIIIIIH6s")
 MAGIC = b"SOSOS\0\0\0"
-MAX_IMAGE = 131072
+MAX_IMAGE = 262144
 MAX_TEXT = 16 * 4096
-MAX_RODATA = 24 * 4096
+MAX_RODATA = 32 * 4096
 MAX_DATA_BSS = 16 * 4096
 SHT_PROGBITS = 1
 SHT_NOBITS = 8
@@ -151,7 +151,7 @@ def package(data: bytes, stack_pages: int = 2) -> bytes:
     data_offset = cursor if initialized else 0
     cursor += len(initialized)
     if cursor > MAX_IMAGE:
-        raise ValueError("packed image exceeds 128 KiB")
+        raise ValueError("packed image exceeds 256 KiB")
 
     header = HEADER.pack(MAGIC, 1, HEADER.size, 0x3E, 0, 1, cursor,
                          entry - text_address, text_offset, len(text),
