@@ -262,9 +262,12 @@ inline bool visual_order_uax9(const uint32_t* cps,uint32_t n,bool rtl,uint32_t* 
  uint8_t max=0U,minodd=0xFFU;for(uint32_t i=0U;i<n;++i){if(levels[i]>max)max=levels[i];if((levels[i]&1U)!=0U&&levels[i]<minodd)minodd=levels[i];}
  if(minodd!=0xFFU)for(int32_t lev=max;lev>=static_cast<int32_t>(minodd);--lev){uint32_t i=0U;while(i<n){while(i<n&&levels[order[i]]<lev)++i;const uint32_t start=i;while(i<n&&levels[order[i]]>=lev)++i;
   if(i>start)for(uint32_t l=start,r=i-1U;l<r;++l,--r){const uint32_t tmp=order[l];order[l]=order[r];order[r]=tmp;}}}
- struct Cluster{uint32_t start,end,pos;};Cluster clusters[1024U]{};uint32_t cc=0U;
- for(uint32_t i=0U;i<n;){const uint32_t start=i++;while(i<n&&!grapheme_break_before(cps,n,i))++i;clusters[cc++]={start,i,0U};}
- for(uint32_t c=0U;c<cc;++c){uint32_t p=0U;while(p<n&&order[p]!=clusters[c].start)++p;clusters[c].pos=p;}
+ // Input is capped at 1024 scalars, so 16-bit indices halve this
+ // temporary cluster map without truncation and keep Ring 3 stack use bounded.
+ struct Cluster{uint16_t start,end,pos;};Cluster clusters[1024U]{};uint32_t cc=0U;
+ for(uint32_t i=0U;i<n;){const uint32_t start=i++;while(i<n&&!grapheme_break_before(cps,n,i))++i;
+  clusters[cc++]={static_cast<uint16_t>(start),static_cast<uint16_t>(i),0U};}
+ for(uint32_t c=0U;c<cc;++c){uint32_t p=0U;while(p<n&&order[p]!=clusters[c].start)++p;clusters[c].pos=static_cast<uint16_t>(p);}
  for(uint32_t i=1U;i<cc;++i){const Cluster v=clusters[i];uint32_t j=i;while(j>0U&&clusters[j-1U].pos>v.pos){clusters[j]=clusters[j-1U];--j;}clusters[j]=v;}
  uint32_t out=0U;for(uint32_t c=0U;c<cc;++c)for(uint32_t j=clusters[c].start;j<clusters[c].end;++j)order[out++]=j;
  return out==n;
