@@ -87,11 +87,66 @@ inline bool visual_order(const uint32_t* cps,uint32_t count,bool base_rtl,
 
 enum class BidiClass:uint8_t{L,R,AL,EN,AN,NSM,WS,ON,BN,LRE,RLE,PDF,LRO,RLO,LRI,RLI,FSI,PDI,B,S,ES,ET,CS};
 #include "sosos/unicode_bidi_data.hpp"
+#include "sosos/unicode_grapheme_data.hpp"
 constexpr BidiClass bidi_class(uint32_t c) noexcept{
  uint32_t lo=0U,hi=static_cast<uint32_t>(sizeof(kBidiRanges)/sizeof(kBidiRanges[0]));
  while(lo<hi){const uint32_t mid=lo+(hi-lo)/2U;const BidiRange& r=kBidiRanges[mid];
   if(c<r.first)hi=mid;else if(c>r.last)lo=mid+1U;else return r.value;}
  return BidiClass::L;
+}
+constexpr GraphemeBreak grapheme_property(uint32_t cp) noexcept{
+ uint32_t lo=0U,hi=static_cast<uint32_t>(sizeof(kGraphemeRanges)/sizeof(kGraphemeRanges[0]));
+ while(lo<hi){const uint32_t mid=lo+(hi-lo)/2U;const GraphemeRange& r=kGraphemeRanges[mid];
+  if(cp<r.first)hi=mid;else if(cp>r.last)lo=mid+1U;else return r.value;}
+ return GraphemeBreak::Other;
+}
+constexpr IndicConjunctBreak indic_conjunct_property(uint32_t cp) noexcept{
+ uint32_t lo=0U,hi=static_cast<uint32_t>(sizeof(kIndicConjunctRanges)/sizeof(kIndicConjunctRanges[0]));
+ while(lo<hi){const uint32_t mid=lo+(hi-lo)/2U;const IndicConjunctRange& r=kIndicConjunctRanges[mid];
+  if(cp<r.first)hi=mid;else if(cp>r.last)lo=mid+1U;else return r.value;}
+ return IndicConjunctBreak::None;
+}
+constexpr bool extended_pictographic(uint32_t cp) noexcept{
+ uint32_t lo=0U,hi=static_cast<uint32_t>(sizeof(kExtendedPictographicRanges)/sizeof(kExtendedPictographicRanges[0]));
+ while(lo<hi){const uint32_t mid=lo+(hi-lo)/2U;const auto& r=kExtendedPictographicRanges[mid];
+  if(cp<r.first)hi=mid;else if(cp>r.last)lo=mid+1U;else return true;}
+ return false;
+}
+// UAX #29 extended grapheme-cluster boundary rules GB3–GB13/GB999.
+inline bool grapheme_break_before(const uint32_t* cps,uint32_t count,uint32_t i) noexcept{
+ if(cps==nullptr||i==0U||i>=count)return true;
+ const GraphemeBreak a=grapheme_property(cps[i-1U]),b=grapheme_property(cps[i]);
+ if(a==GraphemeBreak::CR&&b==GraphemeBreak::LF)return false; // GB3
+ if(a==GraphemeBreak::Control||a==GraphemeBreak::CR||a==GraphemeBreak::LF)return true; // GB4
+ if(b==GraphemeBreak::Control||b==GraphemeBreak::CR||b==GraphemeBreak::LF)return true; // GB5
+ if(a==GraphemeBreak::L&&(b==GraphemeBreak::L||b==GraphemeBreak::V||
+    b==GraphemeBreak::LV||b==GraphemeBreak::LVT))return false; // GB6
+ if((a==GraphemeBreak::LV||a==GraphemeBreak::V)&&
+    (b==GraphemeBreak::V||b==GraphemeBreak::T))return false; // GB7
+ if((a==GraphemeBreak::LVT||a==GraphemeBreak::T)&&b==GraphemeBreak::T)return false; // GB8
+ if(b==GraphemeBreak::Extend||b==GraphemeBreak::ZWJ)return false; // GB9
+ if(b==GraphemeBreak::SpacingMark)return false; // GB9a
+ if(a==GraphemeBreak::Prepend)return false; // GB9b
+ if(indic_conjunct_property(cps[i])==IndicConjunctBreak::Consonant){ // GB9c
+  uint32_t j=i;bool linker=false;
+  while(j>0U){const IndicConjunctBreak p=indic_conjunct_property(cps[j-1U]);
+   if(p==IndicConjunctBreak::Extend||p==IndicConjunctBreak::Linker){
+    if(p==IndicConjunctBreak::Linker)linker=true;--j;continue;}
+   if(p==IndicConjunctBreak::Consonant&&linker)return false;
+   break;
+  }
+ }
+ if(extended_pictographic(cps[i])&&a==GraphemeBreak::ZWJ){ // GB11
+  uint32_t j=i-1U;
+  while(j>0U&&grapheme_property(cps[j-1U])==GraphemeBreak::Extend)--j;
+  if(j>0U&&extended_pictographic(cps[j-1U]))return false;
+ }
+ if(a==GraphemeBreak::RegionalIndicator&&b==GraphemeBreak::RegionalIndicator){ // GB12/GB13
+  uint32_t count_ri=0U,j=i;
+  while(j>0U&&grapheme_property(cps[j-1U])==GraphemeBreak::RegionalIndicator){++count_ri;--j;}
+  if((count_ri&1U)!=0U)return false;
+ }
+ return true; // GB999
 }
 inline bool bidi_bracket(uint32_t cp,uint32_t* pair,uint8_t* type) noexcept{
  if(pair==nullptr||type==nullptr)return false;
@@ -201,7 +256,7 @@ inline bool visual_order_uax9(const uint32_t* cps,uint32_t n,bool rtl,uint32_t* 
  if(minodd!=0xFFU)for(int32_t lev=max;lev>=static_cast<int32_t>(minodd);--lev){uint32_t i=0U;while(i<n){while(i<n&&levels[order[i]]<lev)++i;const uint32_t start=i;while(i<n&&levels[order[i]]>=lev)++i;
   if(i>start)for(uint32_t l=start,r=i-1U;l<r;++l,--r){const uint32_t tmp=order[l];order[l]=order[r];order[r]=tmp;}}}
  struct Cluster{uint32_t start,end,pos;};Cluster clusters[1024U]{};uint32_t cc=0U;
- for(uint32_t i=0U;i<n;){const uint32_t start=i++;while(i<n&&combining(cps[i]))++i;clusters[cc++]={start,i,0U};}
+ for(uint32_t i=0U;i<n;){const uint32_t start=i++;while(i<n&&!grapheme_break_before(cps,n,i))++i;clusters[cc++]={start,i,0U};}
  for(uint32_t c=0U;c<cc;++c){uint32_t p=0U;while(p<n&&order[p]!=clusters[c].start)++p;clusters[c].pos=p;}
  for(uint32_t i=1U;i<cc;++i){const Cluster v=clusters[i];uint32_t j=i;while(j>0U&&clusters[j-1U].pos>v.pos){clusters[j]=clusters[j-1U];--j;}clusters[j]=v;}
  uint32_t out=0U;for(uint32_t c=0U;c<cc;++c)for(uint32_t j=clusters[c].start;j<clusters[c].end;++j)order[out++]=j;
