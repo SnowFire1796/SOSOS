@@ -108,8 +108,7 @@ int reset_account_password(const char* admin_name,const char* target_name,const 
  AccountDatabase database{};
  if(!load_database(path,database)){std::cerr<<"Cannot read or validate account database.\n";return 3;}
  const StoredAccount* admin=find_username(database,admin_name);
- if(admin==nullptr||admin->account.role!=Role::Administrator||
-    !has_permission(admin->account,Permission::ManageUsers)){
+ if(admin==nullptr||!can_manage_accounts(admin->account)){
   std::cerr<<"An enabled, unlocked administrator with ManageUsers is required.\n";return 4;
  }
  std::string admin_password;
