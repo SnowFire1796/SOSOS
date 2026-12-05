@@ -107,6 +107,9 @@ inline bool remove_account(AccountDatabase* database,uint32_t id) noexcept {
  }
  return false;
 }
+constexpr bool can_manage_accounts(const AccountRecord& actor) noexcept {
+ return actor.role==Role::Administrator&&has_permission(actor,Permission::ManageUsers);
+}
 inline bool authenticate(const AccountDatabase& database,const char* username,
                          const uint8_t* password,uint32_t password_bytes,
                          CredentialVerifyFn verifier,void* context,
