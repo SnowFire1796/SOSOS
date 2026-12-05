@@ -155,8 +155,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Attach)&&
      received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayAttach))){
    sosos::desktop::DisplayAttach request{};for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
-   const bool slot_valid=request.slot<sosos::desktop::kMaxClients;
-   if(!slot_valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-1,request.slot,0U);continue;}
+   const bool slot_index_valid=request.slot<sosos::desktop::kMaxClients;
+   if(!slot_index_valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-1,request.slot,0U);continue;}
    ClientSlot& slot=slots[request.slot];
    const uint64_t required=static_cast<uint64_t>(request.stride)*request.height*sizeof(uint32_t);
    const bool slot_valid=slot.reserved&&!slot.attached&&slot.owner_pid==sender&&
