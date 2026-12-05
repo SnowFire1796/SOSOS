@@ -737,18 +737,11 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  write_status("SOSOS: PASS: independent Ring 3 Font Service registered with bounded glyph cache\n");
  while(!start_service(&display,sosos_display_service_start,static_cast<uint32_t>(display_end-display_start),
        "display","SERVICE=display",static_cast<uint16_t>(sosos::service::Service::Display),static_cast<uint64_t>(manager.value),
-       static_cast<uint64_t>(display_requests.value),kReceiveRight,font_requests.value,kSendRight,&registry,font.pid)){
+       static_cast<uint64_t>(display_requests.value),kReceiveRight,0U,0U,&registry,font_requests.value,kSendRight,font.pid)){
   if(++display_restarts>=3U){write_status("SOSOS: FATAL: display service startup retry limit reached\n");for(;;)delay(10000U);}
   delay(100000U);
  }
  write_status("SOSOS: PASS: Ring 3 Display Service granted a supervised framebuffer presentation capability\n");
- while(!start_service(&font,sosos_font_service_start,static_cast<uint32_t>(font_end-font_start),
-       "font","SERVICE=font",static_cast<uint16_t>(sosos::service::Service::Font),static_cast<uint64_t>(manager.value),
-       static_cast<uint64_t>(font_requests.value),kReceiveRight,0U,0U,&registry)){
-  if(++font_restarts>=3U){write_status("SOSOS: FATAL: font service startup retry limit reached\n");for(;;)delay(10000U);}
-  delay(100000U);
- }
- write_status("SOSOS: PASS: independent Ring 3 Font Service registered with bounded glyph cache\n");
  if(!display_denial_smoke_test()){
   write_status("SOSOS: FAIL: untrusted process accessed or delegated display capability\n");return 61;
  }
@@ -885,7 +878,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
    ++display_restarts;write_status("SOSOS: WARN: display service exited; restarting\n");
    while(!start_service(&display,sosos_display_service_start,static_cast<uint32_t>(display_end-display_start),
           "display","SERVICE=display",static_cast<uint16_t>(sosos::service::Service::Display),static_cast<uint64_t>(manager.value),
-          static_cast<uint64_t>(display_requests.value),kReceiveRight,0U,0U,&registry)){
+          static_cast<uint64_t>(display_requests.value),kReceiveRight,0U,0U,&registry,font_requests.value,kSendRight,font.pid)){
     if(++display_restarts>=3U){write_status("SOSOS: WARN: display restart budget exhausted\n");for(;;)delay(10000U);}
     delay(100000U);
    }
