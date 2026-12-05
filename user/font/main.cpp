@@ -50,7 +50,7 @@ bool rasterize(uint32_t cp,uint32_t sender,CacheEntry** result) noexcept {
   if(entry.valid&&entry.codepoint==cp){
    // A pinned cache slot is private to its current borrower. Keep searching
    // so concurrent clients can receive a duplicate glyph in another slot.
-   if(entry.references!=0U&&entry.owner_pid!=sender)continue;
+   if(!sosos::font::cache_entry_can_serve(entry.owner_pid,sender,entry.references))continue;
    if(entry.references==UINT16_MAX)continue;
    entry.owner_pid=sender;++entry.references;entry.age=clock_tick++;if(clock_tick==0U)clock_tick=1U;
    *result=&entry;return true;
