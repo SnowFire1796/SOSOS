@@ -37,7 +37,7 @@ template<uint32_t Nodes,uint32_t FileBytes,uint32_t NameBytes>
 FileSystemOps ramfs_operations() noexcept {
  return {ramfs_stat<Nodes,FileBytes,NameBytes>,ramfs_read<Nodes,FileBytes,NameBytes>,
          ramfs_write<Nodes,FileBytes,NameBytes>,ramfs_list<Nodes,FileBytes,NameBytes>,
-         ramfs_create<Nodes,FileBytes,NameBytes>,ramfs_remove<Nodes,FileBytes,NameBytes>};
+         ramfs_create<Nodes,FileBytes,NameBytes>,ramfs_remove<Nodes,FileBytes,NameBytes>,nullptr};
 }
 }
 #endif
