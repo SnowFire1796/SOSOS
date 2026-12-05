@@ -30,6 +30,7 @@ struct Task {
     uint64_t physical_pages[kKernelStackUsablePages];
     uint32_t mapped_pages;
     volatile ThreadState state;
+    ThreadState suspended_from;
     uint32_t generation;
     TaskEntry entry;
     ThreadContextEntry context_entry;
@@ -75,6 +76,7 @@ bool ensure_task_capacity(uint32_t required) noexcept {
                 next[i].physical_pages[page] = tasks[i].physical_pages[page];
             next[i].mapped_pages = tasks[i].mapped_pages;
             next[i].state = tasks[i].state;
+            next[i].suspended_from = tasks[i].suspended_from;
             next[i].generation = tasks[i].generation;
             next[i].entry = tasks[i].entry;
             next[i].context_entry = tasks[i].context_entry;
@@ -88,6 +90,7 @@ bool ensure_task_capacity(uint32_t required) noexcept {
                 next[i].physical_pages[page] = 0U;
             next[i].mapped_pages = 0U;
             next[i].state = ThreadState::Free;
+            next[i].suspended_from = ThreadState::Free;
             next[i].generation = 1U;
             next[i].entry = nullptr;
             next[i].context_entry = nullptr;
@@ -210,6 +213,7 @@ void reap_terminated_threads(uint32_t running_slot) noexcept {
         task.process_handle = 0U;
         task.user_rsp0 = 0U;
         task.state = ThreadState::Free;
+        task.suspended_from = ThreadState::Free;
         ++task.generation;
         if (task.generation == 0U) {
             task.generation = 1U;
@@ -251,6 +255,7 @@ void prepare_task(Task& task, TaskEntry entry) noexcept {
     frame->ss = kKernelDataSelector;
     task.saved_frame = frame;
     task.state = ThreadState::Ready;
+    task.suspended_from = ThreadState::Free;
     task.entry = entry;
     task.context_entry = nullptr;
     task.context = 0U;
@@ -287,6 +292,7 @@ uint64_t stack_top_for(uint32_t index) noexcept {
     const uint32_t index = current_index;
     if (index < task_capacity) {
         tasks[index].state = ThreadState::Terminated;
+        tasks[index].suspended_from = ThreadState::Free;
     }
     for (;;) {
         __asm__ volatile("sti; hlt" : : : "memory");
@@ -377,6 +383,7 @@ bool thread_terminate(uint64_t handle) noexcept {
     const bool valid = valid_thread(handle, &slot);
     if (valid && tasks[slot].state != ThreadState::Terminated) {
         tasks[slot].state = ThreadState::Terminated;
+        tasks[slot].suspended_from = ThreadState::Free;
     }
     interrupts_restore(were_enabled);
     return valid;
@@ -386,8 +393,14 @@ bool thread_suspend(uint64_t handle) noexcept {
     const bool were_enabled = interrupts_disable();
     uint32_t slot = 0U;
     const bool valid = valid_thread(handle, &slot);
+    if (valid && tasks[slot].state == ThreadState::Suspended) {
+        interrupts_restore(were_enabled);
+        return true;
+    }
     if (valid && (tasks[slot].state == ThreadState::Ready ||
-                  tasks[slot].state == ThreadState::Running)) {
+                  tasks[slot].state == ThreadState::Running ||
+                  tasks[slot].state == ThreadState::Blocked)) {
+        tasks[slot].suspended_from = tasks[slot].state;
         tasks[slot].state = ThreadState::Suspended;
     } else {
         interrupts_restore(were_enabled);
@@ -402,7 +415,9 @@ bool thread_resume(uint64_t handle) noexcept {
     uint32_t slot = 0U;
     const bool valid = valid_thread(handle, &slot);
     if (valid && tasks[slot].state == ThreadState::Suspended) {
-        tasks[slot].state = ThreadState::Ready;
+        tasks[slot].state = tasks[slot].suspended_from == ThreadState::Blocked
+            ? ThreadState::Blocked : ThreadState::Ready;
+        tasks[slot].suspended_from = ThreadState::Free;
     } else {
         interrupts_restore(were_enabled);
         return false;
@@ -559,10 +574,14 @@ void scheduler_start() noexcept {
 
 bool thread_wake(uint64_t handle) noexcept {
  const bool enabled=interrupts_disable();uint32_t slot=0U;
- const bool ok=valid_thread(handle,&slot)&&tasks[slot].state==ThreadState::Blocked;
- if(ok) tasks[slot].state=ThreadState::Ready;
- interrupts_restore(enabled);
- return ok;
+ const bool valid=valid_thread(handle,&slot);
+ const bool ok=valid&&(tasks[slot].state==ThreadState::Blocked||
+  (tasks[slot].state==ThreadState::Suspended&&tasks[slot].suspended_from==ThreadState::Blocked));
+ if(ok){
+  if(tasks[slot].state==ThreadState::Suspended)tasks[slot].suspended_from=ThreadState::Ready;
+  else tasks[slot].state=ThreadState::Ready;
+ }
+ interrupts_restore(enabled);return ok;
 }
 bool scheduler_set_current_user_rsp0(uint64_t pointer) noexcept {
  const uint32_t slot=current_index;

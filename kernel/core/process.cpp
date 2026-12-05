@@ -20,7 +20,7 @@ struct InterruptGuard {
 }
 constexpr uint32_t kNoCurrentProcess=UINT32_MAX;
 struct ProcessSlot {
- bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool display_access; bool cleanup_pending; ProcessIdentity identity;
+ bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool display_access; bool cleanup_pending; bool session_suspended; ProcessIdentity identity;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
  uint64_t thread_handle;
  uint64_t entry_point;
@@ -238,7 +238,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  }
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=new_process_id;
- process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -339,7 +339,7 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  process.address_space=space;process.exit_code=-1;process.thread_handle=0U;
  process.entry_point=kSosTextBase+header.entry_offset;
  process.user_stack_pointer=initial_rsp;process.thread_finished=false;
- process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};process.parent_pid=0U;
+ process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};process.parent_pid=0U;
  for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -577,6 +577,40 @@ bool process_set_identity_for_user(uint32_t user_id,uint32_t caller_pid,const Pr
     identity.group_id==0U||identity.role<1U||identity.role>3U||
     (identity.permissions&~kIdentityKnownPermissions)!=0U||
     identity.reserved[0]!=0U||identity.reserved[1]!=0U||identity.reserved[2]!=0U)return false;
+ const bool suspend=identity.permissions==0U;
+ for(uint32_t i=0U;i<process_capacity;++i){
+  ProcessSlot& p=processes[i];
+  if(!p.used||p.exited||p.identity.user_id!=user_id||p.thread_handle==0U||p.thread_finished)continue;
+  if(suspend&&!p.session_suspended){
+   ThreadState state=ThreadState::Free;
+   if(!thread_query(p.thread_handle,&state))return false;
+   if(state==ThreadState::Terminated||state==ThreadState::Free)return false;
+  }
+  if(!suspend&&p.session_suspended){
+   ThreadState state=ThreadState::Free;
+   if(!thread_query(p.thread_handle,&state)||state!=ThreadState::Suspended)return false;
+  }
+ }
+ if(suspend){
+  for(uint32_t i=0U;i<process_capacity;++i){
+   ProcessSlot& p=processes[i];
+   if(!p.used||p.exited||p.identity.user_id!=user_id||p.thread_handle==0U||p.thread_finished||p.session_suspended)continue;
+   ThreadState state=ThreadState::Free;
+   if(!thread_query(p.thread_handle,&state))return false;
+   if(state==ThreadState::Ready||state==ThreadState::Running||state==ThreadState::Blocked){
+    if(!thread_suspend(p.thread_handle))return false;
+    p.session_suspended=true;
+   }
+  }
+ }else{
+  for(uint32_t i=0U;i<process_capacity;++i){
+   ProcessSlot& p=processes[i];
+   if(p.used&&!p.exited&&p.identity.user_id==user_id&&p.session_suspended){
+    if(!thread_resume(p.thread_handle))return false;
+    p.session_suspended=false;
+   }
+  }
+ }
  bool changed=false;
  for(uint32_t i=0U;i<process_capacity;++i)
   if(processes[i].used&&!processes[i].exited&&processes[i].identity.user_id==user_id){
