@@ -388,8 +388,11 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=address_space_shared_pin(frame->rdi,pid)?0U:static_cast<uint64_t>(kErrorDenied);
         return frame;
     case user_abi::Syscall::SharedUnpin:
-        frame->rax=address_space_shared_unpin(frame->rdi,pid)?0U:static_cast<uint64_t>(kErrorDenied);
-        return frame;
+        if(!address_space_shared_unpin(frame->rdi,pid)){
+            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
+        }
+        process_retry_pending_cleanup();
+        frame->rax=0U;return frame;
         case user_abi::Syscall::DisplayGrant:
         frame->rax = process_grant_display(frame->rdi,pid) ? 0U :
                      static_cast<uint64_t>(kErrorDenied);

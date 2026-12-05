@@ -35,6 +35,7 @@ ProcessHandle process_spawn_supervisor_sos(const uint8_t* image,uint64_t image_s
 bool process_is_exited(ProcessHandle handle) noexcept;
 bool process_exit_code(ProcessHandle handle,int64_t* code) noexcept;
 bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexcept;
+void process_retry_pending_cleanup() noexcept;
 InterruptFrame* process_wait_dispatch(ProcessHandle handle,InterruptFrame* frame) noexcept;
 bool process_wake_by_id(uint32_t process_id) noexcept;
 void process_mark_ipc_timeout(uint32_t process_id) noexcept;

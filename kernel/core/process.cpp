@@ -87,6 +87,7 @@ void process_task_finish(ProcessSlot& process) noexcept {
  // task's stack after thread_terminate() but before thread_finished is set.
  InterruptGuard guard;
  (void)address_space_shared_cleanup_process(process.process_id);
+ retry_pending_process_cleanup();
  if(process.thread_handle!=0U)(void)thread_terminate(process.thread_handle);
  process.thread_finished=true;
  for(uint32_t i=0U;i<4U;++i){
@@ -456,7 +457,19 @@ bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexce
     process->parent_pid!=caller_pid)return false;
  if(process->thread_handle!=0U&&!process->thread_finished)return false;
  *code=process->exit_code;
- return process_destroy(handle);
+ if(process_destroy(handle))return true;
+ // Reap is a one-shot request. If another process still pins this process's
+ // shared memory, transfer it to the kernel reaper rather than requiring the
+ // parent to guess when a later retry is safe.
+ if(decode(handle,&index,&process)&&process->cleanup_pending){
+  process->parent_pid=0U;
+  return true;
+ }
+ return false;
+}
+void process_retry_pending_cleanup() noexcept {
+ InterruptGuard guard;
+ retry_pending_process_cleanup();
 }
 InterruptFrame* process_wait_dispatch(ProcessHandle handle,InterruptFrame* frame) noexcept {
  if(frame==nullptr)return frame;
