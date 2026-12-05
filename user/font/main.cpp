@@ -50,6 +50,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    request.header.request_id,static_cast<uint32_t>(sizeof(reply)-sizeof(reply.header)),0};
   reply.codepoint=request.codepoint;
   CacheEntry* glyph=lookup(request.codepoint);
+  static bool first_request=false;
+  if(!first_request){log("SOSOS: PASS: Font Service served its first glyph request over IPC\\n");first_request=true;}
   if(glyph==nullptr){reply.header.status=-1;}
   else{
    reply.width=glyph->width;reply.height=glyph->height;reply.stride=glyph->stride;reply.advance=glyph->advance;

@@ -3,6 +3,7 @@
 #include "sosos/desktop_protocol.hpp"
 #include "sosos/software_renderer.hpp"
 #include "sosos/display_service.hpp"
+#include "sosos/font_service_protocol.hpp"
 #include "sosos/vmm_paging.hpp"
 #include <stdint.h>
 
@@ -33,6 +34,42 @@ uint64_t parse_handle(const char* text) noexcept {
  }
  return value;
 }
+
+bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t response,
+               uint32_t font_pid,int32_t x,int32_t y,const char* text) noexcept {
+ if(text==nullptr||endpoint==0U||response==0U||font_pid==0U)return false;
+ int64_t cursor=x;uint32_t request_id=1U;
+ for(uint32_t i=0U;text[i]!='\\0'&&i<96U;++i){
+  sosos::font::LookupRequest request{};
+  request.header={sosos::service::kProtocolVersion,sosos::font::kServiceId,
+   static_cast<uint16_t>(sosos::font::Operation::Lookup),request_id,
+   static_cast<uint32_t>(sizeof(request)-sizeof(request.header)),0};
+  request.response_endpoint=response;request.codepoint=static_cast<uint8_t>(text[i]);
+  if(!sosos::user::ipc_send(endpoint,&request,sizeof(request)).ok())return false;
+  sosos::font::GlyphReply glyph{};bool received_glyph=false;
+  for(uint32_t attempt=0U;attempt<100000U;++attempt){
+   const auto received=sosos::user::ipc_receive_timed(response,&glyph,sizeof(glyph),0U);
+   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(glyph))&&
+      glyph.header.service==sosos::font::kServiceId&&
+      glyph.header.operation==static_cast<uint16_t>(sosos::font::Operation::Lookup)&&
+      glyph.header.request_id==request_id){received_glyph=true;break;}
+   (void)sosos::user::yield();
+  }
+  if(!received_glyph||glyph.header.status!=0||glyph.codepoint!=request.codepoint||
+     glyph.width>16U||glyph.height>16U||glyph.stride==0U||glyph.stride>2U||
+     glyph.advance>32U||static_cast<uint32_t>(glyph.stride)*glyph.height>sizeof(glyph.bitmap))return false;
+  for(uint32_t gy=0U;gy<glyph.height;++gy)for(uint32_t gx=0U;gx<glyph.width;++gx){
+   const uint8_t mask=static_cast<uint8_t>(0x80U>>(gx&7U));
+   if((glyph.bitmap[static_cast<uint32_t>(gy)*glyph.stride+gx/8U]&mask)==0U)continue;
+   const int64_t px=cursor+gx,py=static_cast<int64_t>(y)+gy;
+   if(px>=0&&py>=0&&px<target.width&&py<target.height)
+    (void)sosos::render::put_pixel(target,static_cast<int32_t>(px),static_cast<int32_t>(py),0xFFEFF3FAU);
+  }
+  cursor+=glyph.advance;++request_id;if(request_id==0U)request_id=1U;
+ }
+ return true;
+}
+
 void diagnostic(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;
  (void)sosos::user::console_write(text,length);
@@ -58,9 +95,15 @@ bool send_hello(uint64_t manager) noexcept {
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
- if(argc<3U)return 20;
+ if(argc<6U)return 20;
  const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]);
- if(manager==0U||requests==0U)return 21;
+ const uint64_t font_endpoint=parse_handle(argv[4]);
+ const uint32_t font_pid=static_cast<uint32_t>(parse_handle(argv[5]));
+ if(manager==0U||requests==0U||font_endpoint==0U||font_pid==0U)return 21;
+ const auto font_response_result=sosos::user::endpoint_create();
+ if(!font_response_result.ok()||font_response_result.value==0)return 21;
+ const uint64_t font_response=static_cast<uint64_t>(font_response_result.value);
+ if(!sosos::user::ipc_transfer(font_response,font_pid,1U).ok())return 21;
  sosos::user_abi::DisplayInfo info{};
  if(!sosos::user::display_info(&info).ok()||info.format!=1U||
     info.width<800U||info.height<600U||info.width>1920U||info.height>1080U||
@@ -117,7 +160,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   // of client damage so it remains stable when windows overlap its region.
   if(!sosos::render::fill_rect(canvas,{0,0,info.width,42U},0xFF1F2738U)||
      !sosos::render::fill_rect(canvas,{0,0,5U,info.height},0xFF7497FFU)||
-     !sosos::render::draw_text(canvas,24,14,"SOSOS DISPLAY SERVICE",0xFFEFF3FAU,1U))return false;
+     !font_text(canvas,font_endpoint,font_response,font_pid,24,14,"SOSOS DISPLAY SERVICE"))return false;
   if(server.last_full_damage())
    return sosos::user::display_present(canvas.pixels,canvas.width,canvas.height,canvas.stride).ok();
   for(uint32_t region=0U;region<server.last_damage_count();++region){

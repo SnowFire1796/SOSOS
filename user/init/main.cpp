@@ -47,16 +47,17 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
                    const char* name,const char* environment,uint16_t service_id,uint64_t manager_endpoint,
                    uint64_t request_endpoint,uint8_t request_rights,
                    uint64_t response_endpoint,uint8_t response_rights,
-                   sosos::services::Registry* registry,uint64_t extra_endpoint=0U,uint8_t extra_rights=0U) noexcept {
+                   sosos::services::Registry* registry,uint64_t extra_endpoint=0U,uint8_t extra_rights=0U,
+                   uint32_t extra_pid=0U) noexcept {
  if(instance==nullptr||image==nullptr||image_size==0U||name==nullptr||environment==nullptr||registry==nullptr||manager_endpoint==0U)return false;
- char manager_text[24],request_text[24],response_text[24],extra_text[24];
+ char manager_text[24],request_text[24],response_text[24],extra_text[24],extra_pid_text[24];
  (void)decimal(manager_text,manager_endpoint);
  (void)decimal(request_text,request_endpoint);
  (void)decimal(response_text,response_endpoint);
- (void)decimal(extra_text,extra_endpoint);
- const char* arguments[5]={name,manager_text,request_text,response_text,extra_text};
+ (void)decimal(extra_text,extra_endpoint);(void)decimal(extra_pid_text,extra_pid);
+ const char* arguments[6]={name,manager_text,request_text,response_text,extra_text,extra_pid_text};
  const char* envp[1]={environment};
- const auto child=sosos::user::spawn_sos(image,image_size,arguments,5U,envp,1U);
+ const auto child=sosos::user::spawn_sos(image,image_size,arguments,6U,envp,1U);
  if(!child.ok()){write_status("SOSOS: FAIL: service spawn\n");return false;}
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX){
@@ -727,9 +728,16 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   if(++console_restarts>=3U){write_status("SOSOS: FATAL: console service startup retry limit reached\n");for(;;)delay(10000U);}
   delay(100000U);
  }
+ while(!start_service(&font,sosos_font_service_start,static_cast<uint32_t>(font_end-font_start),
+       "font","SERVICE=font",static_cast<uint16_t>(sosos::service::Service::Font),static_cast<uint64_t>(manager.value),
+       static_cast<uint64_t>(font_requests.value),kReceiveRight,0U,0U,&registry)){
+  if(++font_restarts>=3U){write_status("SOSOS: FATAL: font service startup retry limit reached\n");for(;;)delay(10000U);}
+  delay(100000U);
+ }
+ write_status("SOSOS: PASS: independent Ring 3 Font Service registered with bounded glyph cache\n");
  while(!start_service(&display,sosos_display_service_start,static_cast<uint32_t>(display_end-display_start),
        "display","SERVICE=display",static_cast<uint16_t>(sosos::service::Service::Display),static_cast<uint64_t>(manager.value),
-       static_cast<uint64_t>(display_requests.value),kReceiveRight,0U,0U,&registry)){
+       static_cast<uint64_t>(display_requests.value),kReceiveRight,font_requests.value,kSendRight,&registry,font.pid)){
   if(++display_restarts>=3U){write_status("SOSOS: FATAL: display service startup retry limit reached\n");for(;;)delay(10000U);}
   delay(100000U);
  }
