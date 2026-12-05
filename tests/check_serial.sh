@@ -64,6 +64,7 @@ for marker in \
   'SOSOS: PASS: untrusted Ring 3 process denied display grant and presentation; display metadata remains public' \
   'SOSOS: PASS: dynamic application registered shared surface with Display and Input services' \
   'SOSOS: PASS: persistent account database serialization and FAT32 storage' \
+  'SOSOS: PASS: Argon2id verifier scratch reserved in isolated shared memory' \
   'SOSOS: PASS: Init launched dynamic Ring 3 desktop client' \
   'SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application' \
   'SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory' \
