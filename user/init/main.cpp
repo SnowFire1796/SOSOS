@@ -256,8 +256,9 @@ bool begin_or_unlock_session(const sosos::identity::AccountRecord& account,int64
  if(session_id==0U){session_id=g_next_session_id++;if(session_id==0U)return false;}
  if(!sosos::identity::begin_session(&g_session,account,session_id,true,g_session_tick))return false;
  g_session_account=account;
- const auto identity=identity_for_account(account);
- if(!sosos::user::identity_set(static_cast<uint64_t>(desktop_handle),&identity).ok()){
+ const sosos::user_abi::ProcessIdentity desktop_identity{
+  account.id,account.id,0U,sosos::kIdentityRoleSessionControl,{0U,0U,0U}};
+ if(!sosos::user::identity_set(static_cast<uint64_t>(desktop_handle),&desktop_identity).ok()){
   (void)sosos::identity::end_session(&g_session,++g_session_tick);g_session_account={};return false;
  }
  if(!apply_session_identity(account)){
