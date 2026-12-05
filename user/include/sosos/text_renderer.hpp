@@ -16,7 +16,7 @@ inline bool draw_utf8(render::Surface& target,const FontFace& font,int32_t x,int
  uint32_t shaped[1024U]{};uint32_t shaped_count=0U;
  if(!shape_arabic(codepoints,count,shaped,1024U,&shaped_count))return false;
  uint32_t order[1024U]{};uint8_t levels[1024U]{};
- if(!visual_order_uax9(shaped,shaped_count,force_rtl||paragraph_rtl(shaped,shaped_count),order,levels))return false;
+ if(!visual_order_uax9(shaped,shaped_count,force_rtl||paragraph_rtl_uax9(shaped,shaped_count),order,levels))return false;
  int64_t cursor=x;int64_t mark_anchor=x;bool drew=false;
  for(uint32_t visual=0U;visual<shaped_count;++visual){
   const uint32_t raw_cp=shaped[order[visual]];
