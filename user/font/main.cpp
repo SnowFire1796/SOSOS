@@ -62,15 +62,17 @@ bool rasterize(uint32_t cp,uint32_t sender,CacheEntry** result) noexcept {
  if(victim==kCacheSlots)return false;
  const ArabicGlyph* glyph=resolve_glyph(cp);
  if(glyph==nullptr||glyph->width>32U||glyph->height>32U||glyph->xAdvance>64U)return false;
- const uint32_t stride=(static_cast<uint32_t>(glyph->width)+1U)/2U;
- const uint32_t bytes=stride*glyph->height;
- if(bytes>kSlotBytes||glyph->bitmapIndex>sizeof(ArabicFont_Amiri16_bitmap)||
-    bytes>sizeof(ArabicFont_Amiri16_bitmap)-glyph->bitmapIndex)return false;
+ const bool blank=glyph->width==0U||glyph->height==0U;
+ const uint16_t width=blank?1U:glyph->width,height=blank?1U:glyph->height;
+ const uint32_t stride=(static_cast<uint32_t>(width)+1U)/2U;
+ const uint32_t bytes=stride*height;
+ if(bytes>kSlotBytes||(!blank&&(glyph->bitmapIndex>sizeof(ArabicFont_Amiri16_bitmap)||
+    bytes>sizeof(ArabicFont_Amiri16_bitmap)-glyph->bitmapIndex)))return false;
  CacheEntry& entry=cache[victim];
  const uint32_t offset=victim*kSlotBytes;
  for(uint32_t i=0U;i<kSlotBytes;++i)cache_bytes[offset+i]=0U;
- for(uint32_t y=0U;y<glyph->height;++y){
-  for(uint32_t x=0U;x<glyph->width;++x){
+ if(!blank)for(uint32_t y=0U;y<height;++y){
+  for(uint32_t x=0U;x<width;++x){
    const uint32_t source_index=y*glyph->width+x;
    const uint8_t source=ArabicFont_Amiri16_bitmap[glyph->bitmapIndex+(source_index>>1U)];
    const uint8_t alpha=(source_index&1U)!=0U?static_cast<uint8_t>(source&0x0FU):static_cast<uint8_t>(source>>4U);
@@ -79,7 +81,7 @@ bool rasterize(uint32_t cp,uint32_t sender,CacheEntry** result) noexcept {
    else cache_bytes[destination]=static_cast<uint8_t>(cache_bytes[destination]|static_cast<uint8_t>(alpha<<4U));
   }
  }
- entry={cp,clock_tick++,sender,offset,glyph->width,glyph->height,
+ entry={cp,clock_tick++,sender,offset,width,height,
   static_cast<uint16_t>(stride),glyph->xAdvance,glyph->xOffset,glyph->yOffset,1U,true};
  if(clock_tick==0U)clock_tick=1U;
  *result=&entry;return true;
