@@ -65,6 +65,11 @@ int main(){using namespace sosos::text;
  if(!visual_order_uax9(official_bidi_brackets,14U,false,bidi_order,bidi_levels))return 33;
  for(uint32_t i=0U;i<14U;++i)
   if(bidi_levels[i]!=official_bidi_levels[i]||bidi_order[i]!=official_bidi_order[i])return 34;
+ const uint8_t official_bidi_rtl_levels[]={1U,1U,1U,1U,1U,1U,1U,2U,2U,1U,1U,1U,2U,2U};
+ const uint32_t official_bidi_rtl_order[]={12U,13U,11U,10U,9U,7U,8U,6U,5U,4U,3U,2U,1U,0U};
+ if(!visual_order_uax9(official_bidi_brackets,14U,true,bidi_order,bidi_levels))return 35;
+ for(uint32_t i=0U;i<14U;++i)
+  if(bidi_levels[i]!=official_bidi_rtl_levels[i]||bidi_order[i]!=official_bidi_rtl_order[i])return 36;
  const uint32_t nested_brackets[]={0x05D0U,'A','(','(','B',')',')',0x05D2U};
  if(!visual_order_uax9(nested_brackets,8U,true,bidi_order,bidi_levels)||
     bidi_levels[2U]!=2U||bidi_levels[3U]!=2U||
