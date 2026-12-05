@@ -137,6 +137,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    reply.advance=glyph->advance;reply.x_offset=glyph->x_offset;reply.y_offset=glyph->y_offset;
    reply.slot=static_cast<uint16_t>(glyph-cache);
   }
-  (void)sosos::user::ipc_send(request.response_endpoint,&reply,sizeof(reply));
+  const auto sent=sosos::user::ipc_send_timed(request.response_endpoint,&reply,sizeof(reply),0U);
+  if(!sent.ok())log("SOSOS: WARN: Font Service could not enqueue glyph reply\\n");
  }
 }
