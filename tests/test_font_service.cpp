@@ -18,6 +18,9 @@ int main(){using namespace sosos::text;
  const FontFace face=make_psf2_face(&font);
  if(!draw_utf8(surface,face,0,0,"A",1U,0xFFFFFFFFU))return 4;
  if(pixels[0]!=0xFFFFFFFFU)return 5;
+ if(!sosos::font::cache_entry_can_serve(10U,20U,0U)||
+    sosos::font::cache_entry_can_serve(10U,20U,1U)||
+    !sosos::font::cache_entry_can_serve(10U,10U,1U))return 18;
  sosos::font::RequestIdSequence sequence{UINT32_MAX};
  if(sequence.take()!=UINT32_MAX||sequence.take()!=1U||sequence.take()!=2U)return 16;
  sosos::font::RequestIdSequence zero_sequence{0U};
