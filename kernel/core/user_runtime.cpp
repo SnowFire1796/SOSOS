@@ -292,6 +292,7 @@ bool user_process_ipc_self_test() noexcept {
  uint8_t parent_code[256]{},child_image[32]{},parent_image[320]{};
  const uint32_t child_size=build_child_exit(child_image,42U);
  const uint32_t parent_code_size=build_parent_waiter(parent_code,child_size);
+ if(parent_code_size>128U){serial_write("SOSOS: FAIL parent test stub overlaps child image\n");return false;}
  for(uint32_t i=0U;i<child_size;++i)parent_code[128U+i]=child_image[i];
  sos_image::Header parent_header{};
  for(uint32_t i=0U;i<sizeof(sos_image::kMagic);++i)
