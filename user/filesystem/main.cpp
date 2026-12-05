@@ -5,6 +5,7 @@
 #include "sosos/vfs.hpp"
 #include "sosos/ramfs_vfs.hpp"
 #include "sosos/fat32.hpp"
+#include "sosos/vmm_paging.hpp"
 #include <stdint.h>
 namespace {
 struct BlockContext { uint32_t marker; };
