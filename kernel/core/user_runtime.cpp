@@ -4,6 +4,7 @@
 #include "sosos/kernel.hpp"
 #include "sosos/user_abi.hpp"
 #include "sosos/vmm_paging.hpp"
+#include "sosos/sos_image.hpp"
 namespace sosos {
 namespace {
 void emit8(uint8_t* code,uint32_t& size,uint8_t value) noexcept { code[size++]=value; }
@@ -284,21 +285,46 @@ bool user_process_ipc_self_test() noexcept {
  if(!ipc::close_endpoint(burst_endpoint))return false;
  serial_write("SOSOS: PASS: blocking IPC send backpressure and wakeup\n");
 
- // A user parent spawns a child, blocks in WaitProcess, then reaps it.
- uint8_t parent_image[256],child_image[32];
+ // Exercise ProcessSpawn from a real supervisor identity. The earlier raw
+ // kernel-created fixture had no LaunchApps permission, so the syscall
+ // correctly rejected its child request and the test accidentally reported
+ // that authorization denial as a WaitProcess failure.
+ uint8_t parent_code[256],child_image[32],parent_image[320];
  const uint32_t child_size=build_child_exit(child_image,42U);
- const uint32_t parent_code_size=build_parent_waiter(parent_image,child_size);
- for(uint32_t i=0U;i<child_size;++i)parent_image[128U+i]=child_image[i];
- const ProcessHandle parent_handle=process_spawn(parent_image,128U+child_size,false,false);
- if(parent_handle==0U){serial_write("SOSOS: FAIL parent spawn failed\n");return false;}
+ const uint32_t parent_code_size=build_parent_waiter(parent_code,child_size);
+ for(uint32_t i=0U;i<child_size;++i)parent_code[128U+i]=child_image[i];
+ sos_image::Header parent_header{};
+ for(uint32_t i=0U;i<sizeof(sos_image::kMagic);++i)
+  parent_header.magic[i]=sos_image::kMagic[i];
+ parent_header.version=sos_image::kVersion;
+ parent_header.header_size=sizeof(sos_image::Header);
+ parent_header.machine=sos_image::kMachineX86_64;
+ parent_header.abi_version=sos_image::kAbiVersion;
+ parent_header.image_size=sizeof(sos_image::Header)+parent_code_size;
+ parent_header.entry_offset=0U;
+ parent_header.text_offset=sizeof(sos_image::Header);
+ parent_header.text_size=parent_code_size;
+ parent_header.stack_pages=2U;
+ const auto* header_bytes=reinterpret_cast<const uint8_t*>(&parent_header);
+ for(uint32_t i=0U;i<sizeof(parent_header);++i)parent_image[i]=header_bytes[i];
+ for(uint32_t i=0U;i<parent_code_size;++i)
+  parent_image[sizeof(parent_header)+i]=parent_code[i];
+ const uint64_t parent_image_size=sizeof(parent_header)+parent_code_size;
+ const ProcessHandle parent_handle=process_spawn_supervisor_sos(
+     parent_image,parent_image_size,nullptr,0U,nullptr,0U);
+ if(parent_handle==0U){serial_write("SOSOS: FAIL supervisor parent spawn failed\\n");return false;}
+ const uint32_t parent_pid=process_id(parent_handle);
+ if(parent_pid==0U||!process_has_identity_permission(
+      parent_pid,parent_pid,kIdentityPermissionLaunchApps)){
+  serial_write("SOSOS: FAIL supervisor LaunchApps permission missing\\n");return false;
+ }
  scheduler_start();
  int64_t parent_exit=0;
- if(!process_is_exited(parent_handle)){serial_write("SOSOS: FAIL parent did not exit\n");return false;}
- if(!process_exit_code(parent_handle,&parent_exit)){serial_write("SOSOS: FAIL parent exit code unavailable\n");return false;}
- if(parent_exit!=0){serial_write("SOSOS: FAIL parent exit code=");serial_write_hex(static_cast<uint64_t>(parent_exit));serial_write("\n");return false;}
- if(!process_reap(parent_handle,0U,&parent_exit)){serial_write("SOSOS: FAIL parent reap failed\n");return false;}
- (void)parent_code_size;
- serial_write("SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess\n");
+ if(!process_is_exited(parent_handle)){serial_write("SOSOS: FAIL parent did not exit\\n");return false;}
+ if(!process_exit_code(parent_handle,&parent_exit)){serial_write("SOSOS: FAIL parent exit code unavailable\\n");return false;}
+ if(parent_exit!=0){serial_write("SOSOS: FAIL parent exit code=");serial_write_hex(static_cast<uint64_t>(parent_exit));serial_write("\\n");return false;}
+ if(!process_reap(parent_handle,0U,&parent_exit)){serial_write("SOSOS: FAIL parent reap failed\\n");return false;}
+ serial_write("SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess\\n");
 
  // If a parent exits without reaping its child, destroying the parent must
  // transfer the child's wait/reap authority to kernel PID 0.
