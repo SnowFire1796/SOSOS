@@ -289,7 +289,7 @@ bool user_process_ipc_self_test() noexcept {
  // kernel-created fixture had no LaunchApps permission, so the syscall
  // correctly rejected its child request and the test accidentally reported
  // that authorization denial as a WaitProcess failure.
- uint8_t parent_code[256],child_image[32],parent_image[320];
+ uint8_t parent_code[256]{},child_image[32]{},parent_image[320]{};
  const uint32_t child_size=build_child_exit(child_image,42U);
  const uint32_t parent_code_size=build_parent_waiter(parent_code,child_size);
  for(uint32_t i=0U;i<child_size;++i)parent_code[128U+i]=child_image[i];
@@ -308,7 +308,7 @@ bool user_process_ipc_self_test() noexcept {
  parent_header.stack_pages=2U;
  const auto* header_bytes=reinterpret_cast<const uint8_t*>(&parent_header);
  for(uint32_t i=0U;i<sizeof(parent_header);++i)parent_image[i]=header_bytes[i];
- for(uint32_t i=0U;i<parent_code_size;++i)
+ for(uint32_t i=0U;i<parent_text_size;++i)
   parent_image[sizeof(parent_header)+i]=parent_code[i];
  const uint64_t parent_image_size=sizeof(parent_header)+parent_text_size;
  const ProcessHandle parent_handle=process_spawn_supervisor_sos(
