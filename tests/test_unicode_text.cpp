@@ -49,12 +49,13 @@ int main(){using namespace sosos::text;
  if(!bidi_bracket(0x0F3AU,&bracket_pair,&bracket_type)||
     bracket_pair!=0x0F3BU||bracket_type!=1U||
     !bidi_bracket(0x0F3BU,&bracket_pair,&bracket_type)||bracket_type!=2U)return 18;
- const uint32_t bracket_text[]={0x05D0U,'(','A',')',0x05D1U};
- if(!visual_order_uax9(bracket_text,5U,true,bidi_order,bidi_levels)||
-    bidi_levels[1U]!=2U||bidi_levels[3U]!=2U)return 19;
- const uint32_t nested_brackets[]={0x05D0U,'(',0x05D1U,'(', 'A',')',')',0x05D2U};
+ const uint32_t bracket_text[]={0x05D0U,'A','(',0x05D1U,')',0x05D1U};
+ if(!visual_order_uax9(bracket_text,6U,true,bidi_order,bidi_levels)||
+    bidi_levels[2U]!=2U||bidi_levels[4U]!=2U)return 19;
+ const uint32_t nested_brackets[]={0x05D0U,'A','(','(','B',')',')',0x05D2U};
  if(!visual_order_uax9(nested_brackets,8U,true,bidi_order,bidi_levels)||
-    bidi_levels[3U]!=2U||bidi_levels[5U]!=2U)return 20;
+    bidi_levels[2U]!=2U||bidi_levels[3U]!=2U||
+    bidi_levels[5U]!=2U||bidi_levels[6U]!=2U)return 20;
  // UAX #29 extended grapheme-cluster boundaries, including Indic and emoji rules.
  const uint32_t accent_cluster[]={'a',0x0301U};
  if(grapheme_break_before(accent_cluster,2U,1U))return 21;
