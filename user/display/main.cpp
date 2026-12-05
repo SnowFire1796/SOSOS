@@ -60,7 +60,7 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
   if(i==0U)diagnostic("SOSOS: DEBUG: Display sending first Font Service lookup\n");
   if(!send_font_message(endpoint,request)){diagnostic("SOSOS: WARN: Font Service request queue unavailable\n");return false;}
   sosos::font::GlyphReply glyph{};bool received_glyph=false;
-  for(uint32_t attempt=0U;attempt<4096U;++attempt){
+  for(uint32_t attempt=0U;attempt<1024U;++attempt){
    const auto received=sosos::user::ipc_receive_timed(response,&glyph,sizeof(glyph),0U);
    if(received.ok()&&received.value==static_cast<int64_t>(sizeof(glyph))&&
       glyph.header.service==sosos::font::kServiceId&&
