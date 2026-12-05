@@ -97,12 +97,9 @@ bool hello(uint64_t endpoint) noexcept {
  return false;
 }
 bool send_glyph_reply(uint64_t endpoint,const sosos::font::GlyphReply& reply) noexcept{
- for(uint32_t attempt=0U;attempt<1024U;++attempt){
-  if(sosos::user::ipc_send_timed(endpoint,&reply,sizeof(reply),0U).ok())return true;
-  (void)sosos::user::yield();
- }
- return false;
+ return sosos::user::ipc_send_timed(endpoint,&reply,sizeof(reply),100U).ok();
 }
+
 void release_slot(uint32_t slot,uint32_t sender) noexcept {
  if(slot>=kCacheSlots)return;CacheEntry& entry=cache[slot];
  if(!entry.valid||entry.owner_pid!=sender||entry.references==0U)return;
