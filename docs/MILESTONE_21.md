@@ -40,7 +40,7 @@ Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The I
 ## M21.3 — Accounts, sessions, and graphical login
 - [x] Account record type with role and explicit permission-bitmask policy.
 - [x] Session create/lock/unlock/end state machine with an external credential-verifier boundary.
-- [x] Versioned, bounded persistent account database at `/ACCOUNTS.DB`, stored through the Ring 3 FileSystem service with corruption detection, account uniqueness checks, bounded Argon2id PHC syntax/cost validation (8–24 MiB, 1–6 iterations, 1–4 lanes), and a host-tested external credential-verifier callback boundary.
+- [x] Versioned, bounded persistent account database at `/ACCOUNTS.DB`, stored through the Ring 3 FileSystem service with corruption detection, account uniqueness checks, bounded Argon2id PHC syntax/cost validation (8–64 MiB, 1–6 iterations, 1–4 lanes), and a host-tested external credential-verifier callback boundary.
 - [x] Vetted Argon2 reference implementation (20190702, Argon2id v1.3) is vendored under its upstream license; the live Init verifier and account-creation path use caller-owned 24 MiB scratch memory, one lane, constant-time digest comparison, and explicit wiping. The host provisioner uses Argon2id v1.3 (24 MiB, 3 passes, one lane).
 - [x] End-to-end Argon2id verification is integrated into the graphical login service; passwords are never stored in plaintext.
 - [x] Interactive standard-account creation uses a 16-byte salt from a kernel RDRAND-only entropy syscall, Argon2id PHC generation, and a shared-memory FAT32 whole-file replacement transaction. It fails closed when RDRAND is unavailable; older hardware must use the host CSPRNG provisioner.
