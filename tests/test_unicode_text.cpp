@@ -50,9 +50,26 @@ int main(){using namespace sosos::text;
  const uint32_t nested_brackets[]={0x05D0U,'(',0x05D1U,'(', 'A',')',')',0x05D2U};
  if(!visual_order_uax9(nested_brackets,8U,true,bidi_order,bidi_levels)||
     bidi_levels[3U]!=2U||bidi_levels[5U]!=2U)return 20;
+ // UAX #29 extended grapheme-cluster boundaries, including Indic and emoji rules.
+ const uint32_t accent_cluster[]={'a',0x0301U};
+ if(grapheme_break_before(accent_cluster,2U,1U))return 21;
+ const uint32_t crlf_cluster[]={0x000DU,0x000AU,'A'};
+ if(grapheme_break_before(crlf_cluster,3U,1U)||!grapheme_break_before(crlf_cluster,3U,2U))return 22;
+ const uint32_t hangul_cluster[]={0x1100U,0x1161U,0x11A8U};
+ if(grapheme_break_before(hangul_cluster,3U,1U)||grapheme_break_before(hangul_cluster,3U,2U))return 23;
+ const uint32_t emoji_zwj[]={0x1F469U,0x200DU,0x1F4BBU};
+ if(grapheme_break_before(emoji_zwj,3U,1U)||grapheme_break_before(emoji_zwj,3U,2U))return 24;
+ const uint32_t regional_flags[]={0x1F1FAU,0x1F1F8U,0x1F1E8U};
+ if(grapheme_break_before(regional_flags,3U,1U)||!grapheme_break_before(regional_flags,3U,2U))return 25;
+ const uint32_t indic_conjunct[]={0x0915U,0x094DU,0x0937U};
+ if(grapheme_break_before(indic_conjunct,3U,2U))return 26;
+ const uint32_t prepend_cluster[]={0x0600U,'A'};
+ if(grapheme_break_before(prepend_cluster,2U,1U))return 27;
+ const uint32_t spacing_mark_cluster[]={0x0915U,0x093EU};
+ if(grapheme_break_before(spacing_mark_cluster,2U,1U))return 28;
  const uint32_t marked_lam_alef[]={0x0628U,0x0644U,0x064EU,0x0627U};
  if(!shape_arabic(marked_lam_alef,4U,shaped,8U,&shaped_count)||shaped_count!=3U||
     shaped[1U]!=0xFEFCU||shaped[2U]!=0x064EU)return 15;
- std::cout<<"PASS: UTF-8, Arabic shaping, Unicode 17 bidi classes, N0 brackets, mirroring, embeddings and isolates\n";
+ std::cout<<"PASS: UTF-8, Arabic shaping, Unicode 17 bidi data, N0, mirroring, UAX #29 grapheme clusters, embeddings and isolates\n";
  return EXIT_SUCCESS;
 }
