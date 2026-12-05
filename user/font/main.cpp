@@ -22,6 +22,7 @@ uint8_t* cache_bytes=nullptr;
 uint64_t cache_handle=0U;
 uint32_t clock_tick=1U;
 bool first_request=false;
+uint32_t debug_lookup_count=0U,debug_release_count=0U;
 uint64_t number(const char* s) noexcept {
  if(s==nullptr||s[0]=='\0')return 0U;uint64_t v=0U;
  for(uint32_t i=0U;s[i]!='\0';++i){if(s[i]<'0'||s[i]>'9')return 0U;const uint64_t d=static_cast<uint64_t>(s[i]-'0');if(v>(UINT64_MAX-d)/10U)return 0U;v=v*10U+d;}
@@ -126,8 +127,12 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   const auto received=sosos::user::ipc_receive_from(requests,&request,sizeof(request),&sender,1000U);
   if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(request))||sender==0U)continue;
   static bool first_received=false;if(!first_received){log("SOSOS: DEBUG: Font Service received first IPC request\n");first_received=true;}
-  if(sosos::font::valid_release(request)){release_slot(request.codepoint,sender);continue;}
+  if(sosos::font::valid_release(request)){
+   if(debug_release_count<4U){log("SOSOS: DEBUG: Font Service received glyph release\n");++debug_release_count;}
+   release_slot(request.codepoint,sender);continue;
+  }
   if(!sosos::font::valid_lookup(request)){if(!first_request)log("SOSOS: DEBUG: Font Service rejected malformed lookup request\n");continue;}
+  if(debug_lookup_count<4U){log("SOSOS: DEBUG: Font Service received glyph lookup\n");++debug_lookup_count;}
   sosos::font::GlyphReply reply{};reply.header={sosos::service::kProtocolVersion,
    sosos::font::kServiceId,static_cast<uint16_t>(sosos::font::Operation::Lookup),
    request.header.request_id,static_cast<uint32_t>(sizeof(reply)-sizeof(reply.header)),0};
@@ -150,6 +155,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   }
   const bool sent=send_glyph_reply(request.response_endpoint,reply);
   if(!sent){if(glyph_acquired)release_slot(reply.slot,sender);
-   log("SOSOS: WARN: Font Service could not enqueue glyph reply\n");}
+   log("SOSOS: WARN: Font Service could not enqueue glyph reply\n");
+  }else if(debug_lookup_count<=4U)log("SOSOS: DEBUG: Font Service enqueued glyph reply\n");
  }
 }
