@@ -86,24 +86,20 @@ inline bool visual_order(const uint32_t* cps,uint32_t count,bool base_rtl,
 
 
 enum class BidiClass:uint8_t{L,R,AL,EN,AN,NSM,WS,ON,BN,LRE,RLE,PDF,LRO,RLO,LRI,RLI,FSI,PDI,B,S,ES,ET,CS};
+#include "sosos/unicode_bidi_data.hpp"
 constexpr BidiClass bidi_class(uint32_t c) noexcept{
- if(c==0x202AU)return BidiClass::LRE;if(c==0x202BU)return BidiClass::RLE;if(c==0x202CU)return BidiClass::PDF;
- if(c==0x202DU)return BidiClass::LRO;if(c==0x202EU)return BidiClass::RLO;
- if(c==0x2066U)return BidiClass::LRI;if(c==0x2067U)return BidiClass::RLI;if(c==0x2068U)return BidiClass::FSI;if(c==0x2069U)return BidiClass::PDI;
- if(c==10U||c==13U||c==0x2029U)return BidiClass::B;if(c==9U||c==11U)return BidiClass::S;
- if(c==32U||c==0xA0U||(c>=0x2000U&&c<=0x200AU)||c==0x202FU||c==0x205FU||c==0x3000U)return BidiClass::WS;
- if(c==0x200EU)return BidiClass::L;if(c==0x200FU)return BidiClass::R;
- if(c==0x200CU||c==0x200DU||c==0x2060U)return BidiClass::BN;
- if(combining(c))return BidiClass::NSM;
- if(c>='0'&&c<='9')return BidiClass::EN;
- if((c>=0x0660U&&c<=0x0669U)||(c>=0x06F0U&&c<=0x06F9U))return BidiClass::AN;
- if(c==0x2BU||c==0x2DU)return BidiClass::ES;
- if(c==0x2CU||c==0x2EU||c==0x3AU||c==0x2FU||c==0x60CU||c==0x66BU||c==0x66CU)return BidiClass::CS;
- if(c==0x24U||c==0x25U||c==0xA2U||c==0xA3U||c==0xA5U||c==0x20ACU)return BidiClass::ET;
- if((c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>=0x00C0U&&c<=0x058FU)||(c>=0x0900U&&c<=0x1FFFU))return BidiClass::L;
- if((c>=0x0590U&&c<=0x05FFU)||(c>=0x07C0U&&c<=0x08FFU)||(c>=0xFB1DU&&c<=0xFB4FU)||(c>=0x10800U&&c<=0x10FFFU))return BidiClass::R;
- if((c>=0x0600U&&c<=0x07BFU)||(c>=0xFB50U&&c<=0xFDFFU)||(c>=0xFE70U&&c<=0xFEFFU))return BidiClass::AL;
- return BidiClass::ON;
+ uint32_t lo=0U,hi=static_cast<uint32_t>(sizeof(kBidiRanges)/sizeof(kBidiRanges[0]));
+ while(lo<hi){const uint32_t mid=lo+(hi-lo)/2U;const BidiRange& r=kBidiRanges[mid];
+  if(c<r.first)hi=mid;else if(c>r.last)lo=mid+1U;else return r.value;}
+ return BidiClass::L;
+}
+inline bool bidi_bracket(uint32_t cp,uint32_t* pair,uint8_t* type) noexcept{
+ if(pair==nullptr||type==nullptr)return false;
+ uint32_t lo=0U,hi=static_cast<uint32_t>(sizeof(kBidiBrackets)/sizeof(kBidiBrackets[0]));
+ while(lo<hi){const uint32_t mid=lo+(hi-lo)/2U;const BidiBracket& b=kBidiBrackets[mid];
+  if(cp<b.codepoint)hi=mid;else if(cp>b.codepoint)lo=mid+1U;
+  else{*pair=b.pair;*type=b.type;return true;}}
+ return false;
 }
 constexpr BidiClass fsi_direction(const uint32_t* p,uint32_t n,uint32_t at,bool rtl) noexcept{
  uint32_t nested=0U;for(uint32_t i=at+1U;i<n;++i){const auto c=bidi_class(p[i]);
@@ -113,9 +109,10 @@ constexpr BidiClass fsi_direction(const uint32_t* p,uint32_t n,uint32_t at,bool 
  return rtl?BidiClass::R:BidiClass::L;
 }
 inline uint32_t mirrored_codepoint(uint32_t c) noexcept{
- switch(c){case '(':return ')';case ')':return '(';case '[':return ']';case ']':return '[';
- case '{':return '}';case '}':return '{';case '<':return '>';case '>':return '<';
- case 0x00ABU:return 0x00BBU;case 0x00BBU:return 0x00ABU;case 0x2039U:return 0x203AU;case 0x203AU:return 0x2039U;default:return c;}
+ uint32_t lo=0U,hi=static_cast<uint32_t>(sizeof(kBidiMirrors)/sizeof(kBidiMirrors[0]));
+ while(lo<hi){const uint32_t mid=lo+(hi-lo)/2U;const BidiMirror& m=kBidiMirrors[mid];
+  if(c<m.codepoint)hi=mid;else if(c>m.codepoint)lo=mid+1U;else return m.mirror;}
+ return c;
 }
 inline bool visual_order_uax9(const uint32_t* cps,uint32_t n,bool rtl,uint32_t* order,uint8_t* levels) noexcept{
  if(cps==nullptr||order==nullptr||levels==nullptr||n==0U||n>1024U)return false;
@@ -147,6 +144,46 @@ inline bool visual_order_uax9(const uint32_t* cps,uint32_t n,bool rtl,uint32_t* 
   if((start!=0U&&types[start-1U]==BidiClass::EN)||(i<n&&types[i]==BidiClass::EN))for(uint32_t j=start;j<i;++j)types[j]=BidiClass::EN;}
  for(uint32_t i=0U;i<n;++i)if(types[i]==BidiClass::ES||types[i]==BidiClass::ET||types[i]==BidiClass::CS)types[i]=BidiClass::ON;
  strong=rtl?BidiClass::R:BidiClass::L;for(uint32_t i=0U;i<n;++i){if(types[i]==BidiClass::L||types[i]==BidiClass::R)strong=types[i];else if(types[i]==BidiClass::EN&&strong==BidiClass::L)types[i]=BidiClass::L;}
+ // N0: resolve paired brackets using the Unicode 17 Bidi_Paired_Bracket data.
+ struct OpenBracket{uint32_t index,pair;};struct BracketPair{uint32_t open,close;};
+ OpenBracket opens[63U]{};BracketPair pairs[63U]{};uint32_t open_count=0U,pair_count=0U;
+ for(uint32_t i=0U;i<n;++i){
+  if(cps[i]==0x2066U||cps[i]==0x2067U||cps[i]==0x2068U||cps[i]==0x2069U){open_count=0U;continue;}
+  uint32_t pair=0U;uint8_t kind=0U;if(!bidi_bracket(cps[i],&pair,&kind))continue;
+  if(kind==1U){if(open_count<63U)opens[open_count++]={i,pair};}
+  else{
+   uint32_t found=open_count;
+   while(found>0U){--found;if(opens[found].pair==cps[i])break;}
+   if(open_count!=0U&&opens[found].pair==cps[i]&&pair_count<63U){
+    pairs[pair_count++]={opens[found].index,i};open_count=found;
+   }
+  }
+ }
+ for(uint32_t i=1U;i<pair_count;++i){const BracketPair value=pairs[i];uint32_t j=i;
+  while(j>0U&&pairs[j-1U].open>value.open){pairs[j]=pairs[j-1U];--j;}pairs[j]=value;}
+ for(uint32_t p=0U;p<pair_count;++p){
+  const uint32_t open=pairs[p].open,close=pairs[p].close;
+  const BidiClass embedding=(levels[open]&1U)!=0U?BidiClass::R:BidiClass::L;
+  const BidiClass opposite=embedding==BidiClass::L?BidiClass::R:BidiClass::L;
+  bool has_embedding=false,has_opposite=false;
+  for(uint32_t j=open+1U;j<close;++j){
+   BidiClass t=types[j];if(t==BidiClass::EN||t==BidiClass::AN)t=BidiClass::R;
+   if(t==embedding)has_embedding=true;else if(t==opposite)has_opposite=true;
+  }
+  BidiClass resolved=BidiClass::ON;
+  if(has_embedding)resolved=embedding;
+  else if(has_opposite){
+   BidiClass preceding=embedding;
+   for(uint32_t j=open;j>0U;){--j;BidiClass t=types[j];
+    if(t==BidiClass::EN||t==BidiClass::AN)t=BidiClass::R;
+    if(t==BidiClass::L||t==BidiClass::R){preceding=t;break;}}
+   resolved=preceding==opposite?opposite:embedding;
+  }
+  if(resolved==BidiClass::L||resolved==BidiClass::R){
+   types[open]=resolved;types[close]=resolved;
+   if(close+1U<n&&types[close+1U]==BidiClass::NSM)types[close+1U]=resolved;
+  }
+ }
  auto neutral=[](BidiClass c) noexcept{return c==BidiClass::ON||c==BidiClass::WS||c==BidiClass::S||c==BidiClass::B||c==BidiClass::LRI||c==BidiClass::RLI||c==BidiClass::FSI||c==BidiClass::PDI||c==BidiClass::BN;};
  auto strong_type=[](BidiClass c) noexcept{return (c==BidiClass::EN||c==BidiClass::AN)?BidiClass::R:c;};
  for(uint32_t i=0U;i<n;){if(!neutral(types[i])){++i;continue;}const uint32_t start=i;while(i<n&&neutral(types[i]))++i;
