@@ -93,7 +93,7 @@ inline bool argon2id_hash_phc(const uint8_t* password,uint32_t password_length,
                               const uint8_t salt[16U],Argon2Scratch scratch,
                               char* output,uint32_t output_capacity) noexcept {
  if(password==nullptr||password_length==0U||password_length>128U||salt==nullptr||
-    scratch.bytes==nullptr||scratch.capacity<64U*1024U*1024U||
+    scratch.bytes==nullptr||scratch.capacity<24U*1024U*1024U||
     output==nullptr||output_capacity<112U)return false;
  uint8_t password_copy[128U]{},salt_copy[16U]{},hash[32U]{};
  for(uint32_t i=0U;i<password_length;++i)password_copy[i]=password[i];
@@ -103,7 +103,7 @@ inline bool argon2id_hash_phc(const uint8_t* password,uint32_t password_length,
  context.out=hash;context.outlen=sizeof(hash);
  context.pwd=password_copy;context.pwdlen=password_length;
  context.salt=salt_copy;context.saltlen=sizeof(salt_copy);
- context.t_cost=3U;context.m_cost=65536U;context.lanes=1U;context.threads=1U;
+ context.t_cost=3U;context.m_cost=24576U;context.lanes=1U;context.threads=1U;
  context.version=ARGON2_VERSION_13;context.allocate_cbk=argon2_allocate;
  context.free_cbk=argon2_release;context.flags=ARGON2_FLAG_CLEAR_PASSWORD;
  const int result=argon2_ctx(&context,Argon2_id);
@@ -118,7 +118,7 @@ inline bool argon2id_hash_phc(const uint8_t* password,uint32_t password_length,
  char salt_text[32U]{},hash_text[48U]{};uint32_t salt_bytes=0U,hash_bytes=0U;
  const bool encoded=encode_phc_base64(salt,sizeof(salt_copy),salt_text,sizeof(salt_text),&salt_bytes)&&
   encode_phc_base64(hash,sizeof(hash),hash_text,sizeof(hash_text),&hash_bytes);
- static constexpr char prefix_text[]="$argon2id$v=19$m=65536,t=3,p=1$";
+ static constexpr char prefix_text[]="$argon2id$v=19$m=24576,t=3,p=1$";
  uint32_t cursor=0U;
  if(!encoded||sizeof(prefix_text)-1U+salt_bytes+1U+hash_bytes+1U>output_capacity){
   volatile uint8_t* hash_wipe=hash;for(uint32_t i=0U;i<sizeof(hash);++i)hash_wipe[i]=0U;
