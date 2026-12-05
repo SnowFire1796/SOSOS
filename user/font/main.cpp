@@ -65,9 +65,10 @@ bool rasterize(uint32_t cp,uint32_t sender,CacheEntry** result) noexcept {
  const bool blank=glyph->width==0U||glyph->height==0U;
  const uint16_t width=blank?1U:glyph->width,height=blank?1U:glyph->height;
  const uint32_t stride=(static_cast<uint32_t>(width)+1U)/2U;
- const uint32_t bytes=stride*height;
- if(bytes>kSlotBytes||(!blank&&(glyph->bitmapIndex>sizeof(ArabicFont_Amiri16_bitmap)||
-    bytes>sizeof(ArabicFont_Amiri16_bitmap)-glyph->bitmapIndex)))return false;
+ const uint32_t destination_bytes=stride*height;
+ const uint32_t source_bytes=(static_cast<uint32_t>(glyph->width)*glyph->height+1U)/2U;
+ if(destination_bytes>kSlotBytes||(!blank&&(glyph->bitmapIndex>sizeof(ArabicFont_Amiri16_bitmap)||
+    source_bytes>sizeof(ArabicFont_Amiri16_bitmap)-glyph->bitmapIndex)))return false;
  CacheEntry& entry=cache[victim];
  const uint32_t offset=victim*kSlotBytes;
  for(uint32_t i=0U;i<kSlotBytes;++i)cache_bytes[offset+i]=0U;
