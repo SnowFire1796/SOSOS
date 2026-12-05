@@ -36,7 +36,7 @@ int main(){using namespace sosos::text;
  // hand-maintained Latin/Hebrew/Arabic ranges and explicit format controls.
  if(bidi_class(0x10E80U)!=BidiClass::R||bidi_class(0x1EE00U)!=BidiClass::AL||
     bidi_class(0x0661U)!=BidiClass::AN||bidi_class(0x202AU)!=BidiClass::LRE||
-    bidi_class(0x10FFFFU)!=BidiClass::L)return 16;
+    bidi_class(0x10FFFFU)!=BidiClass::BN)return 16;
  if(mirrored_codepoint(0x0F3AU)!=0x0F3BU||
     mirrored_codepoint(0x2208U)!=0x220BU||
     mirrored_codepoint(0x2A2BU)!=0x2A2CU)return 17;
