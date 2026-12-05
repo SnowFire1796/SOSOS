@@ -1,4 +1,5 @@
 #include "sosos/unicode_text.hpp"
+#include "unicode_grapheme_conformance.hpp"
 #include <cstdlib>
 #include <iostream>
 int main(){using namespace sosos::text;
