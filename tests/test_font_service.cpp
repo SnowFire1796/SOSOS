@@ -42,6 +42,7 @@ int main(){using namespace sosos::text;
   if(item.bitmapIndex>sizeof(ArabicFont_Amiri16_bitmap)||
      source_bytes>sizeof(ArabicFont_Amiri16_bitmap)-item.bitmapIndex)return 12;
  }
+ request.reserved=0U;
  request.header.operation=static_cast<uint16_t>(sosos::font::Operation::Release);
  request.response_endpoint=0U;request.codepoint=31U;
  if(!sosos::font::valid_release(request))return 13;
