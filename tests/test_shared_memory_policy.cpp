@@ -3,9 +3,9 @@
 #include <cstdint>
 int main() {
     using sosos::shared_memory::pin_authorized;
-    assert(!pin_authorized(10U,0U,true));
-    assert(pin_authorized(10U,10U,false)); // owner may pin its own object
-    assert(pin_authorized(10U,20U,true));  // recipient map survives one-shot grant consumption
-    assert(!pin_authorized(10U,20U,false)); // ungranted, unmapped process is denied
-    assert(!pin_authorized(10U,30U,false));
+    assert(!pin_authorized(0U,true));
+    assert(!pin_authorized(10U,false)); // owner cannot pin without a live mapping
+    assert(pin_authorized(10U,true));   // mapped owner
+    assert(pin_authorized(20U,true));   // recipient map remains valid after grant consumption
+    assert(!pin_authorized(20U,false));// ungranted, unmapped process is denied
 }
