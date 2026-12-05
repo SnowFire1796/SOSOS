@@ -117,19 +117,18 @@ void diagnostic_hex(const char* label,uint64_t value) noexcept {
  for(uint32_t i=0U;i<16U;++i)buffer[i]=digits[(value>>((15U-i)*4U))&0x0FU];
  diagnostic(label);(void)sosos::user::console_write(buffer,16U);diagnostic("\\n");
 }
-bool send_hello(uint64_t manager) noexcept {
+int64_t send_hello(uint64_t manager) noexcept {
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::Display),
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
+ int64_t last_error=-1;
  for(uint32_t attempt=0U;attempt<100000U;++attempt){
   const auto sent=sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello)));
-  if(sent.ok())return true;
-  if(attempt==0U){diagnostic("SOSOS: DEBUG: Display manager send failed; manager=");
-   diagnostic_hex("SOSOS: DEBUG: handle=",manager);
-   diagnostic_hex("SOSOS: DEBUG: ipc result=",static_cast<uint64_t>(sent.value));}
+  if(sent.ok())return 1;
+  last_error=sent.value;
   (void)sosos::user::yield();
  }
- return false;
+ return last_error;
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
@@ -210,7 +209,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   return true;
  };
  if(!redraw())return 26;
- if(!send_hello(manager))return 27;
+ const int64_t hello_status=send_hello(manager);if(hello_status!=1)return hello_status;
  diagnostic("SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC\n");
  bool liveness_checked=false;
  for(;;){
