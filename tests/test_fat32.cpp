@@ -77,5 +77,8 @@ int main(){
  fail_read_lba=root_lba;fail_next_read=true;
  assert(!volume.create_file("/FAIL.TXT"));
  assert(!volume.stat_path("/FAIL.TXT",&stat));
+ fail_read_lba=root_lba;fail_next_read=true;
+ assert(!volume.create_directory("/FAILDIR"));
+ assert(!volume.stat_path("/FAILDIR",&stat));
  return 0;
 }
