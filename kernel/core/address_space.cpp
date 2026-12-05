@@ -858,17 +858,18 @@ bool address_space_shared_grant(uint64_t shared_handle,uint32_t owner_pid,uint32
 bool address_space_shared_pin(uint64_t shared_handle,uint32_t caller_pid) noexcept {
     InterruptGuard guard;
     uint32_t index=0U;SharedSlot* shared=nullptr;
-    if(caller_pid==0U||!decode_shared(shared_handle,&index,&shared))return false;
-    bool authorized=shared->owner_pid==caller_pid;
-    for(uint32_t i=0U;i<shared->grant_count;++i)
-        if(shared->grant_pids[i]==caller_pid)authorized=true;
-    if(!authorized||shared->pin_total==UINT32_MAX)return false;
+    if(caller_pid==0U||!decode_shared(shared_handle,&index,&shared)||
+       shared->pin_total==UINT32_MAX)return false;
+    // A successful recipient map consumes its one-shot grant. The mapping
+    // record is therefore the durable proof that this process was authorized
+    // to access the object; requiring the consumed grant here made every
+    // recipient-side pin fail even though its mapping was valid.
     const AddressSpaceHandle address=process_address_space_by_id(caller_pid);
     uint32_t space_index=0U;SpaceSlot* space=nullptr;
     if(address==0U||!decode(address,&space_index,&space))return false;
-    bool mapped=false;
-    for(uint32_t i=0U;i<space->mapping_count;++i)
-        if(space->mappings[i].shared_handle==shared_handle){mapped=true;break;}
+    bool mapped=shared->owner_pid==caller_pid;
+    for(uint32_t i=0U;i<space->mapping_count&&!mapped;++i)
+        if(space->mappings[i].shared_handle==shared_handle)mapped=true;
     if(!mapped)return false;
     uint32_t pin=0U;
     while(pin<8U&&shared->pin_pids[pin]!=0U&&shared->pin_pids[pin]!=caller_pid)++pin;
