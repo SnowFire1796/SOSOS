@@ -304,6 +304,10 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(argc==3U&&argv!=nullptr&&equal_text(argv[0],"shared-test")){
   const uint64_t address=parse_decimal(argv[1]),handle=parse_decimal(argv[2]);
   if(address==0U||handle==0U)return 2;
+  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+  // The recipient consumes its one-shot grant while mapping its own address
+  // space, then pins the already-authorized mapping for the lifetime test.
+  if(!sosos::user::shared_map(handle,0U,address,permissions).ok())return 3;
   auto* shared=reinterpret_cast<volatile uint32_t*>(static_cast<uintptr_t>(address));
   shared[0]=0x534F534FU;shared[1]=0x4D323153U;
   if(!sosos::user::shared_pin(handle).ok())return 4;
