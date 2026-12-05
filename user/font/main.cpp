@@ -134,14 +134,14 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   reply.codepoint=request.codepoint;
   CacheEntry* glyph=nullptr;bool glyph_acquired=false;
   if(!rasterize(request.codepoint,sender,&glyph)){
-   if(!first_request)log("SOSOS: DEBUG: Font glyph rasterization failed\\n");reply.header.status=-1;
+   if(!first_request)log("SOSOS: DEBUG: Font glyph rasterization failed\n");reply.header.status=-1;
   }else{
    glyph_acquired=true;
    if(!sosos::user::shared_grant(cache_handle,sender).ok()){
     release_slot(static_cast<uint32_t>(glyph-cache),sender);glyph_acquired=false;
-    if(!first_request)log("SOSOS: DEBUG: Font shared grant failed\\n");reply.header.status=-1;
+    if(!first_request)log("SOSOS: DEBUG: Font shared grant failed\n");reply.header.status=-1;
    }else{
-    if(!first_request){log("SOSOS: PASS: Font Service served its first Unicode glyph request over IPC\\n");first_request=true;}
+    if(!first_request){log("SOSOS: PASS: Font Service served its first Unicode glyph request over IPC\n");first_request=true;}
     reply.shared_handle=cache_handle;reply.bitmap_offset=glyph->offset;
     reply.width=glyph->width;reply.height=glyph->height;reply.stride=glyph->stride;
     reply.advance=glyph->advance;reply.x_offset=glyph->x_offset;reply.y_offset=glyph->y_offset;
@@ -150,6 +150,6 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   }
   const bool sent=send_glyph_reply(request.response_endpoint,reply);
   if(!sent){if(glyph_acquired)release_slot(reply.slot,sender);
-   log("SOSOS: WARN: Font Service could not enqueue glyph reply\\n");}
+   log("SOSOS: WARN: Font Service could not enqueue glyph reply\n");}
  }
 }
