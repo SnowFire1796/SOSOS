@@ -3,7 +3,7 @@
 #include <stdint.h>
 namespace sosos::service {
 inline constexpr uint32_t kProtocolVersion=1U;
-enum class Service:uint16_t { Init=1U,ProcessManager=2U,FileSystem=3U,BlockDevice=4U,Console=5U,Shell=6U,Log=7U,Input=8U,Display=9U };
+enum class Service:uint16_t { Init=1U,ProcessManager=2U,FileSystem=3U,BlockDevice=4U,Console=5U,Shell=6U,Log=7U,Input=8U,Display=9U,Font=10U };
 enum class Operation:uint16_t { Hello=1U,Register=2U,Heartbeat=3U,Shutdown=4U,Open=16U,Close=17U,Read=18U,Write=19U,List=20U,Create=21U,Remove=22U,Stat=23U,ReplaceShared=24U,Spawn=32U,Wait=33U,Reap=34U,CrashTest=35U,LoginSubmit=36U,LoginResult=37U,AccountCreate=38U,AccountCreateResult=39U,SessionLock=40U,SessionLogout=41U,SessionResult=42U };
 struct MessageHeader { uint32_t version;uint16_t service;uint16_t operation;uint32_t request_id;uint32_t payload_bytes;int32_t status; };
 inline constexpr uint32_t kMaxPayload=64U-sizeof(MessageHeader);
@@ -17,7 +17,7 @@ constexpr bool known_operation(uint16_t operation) noexcept {
  }
 }
 constexpr bool valid(const MessageHeader& h) noexcept {
- return h.version==kProtocolVersion&&h.service>=1U&&h.service<=9U&&
+ return h.version==kProtocolVersion&&h.service>=1U&&h.service<=10U&&
         known_operation(h.operation)&&h.payload_bytes<=kMaxPayload;
 }
 }

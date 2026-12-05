@@ -8,6 +8,8 @@
 .global sosos_input_service_end
 .global sosos_display_service_start
 .global sosos_display_service_end
+.global sosos_font_service_start
+.global sosos_font_service_end
 sosos_console_service_start:
 .incbin "build/console.sos"
 sosos_console_service_end:
@@ -23,4 +25,8 @@ sosos_input_service_end:
 sosos_display_service_start:
 .incbin "build/display.sos"
 sosos_display_service_end:
+.balign 16
+sosos_font_service_start:
+.incbin "build/font.sos"
+sosos_font_service_end:
 .section .note.GNU-stack,"",@progbits

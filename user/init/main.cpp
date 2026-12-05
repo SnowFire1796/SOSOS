@@ -18,6 +18,8 @@ extern "C" const uint8_t sosos_input_service_start[];
 extern "C" const uint8_t sosos_input_service_end[];
 extern "C" const uint8_t sosos_display_service_start[];
 extern "C" const uint8_t sosos_display_service_end[];
+extern "C" const uint8_t sosos_font_service_start[];
+extern "C" const uint8_t sosos_font_service_end[];
 namespace {
 void write_status(const char* text) noexcept;
 void write_number(int64_t value) noexcept;
@@ -654,7 +656,7 @@ bool filesystem_restart_test(ServiceInstance* filesystem,sosos::services::Regist
 }
 extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noexcept {
  sosos::services::Registry registry;
- ServiceInstance filesystem,input,console,display;
+ ServiceInstance filesystem,input,console,display,font;
  int64_t desktop_handle=0;uint32_t desktop_pid=0U;
  const auto manager=sosos::user::endpoint_create();
  const auto login_requests=sosos::user::endpoint_create();
@@ -663,8 +665,9 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto events=sosos::user::endpoint_create();
  const auto display_requests=sosos::user::endpoint_create();
  const auto input_control=sosos::user::endpoint_create();
+ const auto font_requests=sosos::user::endpoint_create();
  if(!manager.ok()||!login_requests.ok()||!requests.ok()||!responses.ok()||!events.ok()||
-    !display_requests.ok()||!input_control.ok()){write_status("SOSOS: FAIL: Init endpoint allocation\n");return 50;}
+    !display_requests.ok()||!input_control.ok()||!font_requests.ok()){write_status("SOSOS: FAIL: Init endpoint allocation\n");return 50;}
  const uintptr_t fs_start=reinterpret_cast<uintptr_t>(sosos_filesystem_service_start);
  const uintptr_t fs_end=reinterpret_cast<uintptr_t>(sosos_filesystem_service_end);
  const uintptr_t console_start=reinterpret_cast<uintptr_t>(sosos_console_service_start);
@@ -673,8 +676,10 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const uintptr_t input_end=reinterpret_cast<uintptr_t>(sosos_input_service_end);
  const uintptr_t display_start=reinterpret_cast<uintptr_t>(sosos_display_service_start);
  const uintptr_t display_end=reinterpret_cast<uintptr_t>(sosos_display_service_end);
- if(fs_end<=fs_start||console_end<=console_start||input_end<=input_start||display_end<=display_start||fs_end-fs_start>65536U||console_end-console_start>65536U||input_end-input_start>65536U||display_end-display_start>65536U){write_status("SOSOS: FAIL: embedded service image bounds\n");return 51;}
- uint32_t fs_restarts=0U,input_restarts=0U,console_restarts=0U,display_restarts=0U;
+ const uintptr_t font_start=reinterpret_cast<uintptr_t>(sosos_font_service_start);
+ const uintptr_t font_end=reinterpret_cast<uintptr_t>(sosos_font_service_end);
+ if(fs_end<=fs_start||console_end<=console_start||input_end<=input_start||display_end<=display_start||font_end<=font_start||fs_end-fs_start>65536U||console_end-console_start>65536U||input_end-input_start>65536U||display_end-display_start>65536U||font_end-font_start>65536U){write_status("SOSOS: FAIL: embedded service image bounds\n");return 51;}
+ uint32_t fs_restarts=0U,input_restarts=0U,console_restarts=0U,display_restarts=0U,font_restarts=0U;
  while(!start_service(&filesystem,sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start),
        "filesystem","SERVICE=filesystem",static_cast<uint16_t>(sosos::service::Service::FileSystem),static_cast<uint64_t>(manager.value),
        static_cast<uint64_t>(requests.value),kReceiveRight,static_cast<uint64_t>(responses.value),kSendRight,&registry)){
@@ -729,6 +734,13 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   delay(100000U);
  }
  write_status("SOSOS: PASS: Ring 3 Display Service granted a supervised framebuffer presentation capability\n");
+ while(!start_service(&font,sosos_font_service_start,static_cast<uint32_t>(font_end-font_start),
+       "font","SERVICE=font",static_cast<uint16_t>(sosos::service::Service::Font),static_cast<uint64_t>(manager.value),
+       static_cast<uint64_t>(font_requests.value),kReceiveRight,0U,0U,&registry)){
+  if(++font_restarts>=3U){write_status("SOSOS: FATAL: font service startup retry limit reached\n");for(;;)delay(10000U);}
+  delay(100000U);
+ }
+ write_status("SOSOS: PASS: independent Ring 3 Font Service registered with bounded glyph cache\n");
  if(!display_denial_smoke_test()){
   write_status("SOSOS: FAIL: untrusted process accessed or delegated display capability\n");return 61;
  }
@@ -738,16 +750,17 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto input_status=sosos::user::process_status(static_cast<uint64_t>(input.handle),&exit_code);
  const auto console_status=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
  const auto display_status=sosos::user::process_status(static_cast<uint64_t>(display.handle),&exit_code);
+ const auto font_status=sosos::user::process_status(static_cast<uint64_t>(font.handle),&exit_code);
  const auto denied_status=sosos::user::process_status(0U,&exit_code);
  if(!fs_status.ok()||fs_status.value!=0||!input_status.ok()||input_status.value!=0||
-    !console_status.ok()||console_status.value!=0||!display_status.ok()||display_status.value!=0||denied_status.value!=-2){
-  write_status("SOSOS: FAIL: ProcessStatus values fs/input/console/display/denied\n");
+    !console_status.ok()||console_status.value!=0||!display_status.ok()||display_status.value!=0||!font_status.ok()||font_status.value!=0||denied_status.value!=-2){
+  write_status("SOSOS: FAIL: ProcessStatus values fs/input/console/display/font/denied\n");
   write_number(fs_status.value);write_number(input_status.value);write_number(console_status.value);write_number(display_status.value);write_number(denied_status.value);return 52;
  }
  write_status("SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles\n");
  uint32_t query_count=99U;
  const auto count_query=sosos::user::process_list(nullptr,0U,&query_count);
- if(!count_query.ok()||count_query.value!=4||query_count!=0U){
+ if(!count_query.ok()||count_query.value!=5||query_count!=0U){
   write_status("SOSOS: FAIL: ProcessList zero-capacity count query\n");return 54;
  }
  int64_t list_growth_handles[5U]{};
@@ -762,17 +775,18 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  }
  uint32_t short_ids[4U]{},short_count=0U;
  const auto short_list=sosos::user::process_list(short_ids,4U,&short_count);
- if(!short_list.ok()||short_list.value!=9||short_count!=4U){
+ if(!short_list.ok()||short_list.value!=10||short_count!=4U){
   write_status("SOSOS: FAIL: ProcessList bounded partial result\n");return 59;
  }
- uint32_t child_ids[9U]{},child_count=0U;
- const auto listed=sosos::user::process_list(child_ids,9U,&child_count);
- bool found_filesystem=false,found_input=false,found_console=false,found_display=false,found_growth[5U]{};
+ uint32_t child_ids[10U]{},child_count=0U;
+ const auto listed=sosos::user::process_list(child_ids,10U,&child_count);
+ bool found_filesystem=false,found_input=false,found_console=false,found_display=false,found_font=false,found_growth[5U]{};
  for(uint32_t i=0U;i<child_count;++i){
   if(child_ids[i]==filesystem.pid)found_filesystem=true;
   if(child_ids[i]==input.pid)found_input=true;
   if(child_ids[i]==console.pid)found_console=true;
   if(child_ids[i]==display.pid)found_display=true;
+  if(child_ids[i]==font.pid)found_font=true;
   for(uint32_t j=0U;j<5U;++j){
    const auto pid=sosos::user::process_id(static_cast<uint64_t>(list_growth_handles[j]));
    if(pid.ok()&&child_ids[i]==static_cast<uint32_t>(pid.value))found_growth[j]=true;
@@ -780,8 +794,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  }
  bool all_growth_found=true;
  for(bool found:found_growth)if(!found)all_growth_found=false;
- if(!listed.ok()||listed.value!=9||child_count!=9U||
-    !found_filesystem||!found_input||!found_console||!found_display||!all_growth_found){
+ if(!listed.ok()||listed.value!=10||child_count!=10U||
+    !found_filesystem||!found_input||!found_console||!found_display||!found_font||!all_growth_found){
   write_status("SOSOS: FAIL: dynamic parent-scoped ProcessList validation\n");return 54;
  }
  for(uint32_t i=0U;i<5U;++i){
@@ -798,7 +812,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: dynamic Ring 3 desktop client registration\n");return 62;
  }
  write_status("SOSOS: PASS: Init launched dynamic Ring 3 desktop client\n");
- write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, and display services\n");
+ write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, and font services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
   if(desktop_handle!=0&&desktop_pid!=0U)

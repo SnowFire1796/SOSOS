@@ -16,6 +16,13 @@ int main(){using namespace sosos::text;
  const FontFace face=make_psf2_face(&font);
  if(!draw_utf8(surface,face,0,0,"A",1U,0xFFFFFFFFU))return 4;
  if(pixels[0]!=0xFFFFFFFFU)return 5;
+ sosos::font::LookupRequest request{};
+ request.header={sosos::service::kProtocolVersion,sosos::font::kServiceId,
+  static_cast<uint16_t>(sosos::font::Operation::Lookup),1U,
+  static_cast<uint32_t>(sizeof(request)-sizeof(request.header)),0};
+ request.response_endpoint=1U;request.codepoint='A';
+ if(!sosos::font::valid_lookup(request))return 6;
+ request.reserved=1U;if(sosos::font::valid_lookup(request))return 7;
  std::cout<<"PASS: PSF2 Unicode cmap lookup and bitmap glyph rendering\n";
  return EXIT_SUCCESS;
 }

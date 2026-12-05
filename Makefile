@@ -66,9 +66,14 @@ $(BUILD_DIR)/display.elf: $(BUILD_DIR)/display.o $(BUILD_DIR)/user_crt0.o $(BUIL
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/display.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
 $(BUILD_DIR)/display.sos: $(BUILD_DIR)/display.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@
-$(BUILD_DIR)/init.o: user/init/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/service_registry.hpp user/include/sosos/file_client.hpp user/include/sosos/file_service_protocol.hpp kernel/include/sosos/sos_image.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/vfs.hpp user/include/sosos/account.hpp user/include/sosos/account_store.hpp user/include/sosos/argon2_verify.hpp user/include/sosos/desktop_protocol.hpp user/include/sosos/session.hpp third_party/argon2/include/argon2.h | $(BUILD_DIR)
+$(BUILD_DIR)/font.o: user/font/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/font_service_protocol.hpp user/include/sosos/software_renderer.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
-$(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos $(BUILD_DIR)/input.sos $(BUILD_DIR)/display.sos | $(BUILD_DIR)
+$(BUILD_DIR)/font.elf: $(BUILD_DIR)/font.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
+	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/font.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
+$(BUILD_DIR)/font.sos: $(BUILD_DIR)/font.elf tools/mk_sos.py
+	python3 tools/mk_sos.py $< $@$(BUILD_DIR)/init.o: user/init/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/service_registry.hpp user/include/sosos/file_client.hpp user/include/sosos/file_service_protocol.hpp kernel/include/sosos/sos_image.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/vfs.hpp user/include/sosos/account.hpp user/include/sosos/account_store.hpp user/include/sosos/argon2_verify.hpp user/include/sosos/desktop_protocol.hpp user/include/sosos/session.hpp third_party/argon2/include/argon2.h | $(BUILD_DIR)
+	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
+$(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos $(BUILD_DIR)/input.sos $(BUILD_DIR)/display.sos $(BUILD_DIR)/font.sos | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/init-a2-argon2.o: third_party/argon2/src/argon2.c | $(BUILD_DIR)
 	$(CLANG) -std=c11 -Os -mcmodel=large -ffunction-sections -fdata-sections -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@

@@ -1,0 +1,30 @@
+#ifndef SOSOS_FONT_SERVICE_PROTOCOL_HPP
+#define SOSOS_FONT_SERVICE_PROTOCOL_HPP
+#include "sosos/service_protocol.hpp"
+#include <stdint.h>
+namespace sosos::font {
+inline constexpr uint16_t kServiceId=static_cast<uint16_t>(service::Service::Font);
+enum class Operation:uint16_t { Lookup=80U };
+struct LookupRequest {
+ service::MessageHeader header;
+ uint64_t response_endpoint;
+ uint32_t codepoint;
+ uint32_t reserved;
+};
+struct GlyphReply {
+ service::MessageHeader header;
+ uint32_t codepoint;
+ uint16_t width,height,stride,advance;
+ uint8_t bitmap[32U];
+};
+inline bool valid_lookup(const LookupRequest& r) noexcept {
+ return r.header.version==service::kProtocolVersion&&
+  r.header.service==kServiceId&&r.header.operation==static_cast<uint16_t>(Operation::Lookup)&&
+  r.header.request_id!=0U&&r.header.payload_bytes==sizeof(LookupRequest)-sizeof(service::MessageHeader)&&
+  r.header.status==0&&r.response_endpoint!=0U&&r.reserved==0U&&r.codepoint<=0x10FFFFU&&
+  !(r.codepoint>=0xD800U&&r.codepoint<=0xDFFFU);
+}
+static_assert(sizeof(LookupRequest)==36U);
+static_assert(sizeof(GlyphReply)==64U);
+}
+#endif
