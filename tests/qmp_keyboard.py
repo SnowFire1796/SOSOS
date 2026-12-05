@@ -61,8 +61,8 @@ if not help_seen:
     raise SystemExit("FAIL: USB keyboard Enter did not execute the help command after retries")
 
 command("input-send-event", {"events": [
-    {"type": "rel", "data": {"axis": "x", "value": 120}},
-    {"type": "rel", "data": {"axis": "y", "value": 110}},
+    {"type": "rel", "data": {"axis": "x", "value": 160}},
+    {"type": "rel", "data": {"axis": "y", "value": 130}},
 ]})
 deadline = time.monotonic() + 3.0
 while time.monotonic() < deadline:
