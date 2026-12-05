@@ -143,7 +143,7 @@ test-unicode-text: $(BUILD_DIR)/test-unicode-text
 	$(BUILD_DIR)/test-unicode-text
 
 $(BUILD_DIR)/test-font-service: tests/test_font_service.cpp third_party/amiri/ArabicFont_Amiri16.h third_party/amiri/ArabicFont.h user/include/sosos/font_service_protocol.hpp user/include/sosos/psf2_font.hpp user/include/sosos/text_renderer.hpp user/include/sosos/unicode_text.hpp user/include/sosos/software_renderer.hpp | $(BUILD_DIR)
-	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Iuser/include $< -o $@
+	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Iuser/include -Ithird_party/amiri $< -o $@
 test-font-service: $(BUILD_DIR)/test-font-service
 	$(BUILD_DIR)/test-font-service
 
