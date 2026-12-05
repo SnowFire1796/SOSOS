@@ -98,8 +98,12 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
             (void)pmm_heap_release(image);
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
+        serial_write("SOSOS: DEBUG: ProcessSpawn image bytes=");
+        for(uint64_t i=0U;i<frame->rsi;++i){serial_write_hex(static_cast<const uint8_t*>(image)[i]);serial_write(" ");}
+        serial_write("\n");
         const ProcessHandle child=process_spawn(static_cast<const uint8_t*>(image),
                                                 frame->rsi,false,false);
+        serial_write("SOSOS: DEBUG: ProcessSpawn child handle=");serial_write_hex(child);serial_write("\n");
         (void)pmm_heap_release(image);
         frame->rax=child==0U?static_cast<uint64_t>(kErrorFault):child;
         return frame;
