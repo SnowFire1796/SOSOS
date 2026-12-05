@@ -32,9 +32,27 @@ int main(){using namespace sosos::text;
  if(!visual_order_uax9(embedded_text,6U,true,bidi_order,bidi_levels)||
     (bidi_levels[2U]&1U)!=0U||(bidi_levels[5U]&1U)==0U)return 13;
  if(mirrored_codepoint('(')!=')'||mirrored_codepoint(')')!='(')return 14;
+ // Unicode 17 DerivedBidiClass coverage includes scripts outside the original
+ // hand-maintained Latin/Hebrew/Arabic ranges and explicit format controls.
+ if(bidi_class(0x10E80U)!=BidiClass::R||bidi_class(0x1EE00U)!=BidiClass::AL||
+    bidi_class(0x0661U)!=BidiClass::AN||bidi_class(0x202AU)!=BidiClass::LRE||
+    bidi_class(0x10FFFFU)!=BidiClass::L)return 16;
+ if(mirrored_codepoint(0x0F3AU)!=0x0F3BU||
+    mirrored_codepoint(0x2208U)!=0x220BU||
+    mirrored_codepoint(0x2A2BU)!=0x2A2CU)return 17;
+ uint32_t bracket_pair=0U;uint8_t bracket_type=0U;
+ if(!bidi_bracket(0x0F3AU,&bracket_pair,&bracket_type)||
+    bracket_pair!=0x0F3BU||bracket_type!=1U||
+    !bidi_bracket(0x0F3BU,&bracket_pair,&bracket_type)||bracket_type!=2U)return 18;
+ const uint32_t bracket_text[]={0x05D0U,'(','A',')',0x05D1U};
+ if(!visual_order_uax9(bracket_text,5U,true,bidi_order,bidi_levels)||
+    bidi_levels[1U]!=2U||bidi_levels[3U]!=2U)return 19;
+ const uint32_t nested_brackets[]={0x05D0U,'(',0x05D1U,'(', 'A',')',')',0x05D2U};
+ if(!visual_order_uax9(nested_brackets,8U,true,bidi_order,bidi_levels)||
+    bidi_levels[3U]!=2U||bidi_levels[5U]!=2U)return 20;
  const uint32_t marked_lam_alef[]={0x0628U,0x0644U,0x064EU,0x0627U};
  if(!shape_arabic(marked_lam_alef,4U,shaped,8U,&shaped_count)||shaped_count!=3U||
     shaped[1U]!=0xFEFCU||shaped[2U]!=0x064EU)return 15;
- std::cout<<"PASS: UTF-8, Arabic contextual shaping, bounded UAX #9 embeddings/isolates, and mirrored brackets\n";
+ std::cout<<"PASS: UTF-8, Arabic shaping, Unicode 17 bidi classes, N0 brackets, mirroring, embeddings and isolates\n";
  return EXIT_SUCCESS;
 }
