@@ -156,6 +156,13 @@ inline bool bidi_bracket(uint32_t cp,uint32_t* pair,uint8_t* type) noexcept{
   else{*pair=b.pair;*type=b.type;return true;}}
  return false;
 }
+inline bool paragraph_rtl_uax9(const uint32_t* cps,uint32_t count) noexcept{
+ if(cps==nullptr)return false;
+ for(uint32_t i=0U;i<count;++i){const BidiClass c=bidi_class(cps[i]);
+  if(c==BidiClass::L)return false;
+  if(c==BidiClass::R||c==BidiClass::AL)return true;}
+ return false;
+}
 constexpr BidiClass fsi_direction(const uint32_t* p,uint32_t n,uint32_t at,bool rtl) noexcept{
  uint32_t nested=0U;for(uint32_t i=at+1U;i<n;++i){const auto c=bidi_class(p[i]);
   if(c==BidiClass::LRI||c==BidiClass::RLI||c==BidiClass::FSI){++nested;continue;}
