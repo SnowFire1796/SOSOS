@@ -312,19 +312,19 @@ bool user_process_ipc_self_test() noexcept {
  const uint64_t parent_image_size=sizeof(parent_header)+parent_code_size;
  const ProcessHandle parent_handle=process_spawn_supervisor_sos(
      parent_image,parent_image_size,nullptr,0U,nullptr,0U);
- if(parent_handle==0U){serial_write("SOSOS: FAIL supervisor parent spawn failed\\n");return false;}
+ if(parent_handle==0U){serial_write("SOSOS: FAIL supervisor parent spawn failed\n");return false;}
  const uint32_t parent_pid=process_id(parent_handle);
  if(parent_pid==0U||!process_has_identity_permission(
       parent_pid,parent_pid,kIdentityPermissionLaunchApps)){
-  serial_write("SOSOS: FAIL supervisor LaunchApps permission missing\\n");return false;
+  serial_write("SOSOS: FAIL supervisor LaunchApps permission missing\n");return false;
  }
  scheduler_start();
  int64_t parent_exit=0;
- if(!process_is_exited(parent_handle)){serial_write("SOSOS: FAIL parent did not exit\\n");return false;}
- if(!process_exit_code(parent_handle,&parent_exit)){serial_write("SOSOS: FAIL parent exit code unavailable\\n");return false;}
- if(parent_exit!=0){serial_write("SOSOS: FAIL parent exit code=");serial_write_hex(static_cast<uint64_t>(parent_exit));serial_write("\\n");return false;}
- if(!process_reap(parent_handle,0U,&parent_exit)){serial_write("SOSOS: FAIL parent reap failed\\n");return false;}
- serial_write("SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess\\n");
+ if(!process_is_exited(parent_handle)){serial_write("SOSOS: FAIL parent did not exit\n");return false;}
+ if(!process_exit_code(parent_handle,&parent_exit)){serial_write("SOSOS: FAIL parent exit code unavailable\n");return false;}
+ if(parent_exit!=0){serial_write("SOSOS: FAIL parent exit code=");serial_write_hex(static_cast<uint64_t>(parent_exit));serial_write("\n");return false;}
+ if(!process_reap(parent_handle,0U,&parent_exit)){serial_write("SOSOS: FAIL parent reap failed\n");return false;}
+ serial_write("SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess\n");
 
  // If a parent exits without reaping its child, destroying the parent must
  // transfer the child's wait/reap authority to kernel PID 0.
