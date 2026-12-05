@@ -55,7 +55,7 @@ bool random_bytes(uint8_t* output,size_t count){
 bool make_verifier(const std::string& password,std::array<char,128U>& phc){
  std::array<uint8_t,16U> salt{};
  if(!random_bytes(salt.data(),salt.size()))return false;
- const int result=argon2id_hash_encoded(3U,65536U,1U,password.data(),password.size(),
+ const int result=argon2id_hash_encoded(3U,24576U,1U,password.data(),password.size(),
   salt.data(),salt.size(),32U,phc.data(),phc.size());
  if(result!=ARGON2_OK){
   std::cerr<<"Argon2id failed: "<<argon2_error_message(result)<<"\n";return false;
@@ -160,6 +160,6 @@ int main(int argc,char** argv){
  for(uint32_t i=0U;i<phc.size();++i)entry.verifier_phc[i]=phc[i];
  if(!upsert(&database,entry)){std::cerr<<"Account record validation failed.\n";return 5;}
  if(!write_database_atomic(argv[3],database)){std::cerr<<"Cannot atomically write account database.\n";return 7;}
- std::cout<<"Provisioned "<<argv[1]<<" ("<<role_text<<") using Argon2id v=19, m=65536 KiB, t=3, p=1.\n";
+ std::cout<<"Provisioned "<<argv[1]<<" ("<<role_text<<") using Argon2id v=19, m=24576 KiB, t=3, p=1.\n";
  return 0;
 }
