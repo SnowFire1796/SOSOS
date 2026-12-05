@@ -100,7 +100,19 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     }
    }
   }
-  if(!server.compose_incremental(canvas,0xFF141926U))return false;
+  uint32_t pinned_slots[sosos::desktop::kMaxClients]{};uint32_t pin_count=0U;
+  for(uint32_t i=0U;i<sosos::desktop::kMaxClients;++i){
+   if(!slots[i].attached)continue;
+   if(!sosos::user::shared_pin(slots[i].shared_handle).ok()){
+    while(pin_count!=0U){--pin_count;(void)sosos::user::shared_unpin(slots[pinned_slots[pin_count]].shared_handle);}
+    return false;
+   }
+   pinned_slots[pin_count++]=i;
+  }
+  const bool composed=server.compose_incremental(canvas,0xFF141926U);
+  bool unpinned=true;
+  while(pin_count!=0U){--pin_count;if(!sosos::user::shared_unpin(slots[pinned_slots[pin_count]].shared_handle).ok())unpinned=false;}
+  if(!composed||!unpinned)return false;
   // The desktop panel is a compositor-owned overlay, repainted independently
   // of client damage so it remains stable when windows overlap its region.
   if(!sosos::render::fill_rect(canvas,{0,0,info.width,42U},0xFF1F2738U)||

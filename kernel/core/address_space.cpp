@@ -36,6 +36,9 @@ struct SharedSlot {
     uint32_t page_count;
     uint32_t grant_count;
     uint32_t grant_pids[8U];
+    uint32_t pin_total;
+    uint32_t pin_pids[8U];
+    uint32_t pin_counts[8U];
     uint64_t* frames;
 };
 SharedSlot shared_slots[kSharedSlots]{};
@@ -745,7 +748,8 @@ uint64_t address_space_shared_create(uint32_t owner_pid,uint32_t page_count) noe
     slot.owner_pid = owner_pid;
     slot.page_count = page_count;
     slot.grant_count = 0U;
-    for(uint32_t grant=0U;grant<8U;++grant)slot.grant_pids[grant]=0U;
+    slot.pin_total=0U;
+    for(uint32_t grant=0U;grant<8U;++grant){slot.grant_pids[grant]=0U;slot.pin_pids[grant]=0U;slot.pin_counts[grant]=0U;}
     slot.frames = frames;
     return encode_shared(index, slot.generation);
 }
@@ -850,12 +854,46 @@ bool address_space_shared_grant(uint64_t shared_handle,uint32_t owner_pid,uint32
     if(shared->grant_count>=8U)return false;
     shared->grant_pids[shared->grant_count++]=target_pid;return true;
 }
+
+bool address_space_shared_pin(uint64_t shared_handle,uint32_t caller_pid) noexcept {
+    InterruptGuard guard;
+    uint32_t index=0U;SharedSlot* shared=nullptr;
+    if(caller_pid==0U||!decode_shared(shared_handle,&index,&shared))return false;
+    bool authorized=shared->owner_pid==caller_pid;
+    for(uint32_t i=0U;i<shared->grant_count;++i)
+        if(shared->grant_pids[i]==caller_pid)authorized=true;
+    if(!authorized||shared->pin_total==UINT32_MAX)return false;
+    const AddressSpaceHandle address=process_address_space_by_id(caller_pid);
+    uint32_t space_index=0U;SpaceSlot* space=nullptr;
+    if(address==0U||!decode(address,&space_index,&space))return false;
+    bool mapped=false;
+    for(uint32_t i=0U;i<space->mapping_count;++i)
+        if(space->mappings[i].shared_handle==shared_handle){mapped=true;break;}
+    if(!mapped)return false;
+    uint32_t pin=0U;
+    while(pin<8U&&shared->pin_pids[pin]!=0U&&shared->pin_pids[pin]!=caller_pid)++pin;
+    if(pin==8U||shared->pin_counts[pin]==UINT32_MAX)return false;
+    shared->pin_pids[pin]=caller_pid;++shared->pin_counts[pin];++shared->pin_total;
+    return true;
+}
+bool address_space_shared_unpin(uint64_t shared_handle,uint32_t caller_pid) noexcept {
+    InterruptGuard guard;
+    uint32_t index=0U;SharedSlot* shared=nullptr;
+    if(caller_pid==0U||!decode_shared(shared_handle,&index,&shared))return false;
+    for(uint32_t pin=0U;pin<8U;++pin){
+        if(shared->pin_pids[pin]!=caller_pid||shared->pin_counts[pin]==0U)continue;
+        --shared->pin_counts[pin];--shared->pin_total;
+        if(shared->pin_counts[pin]==0U)shared->pin_pids[pin]=0U;
+        return true;
+    }
+    return false;
+}
 bool address_space_shared_revoke(uint64_t shared_handle,uint32_t owner_pid) noexcept {
     InterruptGuard guard;
     uint32_t shared_index = 0U;
     SharedSlot* shared = nullptr;
     if (owner_pid == 0U || !decode_shared(shared_handle, &shared_index, &shared) ||
-        shared->owner_pid != owner_pid) return false;
+        shared->owner_pid != owner_pid || shared->pin_total!=0U) return false;
     for (uint32_t s = 0U; s < space_capacity; ++s) {
         if (!spaces[s].used) continue;
         const AddressSpaceHandle address_space = encode(s, spaces[s].generation);
@@ -896,6 +934,9 @@ bool address_space_shared_cleanup_process(uint32_t process_id) noexcept {
         }
         // Grants are PID-scoped capabilities. Reclaim them when a recipient
         // exits so service restarts cannot exhaust the bounded grant table.
+        for(uint32_t pin=0U;pin<8U;++pin){
+            if(slot.pin_pids[pin]==process_id){slot.pin_total-=slot.pin_counts[pin];slot.pin_pids[pin]=0U;slot.pin_counts[pin]=0U;}
+        }
         for (uint32_t grant = 0U; grant < slot.grant_count;) {
             if (slot.grant_pids[grant] != process_id) {
                 ++grant;

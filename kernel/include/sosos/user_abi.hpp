@@ -5,9 +5,9 @@ namespace sosos::user_abi {
 inline constexpr uint32_t kVersion = 1U;
 inline constexpr uint64_t kUserAddressMin = 64ULL * 1024ULL * 1024ULL * 1024ULL;
 inline constexpr uint64_t kUserAddressMax = 65ULL * 1024ULL * 1024ULL * 1024ULL - 1ULL;
-inline constexpr uint64_t kSyscallCount = 44ULL;
+inline constexpr uint64_t kSyscallCount = 46ULL;
 enum class Syscall : uint64_t {
-    Exit = 0U, Yield = 1U, ConsoleWrite = 2U, IpcSend = 3U, IpcReceive = 4U, WaitProcess = 5U, IpcTransfer = 6U, ReapProcess = 7U, ProcessSpawn = 8U, IpcSendTimed = 9U, IpcReceiveTimed = 10U, IpcCancel = 11U, ProcessSpawnSos = 12U, EndpointCreate = 13U, ProcessGetId = 14U, ProcessStatus = 15U, ConsoleRead = 16U, ProcessList = 17U, StorageGrant = 18U, BlockInfo = 19U, BlockRead = 20U, BlockWrite = 21U, BlockFlush = 22U, ProcessSelfId = 23U, InputGrant = 24U, KeyboardRead = 25U, IpcRevoke = 26U, MouseRead = 27U, SharedCreate = 28U, SharedMap = 29U, SharedRevoke = 30U, DisplayGrant = 31U, DisplayInfo = 32U, DisplayPresent = 33U, IpcReceiveFrom = 34U, SharedInfo = 35U, SharedGrant = 36U, ProcessAlive = 37U, IdentitySet = 38U, IdentityGet = 39U, PermissionCheck = 40U, DisplayPresentRect = 41U, EntropyGet = 42U, IdentitySetUser = 43U
+    Exit = 0U, Yield = 1U, ConsoleWrite = 2U, IpcSend = 3U, IpcReceive = 4U, WaitProcess = 5U, IpcTransfer = 6U, ReapProcess = 7U, ProcessSpawn = 8U, IpcSendTimed = 9U, IpcReceiveTimed = 10U, IpcCancel = 11U, ProcessSpawnSos = 12U, EndpointCreate = 13U, ProcessGetId = 14U, ProcessStatus = 15U, ConsoleRead = 16U, ProcessList = 17U, StorageGrant = 18U, BlockInfo = 19U, BlockRead = 20U, BlockWrite = 21U, BlockFlush = 22U, ProcessSelfId = 23U, InputGrant = 24U, KeyboardRead = 25U, IpcRevoke = 26U, MouseRead = 27U, SharedCreate = 28U, SharedMap = 29U, SharedRevoke = 30U, DisplayGrant = 31U, DisplayInfo = 32U, DisplayPresent = 33U, IpcReceiveFrom = 34U, SharedInfo = 35U, SharedGrant = 36U, ProcessAlive = 37U, IdentitySet = 38U, IdentityGet = 39U, PermissionCheck = 40U, DisplayPresentRect = 41U, EntropyGet = 42U, IdentitySetUser = 43U, SharedPin = 44U, SharedUnpin = 45U
 };
 struct BlockInfo { uint64_t sector_count;uint32_t sector_size;uint32_t reserved; };
 struct MouseReport { uint8_t buttons;int8_t delta_x;int8_t delta_y;uint8_t reserved; };
