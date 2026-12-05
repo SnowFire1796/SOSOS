@@ -90,7 +90,8 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  uint8_t password[128U]{};
  uint32_t username_length=0U,password_length=0U,login_request_id=10U;
  bool password_focus=false,login_pending=false,login_success=false,create_mode=false;
- bool session_locked=false,session_pending=false,pending_lock=false,pending_logout=false;\n bool keyboard_event_logged=false;
+ bool session_locked=false,session_pending=false,pending_lock=false,pending_logout=false;
+ bool keyboard_event_logged=false;
  uint64_t pending_secret_handle=0U;
  const char* login_status="ENTER YOUR CREDENTIALS";
  auto render_login=[&]() noexcept -> bool {
