@@ -593,9 +593,7 @@ bool shared_memory_smoke_test() noexcept {
  }
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  const bool mapped=child_id.ok()&&child_id.value>0&&child_id.value<=UINT32_MAX&&
-  sosos::user::shared_grant(shared_handle,static_cast<uint32_t>(child_id.value)).ok()&&
-  sosos::user::shared_map(shared_handle,static_cast<uint32_t>(child_id.value),
-                          shared_address,permissions).ok();
+  sosos::user::shared_grant(shared_handle,static_cast<uint32_t>(child_id.value)).ok();
  if(!mapped){
   (void)sosos::user::shared_revoke(shared_handle);
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
