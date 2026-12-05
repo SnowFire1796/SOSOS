@@ -18,6 +18,10 @@ int main(){using namespace sosos::text;
  const FontFace face=make_psf2_face(&font);
  if(!draw_utf8(surface,face,0,0,"A",1U,0xFFFFFFFFU))return 4;
  if(pixels[0]!=0xFFFFFFFFU)return 5;
+ sosos::font::RequestIdSequence sequence{UINT32_MAX};
+ if(sequence.take()!=UINT32_MAX||sequence.take()!=1U||sequence.take()!=2U)return 16;
+ sosos::font::RequestIdSequence zero_sequence{0U};
+ if(zero_sequence.take()!=1U||zero_sequence.take()!=2U)return 17;
  sosos::font::LookupRequest request{};
  request.header={sosos::service::kProtocolVersion,sosos::font::kServiceId,
   static_cast<uint16_t>(sosos::font::Operation::Lookup),1U,
