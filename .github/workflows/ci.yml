@@ -76,6 +76,8 @@ jobs:
             build/input.sos
             build/display.elf
             build/display.sos
+            build/font.elf
+            build/font.sos
             build/filesystem.elf
             build/filesystem.sos
             build/storage.img
