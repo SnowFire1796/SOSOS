@@ -46,8 +46,6 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     if (frame==nullptr) return frame;
     const uint32_t pid=process_current_id();
     if (pid==0U || (frame->cs & 3ULL)!=3ULL) {
-        if((frame->cs&3ULL)==3ULL&&frame->rax==static_cast<uint64_t>(user_abi::Syscall::ProcessSpawn))
-            serial_write("SOSOS: DEBUG: ProcessSpawn entered without a current process\n");
         frame->rax=static_cast<uint64_t>(kErrorDenied); return frame;
     }
     const auto number=static_cast<user_abi::Syscall>(frame->rax);
@@ -85,8 +83,6 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     }
     case user_abi::Syscall::ProcessSpawn: {
         if(!process_has_identity_permission(pid,pid,kIdentityPermissionLaunchApps)){
-            serial_write("SOSOS: DEBUG: ProcessSpawn LaunchApps denied for pid=");
-            serial_write_hex(pid);serial_write("\n");
             frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
         }
         if(frame->rsi==0U||frame->rsi>4096U){
@@ -98,12 +94,8 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
             (void)pmm_heap_release(image);
             frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
         }
-        serial_write("SOSOS: DEBUG: ProcessSpawn image bytes=");
-        for(uint64_t i=0U;i<frame->rsi;++i){serial_write_hex(static_cast<const uint8_t*>(image)[i]);serial_write(" ");}
-        serial_write("\n");
         const ProcessHandle child=process_spawn(static_cast<const uint8_t*>(image),
                                                 frame->rsi,false,false);
-        serial_write("SOSOS: DEBUG: ProcessSpawn child handle=");serial_write_hex(child);serial_write("\n");
         (void)pmm_heap_release(image);
         frame->rax=child==0U?static_cast<uint64_t>(kErrorFault):child;
         return frame;
