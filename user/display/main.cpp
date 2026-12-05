@@ -69,20 +69,42 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
    // Discard a stale reply and wait for the matching request ID.
   }
   if(!received_glyph){diagnostic("SOSOS: WARN: Font Service lookup timed out; using fallback glyphs\n");return false;}
-  if(glyph.header.status!=0||glyph.codepoint!=request.codepoint){diagnostic("SOSOS: DEBUG: Font Service rejected glyph lookup\n");return false;}
-  if(
-     glyph.shared_handle==0U||glyph.width>32U||glyph.height>32U||glyph.stride==0U||
+  if(glyph.header.status!=0){diagnostic("SOSOS: DEBUG: Font Service rejected glyph lookup\n");return false;}
+  const auto release_reference=[&]() noexcept -> bool {
+   if(glyph.slot>=32U)return false;
+   sosos::font::LookupRequest release{};
+   release.header={sosos::service::kProtocolVersion,sosos::font::kServiceId,
+    static_cast<uint16_t>(sosos::font::Operation::Release),request_id,
+    static_cast<uint32_t>(sizeof(release)-sizeof(release.header)),0};
+   release.codepoint=glyph.slot;
+   for(uint32_t attempt=0U;attempt<4U;++attempt){
+    if(send_font_message(endpoint,release))return true;
+    (void)sosos::user::yield();
+   }
+   diagnostic("SOSOS: WARN: Font Service lease release could not be queued\n");
+   return false;
+  };
+  if(glyph.codepoint!=request.codepoint){(void)release_reference();diagnostic("SOSOS: DEBUG: Font Service codepoint mismatch\n");return false;}
+  if(glyph.shared_handle==0U||glyph.width>32U||glyph.height>32U||glyph.stride==0U||
      glyph.stride>16U||glyph.advance>64U||glyph.slot>=32U||
      static_cast<uint32_t>(glyph.stride)*glyph.height>512U||
-     glyph.bitmap_offset>16384U||static_cast<uint32_t>(glyph.stride)*glyph.height>16384U-glyph.bitmap_offset)return false;
+     glyph.bitmap_offset>16384U||static_cast<uint32_t>(glyph.stride)*glyph.height>16384U-glyph.bitmap_offset){
+   (void)release_reference();return false;
+  }
   sosos::user_abi::SharedInfo info{};
-  if(!sosos::user::shared_info(glyph.shared_handle,&info).ok()||info.owner_pid!=font_pid||info.page_count!=4U){diagnostic("SOSOS: DEBUG: Font shared-info validation failed\n");return false;}
+  if(!sosos::user::shared_info(glyph.shared_handle,&info).ok()||info.owner_pid!=font_pid||info.page_count!=4U){
+   (void)release_reference();diagnostic("SOSOS: DEBUG: Font shared-info validation failed\n");return false;
+  }
   if(info.mapping_base==0U){
    if(!sosos::user::shared_map(glyph.shared_handle,0U,cache_base,read_only).ok()||
-      !sosos::user::shared_info(glyph.shared_handle,&info).ok()){diagnostic("SOSOS: DEBUG: Font shared-cache mapping failed\n");return false;}
+      !sosos::user::shared_info(glyph.shared_handle,&info).ok()){
+    (void)release_reference();diagnostic("SOSOS: DEBUG: Font shared-cache mapping failed\n");return false;
+   }
   }
-  if(info.mapping_base!=cache_base){diagnostic("SOSOS: DEBUG: Font cache base mismatch\n");return false;}
-  if(!sosos::user::shared_pin(glyph.shared_handle).ok()){diagnostic("SOSOS: DEBUG: Font cache pin failed\n");return false;}
+  if(info.mapping_base!=cache_base){(void)release_reference();diagnostic("SOSOS: DEBUG: Font cache base mismatch\n");return false;}
+  if(!sosos::user::shared_pin(glyph.shared_handle).ok()){
+   (void)release_reference();diagnostic("SOSOS: DEBUG: Font cache pin failed\n");return false;
+  }
   const auto* bitmap=reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(cache_base+glyph.bitmap_offset));
   for(uint32_t gy=0U;gy<glyph.height;++gy)for(uint32_t gx=0U;gx<glyph.width;++gx){
    const uint8_t packed=bitmap[gy*glyph.stride+gx/2U];
@@ -96,13 +118,7 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
    target.pixels[index]=sosos::render::blend_argb(target.pixels[index],src);
   }
   const bool unpinned=sosos::user::shared_unpin(glyph.shared_handle).ok();
-  sosos::font::LookupRequest release{};
-  release.header={sosos::service::kProtocolVersion,sosos::font::kServiceId,
-   static_cast<uint16_t>(sosos::font::Operation::Release),request_id,
-   static_cast<uint32_t>(sizeof(release)-sizeof(release.header)),0};
-  release.codepoint=glyph.slot;
-  const bool released=send_font_message(endpoint,release);
-  if(!released)diagnostic("SOSOS: WARN: Font Service release queue unavailable\n");
+  const bool released=release_reference();
   if(!unpinned||!released)return false;
   cursor+=glyph.advance;
  }

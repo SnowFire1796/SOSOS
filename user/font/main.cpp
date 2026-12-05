@@ -18,6 +18,7 @@ struct CacheEntry {
  bool valid;
 };
 CacheEntry cache[kCacheSlots]{};
+sosos::font::LeaseTable<64U> leases{};
 uint8_t* cache_bytes=nullptr;
 uint64_t cache_handle=0U;
 uint32_t clock_tick=1U;
@@ -104,6 +105,10 @@ void release_slot(uint32_t slot,uint32_t sender) noexcept {
  if(!entry.valid||entry.owner_pid!=sender||entry.references==0U)return;
  --entry.references;if(entry.references==0U)entry.owner_pid=0U;
 }
+bool release_lease(uint32_t sender,uint32_t request_id,uint32_t slot) noexcept {
+ if(slot>=kCacheSlots||!leases.release(sender,request_id,static_cast<uint16_t>(slot)))return false;
+ release_slot(slot,sender);return true;
+}
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
  if(argc<3U)return 70;
@@ -123,7 +128,9 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   const auto received=sosos::user::ipc_receive_from(requests,&request,sizeof(request),&sender,1000U);
   if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(request))||sender==0U)continue;
   static bool first_received=false;if(!first_received){log("SOSOS: DEBUG: Font Service received first IPC request\n");first_received=true;}
-  if(sosos::font::valid_release(request)){release_slot(request.codepoint,sender);continue;}
+  if(sosos::font::valid_release(request)){
+   (void)release_lease(sender,request.header.request_id,request.codepoint);continue;
+  }
   if(!sosos::font::valid_lookup(request)){if(!first_request)log("SOSOS: DEBUG: Font Service rejected malformed lookup request\n");continue;}
   sosos::font::GlyphReply reply{};reply.header={sosos::service::kProtocolVersion,
    sosos::font::kServiceId,static_cast<uint16_t>(sosos::font::Operation::Lookup),
@@ -131,22 +138,31 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   reply.codepoint=request.codepoint;
   CacheEntry* glyph=nullptr;bool glyph_acquired=false;
   if(!rasterize(request.codepoint,sender,&glyph)){
-   if(!first_request)log("SOSOS: DEBUG: Font glyph rasterization failed\n");reply.header.status=-1;
+   if(!first_request)log("SOSOS: DEBUG: Font glyph rasterization failed\n");
+   reply.header.status=-1;
   }else{
-   glyph_acquired=true;
-   if(!sosos::user::shared_grant(cache_handle,sender).ok()){
-    release_slot(static_cast<uint32_t>(glyph-cache),sender);glyph_acquired=false;
-    if(!first_request)log("SOSOS: DEBUG: Font shared grant failed\n");reply.header.status=-1;
+   const uint32_t slot=static_cast<uint32_t>(glyph-cache);
+   if(!leases.acquire(sender,request.header.request_id,static_cast<uint16_t>(slot))){
+    release_slot(slot,sender);
+    if(!first_request)log("SOSOS: DEBUG: Font lease table full or duplicate request ID\n");
+    reply.header.status=-1;
    }else{
-    if(!first_request){log("SOSOS: PASS: Font Service served its first Unicode glyph request over IPC\n");first_request=true;}
-    reply.shared_handle=cache_handle;reply.bitmap_offset=glyph->offset;
-    reply.width=glyph->width;reply.height=glyph->height;reply.stride=glyph->stride;
-    reply.advance=glyph->advance;reply.x_offset=glyph->x_offset;reply.y_offset=glyph->y_offset;
-    reply.slot=static_cast<uint16_t>(glyph-cache);
+    glyph_acquired=true;
+    if(!sosos::user::shared_grant(cache_handle,sender).ok()){
+     (void)release_lease(sender,request.header.request_id,slot);glyph_acquired=false;
+     if(!first_request)log("SOSOS: DEBUG: Font shared grant failed\n");
+     reply.header.status=-1;
+    }else{
+     if(!first_request){log("SOSOS: PASS: Font Service served its first Unicode glyph request over IPC\n");first_request=true;}
+     reply.shared_handle=cache_handle;reply.bitmap_offset=glyph->offset;
+     reply.width=glyph->width;reply.height=glyph->height;reply.stride=glyph->stride;
+     reply.advance=glyph->advance;reply.x_offset=glyph->x_offset;reply.y_offset=glyph->y_offset;
+     reply.slot=static_cast<uint16_t>(slot);
+    }
    }
   }
   const bool sent=send_glyph_reply(request.response_endpoint,reply);
-  if(!sent){if(glyph_acquired)release_slot(reply.slot,sender);
+  if(!sent){if(glyph_acquired)(void)release_lease(sender,request.header.request_id,reply.slot);
    log("SOSOS: WARN: Font Service could not enqueue glyph reply\n");}
  }
 }

@@ -53,6 +53,14 @@ int main(){using namespace sosos::text;
  request.header.operation=static_cast<uint16_t>(sosos::font::Operation::Release);
  request.response_endpoint=0U;request.codepoint=31U;
  if(!sosos::font::valid_release(request))return 13;
+ sosos::font::LeaseTable<2U> leases{};
+ if(!leases.acquire(7U,11U,3U)||!leases.acquire(7U,12U,3U))return 19;
+ if(leases.acquire(7U,11U,4U)||leases.release(8U,11U,3U)||
+    leases.release(7U,11U,4U))return 20;
+ if(!leases.release(7U,11U,3U)||leases.release(7U,11U,3U)||
+    !leases.acquire(8U,11U,3U)||!leases.release(8U,11U,3U))return 21;
+ if(!leases.acquire(7U,13U,1U)||!leases.acquire(7U,14U,2U)||
+    leases.acquire(7U,15U,3U))return 22;
  request.codepoint=32U;if(sosos::font::valid_release(request))return 14;
  request.header.operation=static_cast<uint16_t>(sosos::font::Operation::Lookup);
  request.response_endpoint=1U;request.codepoint=0xD800U;

@@ -18,6 +18,26 @@ constexpr bool cache_entry_can_serve(uint32_t owner_pid,uint32_t requester_pid,
                                      uint16_t references) noexcept {
  return references==0U||owner_pid==requester_pid;
 }
+// A release is a lease token: sender, request ID, and cache slot must all
+// match so a duplicate release cannot drop another outstanding reference.
+template<uint32_t Capacity>
+struct LeaseTable {
+ struct Entry { uint32_t owner_pid,request_id;uint16_t slot;bool used; };
+ Entry entries[Capacity]{};
+ constexpr bool acquire(uint32_t owner_pid,uint32_t request_id,uint16_t slot) noexcept {
+  if(owner_pid==0U||request_id==0U||slot>=32U)return false;
+  for(const auto& entry:entries)
+   if(entry.used&&entry.owner_pid==owner_pid&&entry.request_id==request_id)return false;
+  for(auto& entry:entries)if(!entry.used){entry={owner_pid,request_id,slot,true};return true;}
+  return false;
+ }
+ constexpr bool release(uint32_t owner_pid,uint32_t request_id,uint16_t slot) noexcept {
+  if(owner_pid==0U||request_id==0U||slot>=32U)return false;
+  for(auto& entry:entries)if(entry.used&&entry.owner_pid==owner_pid&&
+      entry.request_id==request_id&&entry.slot==slot){entry={};return true;}
+  return false;
+ }
+};
 struct GlyphReply {
  service::MessageHeader header;uint32_t codepoint;uint64_t shared_handle;uint32_t bitmap_offset;
  uint16_t width,height,stride,advance;int16_t x_offset,y_offset;uint16_t slot,reserved;

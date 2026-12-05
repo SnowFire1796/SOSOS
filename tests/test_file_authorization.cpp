@@ -9,6 +9,9 @@ int main() {
     assert(is_account_database_path("/ACCOUNTS.DB", kCanonicalPathBytes));
     assert(is_account_database_path("//accounts.db", kCanonicalPathBytes));
     assert(is_account_database_path("////ACCOUNTS.DB", kCanonicalPathBytes));
+    assert(is_account_database_path("/./ACCOUNTS.DB", kCanonicalPathBytes));
+    assert(is_account_database_path("/tmp/../ACCOUNTS.DB", kCanonicalPathBytes));
+    assert(is_account_database_path("/tmp/../../accounts.db", kCanonicalPathBytes));
     assert(!is_account_database_path("/ACCOUNTS.DBX", kCanonicalPathBytes));
     assert(!is_account_database_path("/ACCOUNTS.DB/OTHER", kCanonicalPathBytes));
     assert(!is_account_database_path("/OTHER/ACCOUNTS.DB", kCanonicalPathBytes));

@@ -91,7 +91,7 @@ The later M21 branch adds Ring 3 Display/Input/Font services, native SOS image l
 
 - Shared-memory pin/unpin records active readers by process ID. Owner revocation is rejected while any pin remains. Process exit cleanup drops that process's pins and grants; owner cleanup retries revocation if another process still holds a pin.
 - QEMU acceptance exercises a child pin, denied owner revocation while pinned, child unpin/exit, and successful owner revocation afterward.
-- Account password verification uses Argon2id with bounded caller-owned scratch memory. The persistent account database checksum is only accidental-corruption detection, not cryptographic authenticity.
+- Account password verification uses Argon2id with bounded caller-owned scratch memory. The persistent account database checksum is only accidental-corruption detection, not cryptographic authenticity. This remains a **High release blocker** for a physical-attacker threat model: offline modification of account roles/permissions followed by checksum recomputation is not prevented. Do not claim tamper-resistant account storage until a hardware-backed or otherwise independently protected root of trust (for example, verified boot plus a protected signing/MAC key) exists.
 - Session locking now suspends account-owned scheduler tasks and preserves blocked/wakeup state. The supervisor-only session controller remains runnable to present the lock screen.
 - The Font Service's shared glyph cache is mapped read-only by Display and pinned around each glyph read; release messages return cache slots to the bounded allocator.
 
