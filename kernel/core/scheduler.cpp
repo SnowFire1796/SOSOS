@@ -550,6 +550,27 @@ bool scheduler_thread_lifecycle_self_test() noexcept {
         !thread_terminate(handle) ||
         !thread_query(handle, &state) || state != ThreadState::Terminated ||
         thread_resume(handle) || thread_suspend(handle)) return false;
+    const uint64_t blocked_woken = thread_create(lifecycle_probe);
+    uint32_t blocked_woken_slot = 0U;
+    if (blocked_woken == 0U || !valid_thread(blocked_woken, &blocked_woken_slot)) return false;
+    tasks[blocked_woken_slot].state = ThreadState::Blocked;
+    if (!thread_suspend(blocked_woken) ||
+        !thread_query(blocked_woken, &state) || state != ThreadState::Suspended ||
+        !thread_wake(blocked_woken) ||
+        !thread_query(blocked_woken, &state) || state != ThreadState::Suspended ||
+        !thread_resume(blocked_woken) ||
+        !thread_query(blocked_woken, &state) || state != ThreadState::Ready ||
+        !thread_terminate(blocked_woken)) return false;
+
+    const uint64_t blocked_wait = thread_create(lifecycle_probe);
+    uint32_t blocked_wait_slot = 0U;
+    if (blocked_wait == 0U || !valid_thread(blocked_wait, &blocked_wait_slot)) return false;
+    tasks[blocked_wait_slot].state = ThreadState::Blocked;
+    if (!thread_suspend(blocked_wait) ||
+        !thread_resume(blocked_wait) ||
+        !thread_query(blocked_wait, &state) || state != ThreadState::Blocked ||
+        !thread_terminate(blocked_wait)) return false;
+
     for(uint32_t i=0U;i<20U;++i)
         if(thread_create(scheduler_growth_probe)==0U)return false;
     return true;
