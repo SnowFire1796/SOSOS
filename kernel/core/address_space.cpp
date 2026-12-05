@@ -492,7 +492,7 @@ bool address_space_destroy(AddressSpaceHandle handle) noexcept {
     // This makes a partially completed teardown safe to retry: no retry can
     // encounter a PTE that was already cleared by an earlier attempt.
     for (uint32_t i = 0U; i < slot->mapping_count;) {
-        const MappingRecord mapping = slot->mappings[i];
+        MappingRecord mapping = slot->mappings[i];
         if (mapping.physical_address == 0U) {
             interrupts_restore(enabled);
             return false;
