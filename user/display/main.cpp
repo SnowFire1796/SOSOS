@@ -112,11 +112,6 @@ bool reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t stat
   status,slot,base};
  return sosos::user::ipc_send(endpoint,&response,static_cast<uint32_t>(sizeof(response))).ok();
 }
-void diagnostic_hex(const char* label,uint64_t value) noexcept {
- char buffer[16U]{};static constexpr char digits[]="0123456789ABCDEF";
- for(uint32_t i=0U;i<16U;++i)buffer[i]=digits[(value>>((15U-i)*4U))&0x0FU];
- diagnostic(label);(void)sosos::user::console_write(buffer,16U);diagnostic("\\n");
-}
 int64_t send_hello(uint64_t manager) noexcept {
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::Display),
