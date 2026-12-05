@@ -38,11 +38,7 @@ uint64_t parse_handle(const char* text) noexcept {
 
 void diagnostic(const char* text) noexcept;
 bool send_font_message(uint64_t endpoint,const sosos::font::LookupRequest& request) noexcept{
- for(uint32_t attempt=0U;attempt<1024U;++attempt){
-  if(sosos::user::ipc_send_timed(endpoint,&request,sizeof(request),0U).ok())return true;
-  (void)sosos::user::yield();
- }
- return false;
+ return sosos::user::ipc_send_timed(endpoint,&request,sizeof(request),100U).ok();
 }
 bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t response,
                uint32_t font_pid,int32_t x,int32_t y,const char* text) noexcept {
@@ -60,13 +56,16 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
   if(i==0U)diagnostic("SOSOS: DEBUG: Display sending first Font Service lookup\n");
   if(!send_font_message(endpoint,request)){diagnostic("SOSOS: WARN: Font Service request queue unavailable\n");return false;}
   sosos::font::GlyphReply glyph{};bool received_glyph=false;
-  for(uint32_t attempt=0U;attempt<1024U;++attempt){
-   const auto received=sosos::user::ipc_receive_timed(response,&glyph,sizeof(glyph),0U);
-   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(glyph))&&
+  // A blocking timed receive yields the CPU to the Font Service instead of
+  // spinning in Ring 3 and starving the service that must answer this request.
+  for(uint32_t attempt=0U;attempt<8U;++attempt){
+   const auto received=sosos::user::ipc_receive_timed(response,&glyph,sizeof(glyph),100U);
+   if(!received.ok())break;
+   if(received.value==static_cast<int64_t>(sizeof(glyph))&&
       glyph.header.service==sosos::font::kServiceId&&
       glyph.header.operation==static_cast<uint16_t>(sosos::font::Operation::Lookup)&&
       glyph.header.request_id==request_id){received_glyph=true;break;}
-   (void)sosos::user::yield();
+   // Discard a stale reply and wait for the matching request ID.
   }
   if(!received_glyph){diagnostic("SOSOS: WARN: Font Service lookup timed out; using fallback glyphs\n");return false;}
   if(glyph.header.status!=0||glyph.codepoint!=request.codepoint){diagnostic("SOSOS: DEBUG: Font Service rejected glyph lookup\n");return false;}
