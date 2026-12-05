@@ -1,6 +1,6 @@
 # Milestone 21 — Core Desktop Foundation
 
-**Status:** In progress — Display/Input integration and Argon2id-backed graphical login/session flows are implemented; Unicode shaping, Font Service, accessibility event delivery, and multi-user isolation remain open.
+**Status:** In progress — Display/Input integration, an independent Ring 3 Font Service with a bounded Amiri16 glyph cache, accessibility event queue, Argon2id-backed graphical login, and scheduler-enforced session lock are implemented. Full Unicode conformance, screen-reader integration, concurrent sessions, account recovery, and security release gates remain open.
 
 ## M21.1 — Framebuffer and display service
 - [x] BootInfo v2 carries a validated VBE linear-framebuffer descriptor.
@@ -27,9 +27,9 @@ The supervised Display Service owns a shared-memory desktop canvas and supports 
 - [x] Fixed-capacity widget tree, hit testing, focus navigation, pointer capture, and dirty-state invalidation.
 - [x] Strict UTF-8 scalar decoding, Unicode scalar validation, PSF2 bitmap-font parsing with Unicode cmap lookup, bounded RTL/LTR directional-run reordering, and a font-backed UTF-8 renderer.
 - [x] Accessibility roles, accessible names/descriptions, state flags, and a validated semantic snapshot API for UI widgets.
-- [ ] Full UAX #9 BiDi embeddings/isolates, Arabic joining/shaping, grapheme-cluster layout, and a bundled production-quality Unicode font asset.
-- [ ] Dedicated supervised Font Service with a bundled Unicode font asset and glyph-cache protocol.
-- [ ] Accessibility event delivery, focus/announcement stream, and screen-reader integration; current work is semantic metadata/snapshot only.
+- [x] Bounded UAX #9 core with embeddings/overrides, isolate initiators/PDI/FSI, common weak/neutral resolution, implicit levels, paragraph whitespace reset, visual run reordering, and combining-mark cluster preservation. Full UAX #9 conformance remains open (complete bidi-property and paired-bracket tables, edge cases, and official Unicode conformance suites).
+- [x] Dedicated supervised Ring 3 Font Service with a bounded 32-slot glyph cache and bundled Amiri16 bitmap subset. Full Unicode coverage, general PSF2/TTF loading, fallback chains, scalable rasterization, and shaping integration remain open.
+- [x] Accessibility event queue for focus changes, metadata/state changes, activation, and announcements. Cross-process subscription, supervised Accessibility Service, screen-reader output, speech synthesis, and keyboard-only audit remain open.
 - [x] Bounded host-tested input-routing policy: per-client bounds/z-order, focus-directed key delivery, pointer hit testing, drag capture, and client teardown.
 - [x] Ring 3 Input service routes live keyboard and mouse events through the policy to the logical Console client over its existing IPC event channel.
 - [x] Multi-client registration/focus management and per-client IPC routing: each application registers its bounds, z-order, and event endpoint with the Input Service; pointer hit-testing, click-to-focus, capture, key routing, and stale endpoint cleanup are live.
@@ -45,9 +45,10 @@ Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The I
 - [x] End-to-end Argon2id verification is integrated into the graphical login service; passwords are never stored in plaintext.
 - [x] Interactive standard-account creation uses a 16-byte salt from a kernel RDRAND-only entropy syscall, Argon2id PHC generation, and a shared-memory FAT32 whole-file replacement transaction. It fails closed when RDRAND is unavailable; older hardware must use the host CSPRNG provisioner.
 - [x] Kernel-owned process identities and permission checks enforce LaunchApps/ViewProcesses, supervisor-only raw storage/input/display delegation, per-user filesystem read/write authorization, PID-owned open handles, and sensitive account-database access checks.
-- [x] Graphical login, session creation, password unlock, lock, and logout are integrated. Lock removes permissions from all live processes with the session user's UID; logout changes them to the reserved guest identity with zero permissions. Lock does not yet suspend every affected process or provide concurrent multi-user isolation.
-- [ ] Task suspension during session lock, concurrent multi-user sessions, account recovery, password reset, and account-administration UI.
-- [ ] Interactive desktop shell, cursor, application launch, and recovery.
+- [x] Graphical login, session creation, password unlock, lock, and logout are integrated. Lock suspends ordinary live tasks for the session UID while retaining the trusted lock-screen controller; logout changes former session processes to the reserved guest identity with zero permissions. Concurrent independent user sessions are not implemented.
+- [x] Task suspension during session lock, including preservation/restoration of Ready/Blocked state and wakeups arriving during suspension; trusted lock-screen controller remains schedulable with zero user permissions.
+- [ ] Concurrent multi-user sessions, account recovery, password reset, and account-administration UI.
+- [ ] Full interactive desktop shell, cursor management, application launch lifecycle, account recovery, and recovery UI.
 
 
 ### Offline account provisioning
