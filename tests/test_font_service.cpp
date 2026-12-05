@@ -1,4 +1,5 @@
 #include "sosos/psf2_font.hpp"
+#include "sosos/font_service_protocol.hpp"
 #include "sosos/text_renderer.hpp"
 #include <cstdlib>
 #include <iostream>
