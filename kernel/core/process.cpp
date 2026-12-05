@@ -567,7 +567,9 @@ bool process_set_identity(ProcessHandle handle,uint32_t caller_pid,const Process
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(caller_pid==0U||caller_pid!=supervisor_pid||!decode(handle,&index,&process)||
     process->exited||process->parent_pid!=caller_pid||identity.user_id==0U||identity.group_id==0U||
-    identity.role<1U||identity.role>kIdentityRoleSessionControl||(identity.permissions&~kIdentityKnownPermissions)!=0U||
+    identity.role<1U||identity.role>kIdentityRoleSessionControl||
+    (identity.role==kIdentityRoleSessionControl&&identity.permissions!=0U)||
+    (identity.permissions&~kIdentityKnownPermissions)!=0U||
     identity.reserved[0]!=0U||identity.reserved[1]!=0U||identity.reserved[2]!=0U)return false;
  process->identity=identity;process->session_control=identity.role==kIdentityRoleSessionControl;return true;
 }
