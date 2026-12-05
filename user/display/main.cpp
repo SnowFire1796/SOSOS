@@ -37,6 +37,13 @@ uint64_t parse_handle(const char* text) noexcept {
 }
 
 void diagnostic(const char* text) noexcept;
+bool send_font_message(uint64_t endpoint,const sosos::font::LookupRequest& request) noexcept{
+ for(uint32_t attempt=0U;attempt<1024U;++attempt){
+  if(sosos::user::ipc_send_timed(endpoint,&request,sizeof(request),0U).ok())return true;
+  (void)sosos::user::yield();
+ }
+ return false;
+}
 bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t response,
                uint32_t font_pid,int32_t x,int32_t y,const char* text) noexcept {
  if(text==nullptr||endpoint==0U||response==0U||font_pid==0U)return false;
@@ -51,9 +58,9 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
    static_cast<uint32_t>(sizeof(request)-sizeof(request.header)),0};
   request.response_endpoint=response;request.codepoint=static_cast<uint8_t>(text[i]);
   if(i==0U)diagnostic("SOSOS: DEBUG: Display sending first Font Service lookup\n");
-  if(!sosos::user::ipc_send(endpoint,&request,sizeof(request)).ok()){diagnostic("SOSOS: DEBUG: Font Service request send failed\n");return false;}
+  if(!send_font_message(endpoint,request)){diagnostic("SOSOS: WARN: Font Service request queue unavailable\n");return false;}
   sosos::font::GlyphReply glyph{};bool received_glyph=false;
-  for(uint32_t attempt=0U;attempt<100000U;++attempt){
+  for(uint32_t attempt=0U;attempt<4096U;++attempt){
    const auto received=sosos::user::ipc_receive_timed(response,&glyph,sizeof(glyph),0U);
    if(received.ok()&&received.value==static_cast<int64_t>(sizeof(glyph))&&
       glyph.header.service==sosos::font::kServiceId&&
@@ -61,7 +68,7 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
       glyph.header.request_id==request_id){received_glyph=true;break;}
    (void)sosos::user::yield();
   }
-  if(!received_glyph){diagnostic("SOSOS: DEBUG: Font Service lookup timed out\n");return false;}
+  if(!received_glyph){diagnostic("SOSOS: WARN: Font Service lookup timed out; using fallback glyphs\n");return false;}
   if(glyph.header.status!=0||glyph.codepoint!=request.codepoint){diagnostic("SOSOS: DEBUG: Font Service rejected glyph lookup\n");return false;}
   if(
      glyph.shared_handle==0U||glyph.width>32U||glyph.height>32U||glyph.stride==0U||
@@ -94,7 +101,8 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
    static_cast<uint16_t>(sosos::font::Operation::Release),request_id,
    static_cast<uint32_t>(sizeof(release)-sizeof(release.header)),0};
   release.codepoint=glyph.slot;
-  const bool released=sosos::user::ipc_send(endpoint,&release,sizeof(release)).ok();
+  const bool released=send_font_message(endpoint,release);
+  if(!released)diagnostic("SOSOS: WARN: Font Service release queue unavailable\n");
   if(!unpinned||!released)return false;
   cursor+=glyph.advance;
  }
@@ -194,8 +202,11 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   // The desktop panel is a compositor-owned overlay, repainted independently
   // of client damage so it remains stable when windows overlap its region.
   if(!sosos::render::fill_rect(canvas,{0,0,info.width,42U},0xFF1F2738U)||
-     !sosos::render::fill_rect(canvas,{0,0,5U,info.height},0xFF7497FFU)||
-     !font_text(canvas,font_endpoint,font_response,font_pid,24,14,"SOSOS DISPLAY SERVICE"))return false;
+     !sosos::render::fill_rect(canvas,{0,0,5U,info.height},0xFF7497FFU))return false;
+  if(!font_text(canvas,font_endpoint,font_response,font_pid,24,14,"SOSOS DISPLAY SERVICE")){
+   diagnostic("SOSOS: WARN: Font Service unavailable; using bounded ASCII fallback\n");
+   if(!sosos::render::draw_text(canvas,24,14,"SOSOS DISPLAY SERVICE",0xFFFFFFFFU))return false;
+  }
   if(server.last_full_damage())
    return sosos::user::display_present(canvas.pixels,canvas.width,canvas.height,canvas.stride).ok();
   for(uint32_t region=0U;region<server.last_damage_count();++region){
