@@ -871,7 +871,7 @@ bool address_space_shared_pin(uint64_t shared_handle,uint32_t caller_pid) noexce
     bool mapped=false;
     for(uint32_t i=0U;i<space->mapping_count&&!mapped;++i)
         if(space->mappings[i].shared_handle==shared_handle)mapped=true;
-    if(!shared_memory::pin_authorized(shared->owner_pid,caller_pid,mapped))return false;
+    if(!shared_memory::pin_authorized(caller_pid,mapped))return false;
     uint32_t pin=0U;
     while(pin<8U&&shared->pin_pids[pin]!=0U&&shared->pin_pids[pin]!=caller_pid)++pin;
     if(pin==8U||shared->pin_counts[pin]==UINT32_MAX)return false;
