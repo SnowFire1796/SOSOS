@@ -34,6 +34,8 @@ int main(){using namespace sosos::text;
  if(mirrored_codepoint('(')!=')'||mirrored_codepoint(')')!='(')return 14;
  // Unicode 17 DerivedBidiClass coverage includes scripts outside the original
  // hand-maintained Latin/Hebrew/Arabic ranges and explicit format controls.
+ if(!paragraph_rtl_uax9((const uint32_t[]){0x10E80U},1U))return 30;
+ if(paragraph_rtl_uax9((const uint32_t[]){'A',0x10E80U},2U))return 31;
  if(bidi_class(0x10E80U)!=BidiClass::R||bidi_class(0x1EE00U)!=BidiClass::AL||
     bidi_class(0x0661U)!=BidiClass::AN||bidi_class(0x202AU)!=BidiClass::LRE||
     bidi_class(0x10FFFFU)!=BidiClass::BN)return 16;
