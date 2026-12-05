@@ -1,5 +1,6 @@
 # SOSOS
 
+**Made by Abolfazl Noorazary. All rights reserved. ©**
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
 > **Status:** Experimental x86-64 BIOS-bootable prototype. Milestones 18–21 bring up a Ring 3 System Manager, FileSystem, Input, Console, and Display services. M21 adds a shared-memory multi-client software compositor with incremental damage repaint, owner-controlled cross-process mappings, focus-aware per-client input routing, persistent account storage, Argon2id-backed graphical login and single-session lock/unlock/logout, strict UTF-8/PSF2 font parsing with bounded RTL/LTR directional runs, and accessibility metadata. A QEMU-launched Ring 3 application registers a surface, receives mouse focus, and receives keyboard events. These remain deliberately bounded prototype mechanisms, not a production-ready OS; UEFI is not implemented.
@@ -72,4 +73,4 @@ Output: build/sosos.img and build/sosos-kernel.elf. See [Development and Test En
 
 ## License
 
-The repository is a private, proprietary development project. No open-source license is granted. All rights are reserved by the project owner unless a separate written license explicitly says otherwise. GitHub visibility does not itself grant rights to use, modify, redistribute, or commercially exploit the source.
+The repository was a private, proprietary development project. No open-source license is granted. All rights are reserved by the project owner unless a separate written license explicitly says otherwise. GitHub visibility does not itself grant rights to use, modify, redistribute, or commercially exploit the source.
