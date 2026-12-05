@@ -29,7 +29,7 @@ CacheEntry* lookup(uint32_t cp) noexcept {
  next.age=clock_tick++;if(clock_tick==0U)clock_tick=1U;cache[victim]=next;return &cache[victim];
 }
 bool hello(uint64_t endpoint) noexcept {
- const sosos::service::MessageHeader h{sosos::service::kProtocolVersion,kServiceId,
+ const sosos::service::MessageHeader h{sosos::service::kProtocolVersion,sosos::font::kServiceId,
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
  for(uint32_t i=0U;i<100000U;++i){if(sosos::user::ipc_send(endpoint,&h,sizeof(h)).ok())return true;(void)sosos::user::yield();}
  return false;

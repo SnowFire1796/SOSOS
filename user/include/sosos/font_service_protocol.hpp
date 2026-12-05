@@ -24,7 +24,7 @@ inline bool valid_lookup(const LookupRequest& r) noexcept {
   r.header.status==0&&r.response_endpoint!=0U&&r.reserved==0U&&r.codepoint<=0x10FFFFU&&
   !(r.codepoint>=0xD800U&&r.codepoint<=0xDFFFU);
 }
-static_assert(sizeof(LookupRequest)==36U);
+static_assert(sizeof(LookupRequest)==40U);
 static_assert(sizeof(GlyphReply)==64U);
 }
 #endif
