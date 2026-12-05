@@ -1,0 +1,31 @@
+# M21 implementation status
+
+This document tracks the implementation state of the M21 display, text, session, and security work. A successful QEMU run validates only the BIOS x86-64 configuration under the documented emulator profile; it is not a security certification or real-hardware validation.
+
+## Implemented in the current branch
+
+- Ring 3 Display Service with bounded multi-client shared surfaces, z-order composition, damage tracking, clipping, alpha blending, and supervised framebuffer presentation.
+- Shared-memory capability grant, read-only client mappings, owner revocation, per-process pin/unpin accounting, and rejection of owner revocation while any pin remains.
+- QEMU smoke coverage in which a child pins a shared object, the owner attempts and is denied revocation, the child unpins/exits, and the owner then revokes successfully.
+- Independent Ring 3 Font Service with a bounded 32-slot glyph cache. It uses Amiri16 bitmap data (262 glyph records, 4-bpp antialiasing) and returns glyph metrics plus shared-memory offsets over IPC. Display maps the cache read-only, pins it during glyph reads, and sends a release operation after rendering.
+- Contextual Arabic presentation-form selection for the bundled Arabic/Persian joining table, lam-alef ligature handling, preservation of combining marks around lam-alef, and support for tatweel/ZWJ joining behavior.
+- Bounded BiDi processing for explicit embeddings/overrides, isolate initiators/PDI/FSI, common weak and neutral resolution, implicit levels, paragraph whitespace reset, visual run reordering, combining-mark cluster preservation, and a limited mirrored-character map.
+- UI accessibility event queue with bounded storage and events for focus changes, metadata/state changes, button activation, and announcements.
+- Session lock now suspends live tasks belonging to the locked account. The scheduler preserves Ready/Blocked state, records wakeups that arrive during suspension, and restores blocked tasks correctly on unlock. The trusted lock-screen controller has a supervisor-only internal role and remains schedulable with zero user permissions.
+- Process and scheduler self-tests cover suspension, blocked-task restoration, wakeup during suspension, and termination.
+- Native SOS image packed-size limit raised to 256 KiB, with a 128 KiB read-only segment limit, to accommodate the larger supervised Init image.
+
+## Known limitations — not complete
+
+- The BiDi implementation is a bounded core, not a complete implementation of Unicode UAX #9. It does not yet include generated complete Unicode bidi-property tables, the full paired-bracket algorithm (N0), complete mirroring data, all paragraph/isolating-run edge cases, or conformance against the complete Unicode BidiTest/BidiCharacterTest data.
+- Arabic shaping is not a complete OpenType/Unicode shaping engine. The current joining table and presentation-form substitution do not implement full GSUB/GPOS, complete mark attachment/stacking, all Arabic-script extensions, or every shaping exception.
+- Amiri16 is a compact bundled font subset, not a complete Unicode font. The current Font Service does not yet implement a general PSF2/TTF font loader, font fallback chains across multiple faces, glyph rasterization from scalable fonts, or shaping itself. The caller must supply shaped codepoints.
+- Accessibility events are available through the UI runtime queue, but there is not yet a supervised Accessibility Service, cross-process event subscription protocol, screen-reader output, speech synthesis, or full keyboard-only accessibility audit.
+- Session lock does not yet provide concurrent independent user sessions, persistent lockout policy, password recovery/reset, or a full account-administration UI.
+- Shared-memory pinning protects object lifetime against revoke/unmap while pinned; it is not a general reader/writer lock for mutable glyph-cache slots. Font Service uses explicit per-slot references and release messages; a process crash can leave a cache reference outstanding until service restart.
+- The security review remains open for failed-login throttling, cryptographic authenticity of ACCOUNTS.DB (its checksum is not a MAC/signature), signed SOS images, Secure Boot, power-loss-safe FAT32 transactions, resource quotas, SMP synchronization/TLB shootdown, sanitizer-backed fuzzing, and formal syscall/user-copy/address-space lifetime review.
+- Generic HID hot-plug remains deferred. Touch and pen support are out of scope for this milestone.
+
+## Validation policy
+
+Do not describe M21 as complete until the outstanding items above are either implemented and tested or explicitly removed from the milestone's acceptance criteria. No physical-hardware testing is claimed; the user's development hardware is not part of CI.
