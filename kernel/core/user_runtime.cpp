@@ -7,6 +7,7 @@
 #include "sosos/sos_image.hpp"
 namespace sosos {
 namespace {
+constexpr uint64_t kTestSosDataAddress=64ULL*1024ULL*1024ULL*1024ULL+32ULL*1024ULL*1024ULL;
 void emit8(uint8_t* code,uint32_t& size,uint8_t value) noexcept { code[size++]=value; }
 void emit32(uint8_t* code,uint32_t& size,uint32_t value) noexcept {
  for(uint32_t i=0U;i<4U;++i) emit8(code,size,static_cast<uint8_t>(value>>(i*8U)));
@@ -93,7 +94,7 @@ uint32_t build_parent_orphan(uint8_t* code,uint32_t child_size) noexcept {
  mov_rdi(code,n,kUserCodeAddress+128U);mov_rsi(code,n,child_size);
  mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::ProcessSpawn));
  emit8(code,n,0xCDU);emit8(code,n,0x80U);
- emit8(code,n,0x48U);emit8(code,n,0xA3U);emit64(code,n,kUserDataAddress);
+ emit8(code,n,0x48U);emit8(code,n,0xA3U);emit64(code,n,kTestSosDataAddress);
  mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
  emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
  return n;
@@ -330,19 +331,38 @@ bool user_process_ipc_self_test() noexcept {
 
  // If a parent exits without reaping its child, destroying the parent must
  // transfer the child's wait/reap authority to kernel PID 0.
- uint8_t orphan_parent_image[256],orphan_child_image[32];
- for(uint32_t i=0U;i<256U;++i)orphan_parent_image[i]=0U;
+ uint8_t orphan_parent_code[256]{},orphan_child_image[32]{},orphan_parent_image[320]{};
  const uint32_t orphan_child_size=build_child_exit(orphan_child_image,42U);
- const uint32_t orphan_parent_size=build_parent_orphan(orphan_parent_image,orphan_child_size);
+ const uint32_t orphan_parent_size=build_parent_orphan(orphan_parent_code,orphan_child_size);
  if(orphan_parent_size==0U||orphan_parent_size>128U)return false;
- for(uint32_t i=0U;i<orphan_child_size;++i)orphan_parent_image[128U+i]=orphan_child_image[i];
- const ProcessHandle orphan_parent=process_spawn(orphan_parent_image,128U+orphan_child_size,false,false);
+ for(uint32_t i=0U;i<orphan_child_size;++i)orphan_parent_code[128U+i]=orphan_child_image[i];
+ const uint32_t orphan_text_size=128U+orphan_child_size;
+ sos_image::Header orphan_header{};
+ for(uint32_t i=0U;i<sizeof(sos_image::kMagic);++i)
+  orphan_header.magic[i]=sos_image::kMagic[i];
+ orphan_header.version=sos_image::kVersion;
+ orphan_header.header_size=static_cast<uint16_t>(sizeof(sos_image::Header));
+ orphan_header.machine=sos_image::kMachineX86_64;
+ orphan_header.abi_version=sos_image::kAbiVersion;
+ orphan_header.image_size=static_cast<uint32_t>(sizeof(sos_image::Header))+orphan_text_size;
+ orphan_header.entry_offset=0U;
+ orphan_header.text_offset=static_cast<uint32_t>(sizeof(sos_image::Header));
+ orphan_header.text_size=orphan_text_size;
+ orphan_header.bss_size=sizeof(uint64_t);
+ orphan_header.stack_pages=2U;
+ const auto* orphan_header_bytes=reinterpret_cast<const uint8_t*>(&orphan_header);
+ for(uint32_t i=0U;i<sizeof(orphan_header);++i)orphan_parent_image[i]=orphan_header_bytes[i];
+ for(uint32_t i=0U;i<orphan_text_size;++i)
+  orphan_parent_image[sizeof(orphan_header)+i]=orphan_parent_code[i];
+ const uint64_t orphan_image_size=sizeof(orphan_header)+orphan_text_size;
+ const ProcessHandle orphan_parent=process_spawn_supervisor_sos(
+     orphan_parent_image,orphan_image_size,nullptr,0U,nullptr,0U);
  if(orphan_parent==0U)return false;
  scheduler_start();
  uint64_t orphan_child_raw=0U;
  int64_t orphan_parent_exit=0,orphan_child_exit=0;
  if(!process_exit_code(orphan_parent,&orphan_parent_exit)||orphan_parent_exit!=0||
-    !process_read_memory(orphan_parent,&orphan_child_raw,kUserDataAddress,sizeof(orphan_child_raw))||
+    !process_read_memory(orphan_parent,&orphan_child_raw,kTestSosDataAddress,sizeof(orphan_child_raw))||
     orphan_child_raw==0U||!process_reap(orphan_parent,0U,&orphan_parent_exit))return false;
  const ProcessHandle orphan_child=orphan_child_raw;
  if(!process_exit_code(orphan_child,&orphan_child_exit)||orphan_child_exit!=42||
