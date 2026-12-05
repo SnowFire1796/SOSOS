@@ -56,6 +56,15 @@ int main(){using namespace sosos::text;
  const uint32_t bracket_text[]={0x05D0U,'A','(','B',')',0x05D1U};
  if(!visual_order_uax9(bracket_text,6U,true,bidi_order,bidi_levels)||
     bidi_levels[2U]!=2U||bidi_levels[4U]!=2U)return 19;
+ // First official Unicode 17 BidiCharacterTest vector: nested paired brackets
+ // and mixed Hebrew/Latin runs, paragraph level 0.
+ const uint32_t official_bidi_brackets[]={0x05D0U,0x05D1U,'(',0x05D2U,0x05D3U,
+  '[','&','e','f',']','.',')','g','h'};
+ const uint8_t official_bidi_levels[]={1U,1U,0U,1U,1U,0U,0U,0U,0U,0U,0U,0U,0U,0U};
+ const uint32_t official_bidi_order[]={1U,0U,2U,4U,3U,5U,6U,7U,8U,9U,10U,11U,12U,13U};
+ if(!visual_order_uax9(official_bidi_brackets,14U,false,bidi_order,bidi_levels))return 33;
+ for(uint32_t i=0U;i<14U;++i)
+  if(bidi_levels[i]!=official_bidi_levels[i]||bidi_order[i]!=official_bidi_order[i])return 34;
  const uint32_t nested_brackets[]={0x05D0U,'A','(','(','B',')',')',0x05D2U};
  if(!visual_order_uax9(nested_brackets,8U,true,bidi_order,bidi_levels)||
     bidi_levels[2U]!=2U||bidi_levels[3U]!=2U||
