@@ -26,14 +26,14 @@ This is a bring-up prototype, not a production-ready microkernel. The Address Sp
 
 ## Required host tools
 
-- Clang/Clang++ 21 or newer with C++26 support and x86-64/i386 integrated assembler targets.
+- Clang/Clang++ 21 or newer with C++20 support and x86-64/i386 integrated assembler targets.
 - LLVM LLD and llvm-objcopy.
 - GNU Make, Python 3, GNU readelf, POSIX shell utilities.
 - QEMU qemu-system-x86_64 for an actual BIOS boot test.
 
 ## Build and tests
 
-The Makefile defaults to `CXX_STD=c++26` for kernel, user-space, host utilities, and host regression tests. The CI job pins LLVM/Clang 21 so the selected language mode is supported consistently.
+The Makefile defaults to `CXX_STD=c++20` for kernel, user-space, host utilities, and host regression tests. The CI job pins LLVM/Clang 21 so the selected language mode is supported consistently.
 
     make clean
     make
