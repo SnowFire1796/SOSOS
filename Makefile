@@ -71,15 +71,15 @@ $(BUILD_DIR)/init.o: user/init/main.cpp user/include/sosos/runtime.hpp user/incl
 $(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos $(BUILD_DIR)/input.sos $(BUILD_DIR)/display.sos | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/init-a2-argon2.o: third_party/argon2/src/argon2.c | $(BUILD_DIR)
-	$(CLANG) -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
+	$(CLANG) --target=x86_64-elf -std=c11 -O2 -mcmodel=large -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
 $(BUILD_DIR)/init-a2-core.o: third_party/argon2/src/core.c | $(BUILD_DIR)
-	$(CLANG) -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
+	$(CLANG) --target=x86_64-elf -std=c11 -O2 -mcmodel=large -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
 $(BUILD_DIR)/init-a2-ref.o: third_party/argon2/src/ref.c | $(BUILD_DIR)
-	$(CLANG) -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
+	$(CLANG) --target=x86_64-elf -std=c11 -O2 -mcmodel=large -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
 $(BUILD_DIR)/init-a2-blake2.o: third_party/argon2/src/blake2/blake2b.c | $(BUILD_DIR)
-	$(CLANG) -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
+	$(CLANG) --target=x86_64-elf -std=c11 -O2 -mcmodel=large -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
 $(BUILD_DIR)/init-a2-stubs.o: third_party/argon2/src/freestanding_stubs.c | $(BUILD_DIR)
-	$(CLANG) -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
+	$(CLANG) --target=x86_64-elf -std=c11 -O2 -mcmodel=large -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
 $(BUILD_DIR)/init.elf: $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o $(BUILD_DIR)/init-a2-argon2.o $(BUILD_DIR)/init-a2-core.o $(BUILD_DIR)/init-a2-ref.o $(BUILD_DIR)/init-a2-blake2.o $(BUILD_DIR)/init-a2-stubs.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o $(BUILD_DIR)/init-a2-argon2.o $(BUILD_DIR)/init-a2-core.o $(BUILD_DIR)/init-a2-ref.o $(BUILD_DIR)/init-a2-blake2.o $(BUILD_DIR)/init-a2-stubs.o -o $@
 $(BUILD_DIR)/init.sos: $(BUILD_DIR)/init.elf tools/mk_sos.py
