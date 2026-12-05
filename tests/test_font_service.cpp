@@ -1,5 +1,6 @@
 #include "sosos/psf2_font.hpp"
 #include "sosos/font_service_protocol.hpp"
+#include "ArabicFont_Amiri16.h"
 #include "sosos/text_renderer.hpp"
 #include <cstdlib>
 #include <iostream>
@@ -24,6 +25,15 @@ int main(){using namespace sosos::text;
  request.response_endpoint=1U;request.codepoint='A';
  if(!sosos::font::valid_lookup(request))return 6;
  request.reserved=1U;if(sosos::font::valid_lookup(request))return 7;
- std::cout<<"PASS: PSF2 Unicode cmap lookup and bitmap glyph rendering\n";
+ if(ArabicFont_Amiri16.glyphCount!=262U||ArabicFont_Amiri16.bpp!=4U||
+    ArabicFont_Amiri16.glyphs==nullptr||ArabicFont_Amiri16.bitmap==nullptr)return 8;
+ auto has_glyph=[](uint16_t cp) noexcept {
+  uint32_t low=0U,high=ArabicFont_Amiri16.glyphCount;
+  while(low<high){const uint32_t mid=low+(high-low)/2U;const uint16_t candidate=ArabicFont_Amiri16_glyphs[mid].codepoint;
+   if(candidate==cp)return true;if(candidate<cp)low=mid+1U;else high=mid;}
+  return false;
+ };
+ if(!has_glyph(0x0041U)||!has_glyph(0xFE91U)||!has_glyph(0xFEFCU))return 9;
+ std::cout<<"PASS: Amiri16 Latin/Arabic glyph asset, font IPC protocol, and PSF2 parsing\n";
  return EXIT_SUCCESS;
 }

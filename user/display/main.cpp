@@ -38,7 +38,9 @@ uint64_t parse_handle(const char* text) noexcept {
 bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t response,
                uint32_t font_pid,int32_t x,int32_t y,const char* text) noexcept {
  if(text==nullptr||endpoint==0U||response==0U||font_pid==0U)return false;
- int64_t cursor=x;uint32_t request_id=1U;
+ constexpr uint64_t cache_base=64ULL*1024ULL*1024ULL*1024ULL+224ULL*1024ULL*1024ULL;
+ constexpr uint64_t read_only=sosos::vmm::kUser|sosos::vmm::kNoExecute;
+ int64_t cursor=x;uint32_t request_id=1U;const int64_t baseline=static_cast<int64_t>(y)+20;
  for(uint32_t i=0U;text[i]!='\\0'&&i<96U;++i){
   sosos::font::LookupRequest request{};
   request.header={sosos::service::kProtocolVersion,sosos::font::kServiceId,
@@ -56,15 +58,37 @@ bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t respons
    (void)sosos::user::yield();
   }
   if(!received_glyph||glyph.header.status!=0||glyph.codepoint!=request.codepoint||
-     glyph.width>16U||glyph.height>16U||glyph.stride==0U||glyph.stride>2U||
-     glyph.advance>32U||static_cast<uint32_t>(glyph.stride)*glyph.height>sizeof(glyph.bitmap))return false;
-  for(uint32_t gy=0U;gy<glyph.height;++gy)for(uint32_t gx=0U;gx<glyph.width;++gx){
-   const uint8_t mask=static_cast<uint8_t>(0x80U>>(gx&7U));
-   if((glyph.bitmap[static_cast<uint32_t>(gy)*glyph.stride+gx/8U]&mask)==0U)continue;
-   const int64_t px=cursor+gx,py=static_cast<int64_t>(y)+gy;
-   if(px>=0&&py>=0&&px<target.width&&py<target.height)
-    (void)sosos::render::put_pixel(target,static_cast<int32_t>(px),static_cast<int32_t>(py),0xFFEFF3FAU);
+     glyph.shared_handle==0U||glyph.width>32U||glyph.height>32U||glyph.stride==0U||
+     glyph.stride>16U||glyph.advance>64U||glyph.slot>=32U||
+     static_cast<uint32_t>(glyph.stride)*glyph.height>512U||
+     glyph.bitmap_offset>16384U||static_cast<uint32_t>(glyph.stride)*glyph.height>16384U-glyph.bitmap_offset)return false;
+  sosos::user_abi::SharedInfo info{};
+  if(!sosos::user::shared_info(glyph.shared_handle,&info).ok()||info.owner_pid!=font_pid||info.page_count!=4U)return false;
+  if(info.mapping_base==0U){
+   if(!sosos::user::shared_map(glyph.shared_handle,0U,cache_base,read_only).ok()||
+      !sosos::user::shared_info(glyph.shared_handle,&info).ok())return false;
   }
+  if(info.mapping_base!=cache_base||!sosos::user::shared_pin(glyph.shared_handle).ok())return false;
+  const auto* bitmap=reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(cache_base+glyph.bitmap_offset));
+  for(uint32_t gy=0U;gy<glyph.height;++gy)for(uint32_t gx=0U;gx<glyph.width;++gx){
+   const uint8_t packed=bitmap[gy*glyph.stride+gx/2U];
+   const uint8_t alpha=(gx&1U)!=0U?static_cast<uint8_t>(packed&0x0FU):static_cast<uint8_t>(packed>>4U);
+   if(alpha==0U)continue;
+   const int64_t px=cursor+glyph.x_offset+gx,py=baseline+glyph.y_offset+gy;
+   if(px<0||py<0||px>=target.width||py>=target.height)continue;
+   const uint64_t index=static_cast<uint64_t>(py)*target.stride+static_cast<uint64_t>(px);
+   const uint32_t a=static_cast<uint32_t>(alpha)*17U;
+   const uint32_t src=(a<<24U)|(0xEFU<<16U)|(0xF3U<<8U)|0xFAU;
+   target.pixels[index]=sosos::render::blend_argb(target.pixels[index],src);
+  }
+  const bool unpinned=sosos::user::shared_unpin(glyph.shared_handle).ok();
+  sosos::font::LookupRequest release{};
+  release.header={sosos::service::kProtocolVersion,sosos::font::kServiceId,
+   static_cast<uint16_t>(sosos::font::Operation::Release),request_id,
+   static_cast<uint32_t>(sizeof(release)-sizeof(release.header)),0};
+  release.codepoint=glyph.slot;
+  const bool released=sosos::user::ipc_send(endpoint,&release,sizeof(release)).ok();
+  if(!unpinned||!released)return false;
   cursor+=glyph.advance;++request_id;if(request_id==0U)request_id=1U;
  }
  return true;
