@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Create a small FAT32 superfloppy image containing named 8.3 files."""
 import argparse
-import math
 import pathlib
 import struct
 import sys
@@ -39,7 +38,7 @@ def build_image(files: dict[str, bytes], total_sectors: int = TOTAL_SECTORS) -> 
         names.append((name, payload))
     if len(names) > 15:
         raise ValueError("root directory capacity is 15 files")
-    fat_size = math.ceil((total_sectors + 2) * 4 / SECTOR)
+    fat_size = ((total_sectors + 2) * 4 + SECTOR - 1) // SECTOR
     first_data = RESERVED + FATS * fat_size
     clusters = (total_sectors - first_data) // SECTORS_PER_CLUSTER
     if clusters < 65525 or clusters > 0x0FFFFFF5:
