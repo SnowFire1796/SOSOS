@@ -112,8 +112,9 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   const auto mouse_result=sosos::user::mouse_read(&mouse);
   if(mouse_result.ok()&&mouse_result.value==1){
    if(!mouse_report_logged){diagnostic("SOSOS: PASS: Ring 3 input service forwarded USB mouse report\n");mouse_report_logged=true;}
+   // USB HID mouse Y is upward-positive; the display router uses downward-positive screen coordinates.
    const sosos::input::InputEvent event{sosos::input::kEventVersion,sosos::input::EventType::Mouse,
-    0U,mouse.buttons,0U,static_cast<int16_t>(mouse.delta_x),static_cast<int16_t>(mouse.delta_y)};
+    0U,mouse.buttons,0U,static_cast<int16_t>(mouse.delta_x),static_cast<int16_t>(-static_cast<int16_t>(mouse.delta_y))};
    sosos::input::RoutedEvent routed{};
    if(router.route(event,&routed))(void)dispatch_event(routed,console_events,clients,sosos::desktop::kMaxClients,router);
    (void)sosos::user::yield();
