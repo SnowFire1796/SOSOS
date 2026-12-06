@@ -351,6 +351,7 @@ bool create_standard_account(const sosos::desktop::LoginSecret& secret,uint64_t 
                             sosos::identity::AccountRecord* created_account) noexcept {
  if(created_account==nullptr||g_auth_scratch_handle==0U||
     g_session.state!=sosos::identity::SessionState::Active||
+    !sosos::identity::can_manage_accounts(g_session_account)||
     !sosos::identity::session_authorized(g_session,g_session_account,
       sosos::identity::Permission::ManageUsers)||
     secret.password_bytes==0U||secret.password_bytes>sizeof(secret.password)||
