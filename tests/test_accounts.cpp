@@ -23,4 +23,13 @@ int main(){using namespace sosos::identity;
  if(!unlock_session(&session,true,40U)||!session_authorized(session,user,Permission::ReadFiles))return 11;
  if(!end_session(&session,50U)||session_authorized(session,user,Permission::ReadFiles))return 12;
  if(begin_session(&session,user,9002U,true,60U)==false||session.generation!=2U)return 13;
- std::cout<<"PASS: account policy, permission checks, and session lifecycle\n";return EXIT_SUCCESS;}
+ AccountRecord administrator{7U,Role::Administrator,1U,0U,0U,
+  default_permissions(Role::Administrator),{'a','d','m','i','n',0}};
+ Session admin_session{};
+ if(!begin_session(&admin_session,administrator,7001U,true,70U)||
+    !session_authorized(admin_session,administrator,Permission::ManageUsers))return 14;
+ if(!session_authorized(session, user, Permission::ReadFiles)||
+    session_authorized(session,user,Permission::ManageUsers))return 15;
+ if(!lock_session(&admin_session,80U)||
+    session_authorized(admin_session,administrator,Permission::ManageUsers))return 16;
+ std::cout<<"PASS: account policy, uppercase usernames, administrator authorization, and session lifecycle\n";return EXIT_SUCCESS;}
