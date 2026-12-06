@@ -45,12 +45,22 @@ uint32_t decimal(char* output,uint64_t value) noexcept {
  for(uint32_t i=0U;i<count;++i)output[i]=reverse[count-i-1U];
  output[count]='\0';return count;
 }
-void terminate_and_reap_child(int64_t child_handle) noexcept {
- if(child_handle<=0)return;
+bool terminate_and_reap_child(int64_t child_handle,int64_t* exit_code_out=nullptr) noexcept {
+ if(child_handle<=0)return false;
  const uint64_t handle=static_cast<uint64_t>(child_handle);
+ // Termination is synchronous with respect to the process state. Never enter
+ // WaitProcess unless ProcessStatus confirms the child has exited; otherwise
+ // a failed termination could turn an error path into an unbounded boot hang.
  (void)sosos::user::terminate_process(handle,125);
- (void)sosos::user::wait_process(handle);
- (void)sosos::user::reap_process(handle);
+ int64_t expected_exit=0;
+ const auto status=sosos::user::process_status(handle,&expected_exit);
+ if(!status.ok()||status.value!=1)return false;
+ const auto waited=sosos::user::wait_process(handle);
+ if(waited.value!=expected_exit)return false;
+ const auto reaped=sosos::user::reap_process(handle);
+ if(reaped.value!=expected_exit)return false;
+ if(exit_code_out!=nullptr)*exit_code_out=expected_exit;
+ return true;
 }
 bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image_size,
                    const char* name,const char* environment,uint16_t service_id,uint64_t manager_endpoint,
@@ -623,11 +633,8 @@ bool process_terminate_smoke_test() noexcept {
    ?sosos::user::spawn_sos_suspended(sample_image,sample_image_size,arguments,1U,nullptr,0U)
    :sosos::user::spawn_sos(sample_image,sample_image_size,arguments,1U,nullptr,0U);
   if(!child.ok()||child.value<=0)return false;
-  const uint64_t handle=static_cast<uint64_t>(child.value);
-  if(!sosos::user::terminate_process(handle,77).ok())return false;
-  const auto waited=sosos::user::wait_process(handle);
-  const auto reaped=sosos::user::reap_process(handle);
-  return waited.ok()&&reaped.ok()&&waited.value==77&&reaped.value==77;
+  int64_t exit_code=0;
+  return terminate_and_reap_child(child.value,&exit_code)&&exit_code==77;
  };
  return terminate_one(true)&&terminate_one(false);
 }
