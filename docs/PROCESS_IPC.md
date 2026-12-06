@@ -10,6 +10,7 @@
 - Address-space slots and per-space mapping records grow from small initial allocations as kernel-heap resources permit. Individual pages can be unmapped; empty page-table levels are reclaimed and the physical frame is returned to the PMM. Address-space destruction is resumable: successful leaf/table releases are detached from their parent entries and committed to the ownership ledger, while failed releases retain enough state for a later retry.
 - Each process has a generation-tagged handle, process ID, private address space, exit status, parent ID, a four-entry child-waiter list, and one scheduler task. Process records grow dynamically; representational and physical-memory exhaustion are reported as creation failure.
 - ProcessSpawn retains the bounded raw-image path used by early bring-up tests. ProcessSpawnSos validates the native x86-64 .sos v1 header, maps text/rodata/data+BSS with W^X permissions, creates the initial argc/argv/envp/auxv stack, and starts at the declared text-relative entry point. Init can load a disk-backed .sos image through the Ring 3 FileSystem service and pass the image to ProcessSpawnSos; the loader remains fixed-layout and x86-64-only.
+- ProcessSpawnSosSuspended creates the child thread in the scheduler's Suspended state while the parent still holds the process-spawn critical section. The parent can then install endpoint grants and supervisor-only Storage/Input/Display capabilities before ProcessResume makes the child runnable. ProcessResume is parent-only, one-shot, and rejects non-launch-suspended children. Services, the dynamic desktop client, and the shared-memory capability test use this ordering to eliminate the spawn-before-grant race.
 - WaitProcess is restricted to a child of the caller. It blocks the caller until the child exits and returns the exit code. ReapProcess releases the completed child and returns its exit code.
 - If a parent is destroyed while a child remains alive, the child is reparented to kernel PID 0. User processes cannot inherit the destroyed parent's wait/reap authority; kernel code is responsible for reaping such orphans.
 - A task is marked finished before its parent is woken. Process completion is tracked independently of scheduler thread-slot reclamation, so the parent can safely reap after the scheduler recycles the task slot.
@@ -34,6 +35,8 @@ The syscall gate is INT 0x80. The current ABI includes:
 | 10 | IpcReceiveTimed | Timed receive; R10 supplies a PIT-tick timeout |
 | 11 | IpcCancel | Cancel a target process's waiter; requires the endpoint Cancel right |
 | 12 | ProcessSpawnSos | Spawn a native .sos v1 image; RDI=image, RSI=size, RDX=argv vector, R10=argc, R8=envp vector, R9=envc |
+| 46 | ProcessSpawnSosSuspended | Same arguments as ProcessSpawnSos; child cannot execute until resumed |
+| 47 | ProcessResume | RDI=direct-child handle; parent makes a launch-suspended child runnable after granting capabilities |
 | 13 | EndpointCreate | Create a generation-tagged endpoint owned by the caller with initial rights |
 | 14 | ProcessGetId | Return the PID of a direct child |
 | 15 | ProcessStatus | Query a direct child's exit state and exit code |
