@@ -31,7 +31,7 @@ struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;u
 uint8_t sample_image[32768U];
 uint32_t sample_image_size=0U;
 sosos::identity::AccountDatabase g_account_database{};
-sosos::identity::LoginThrottle g_login_throttle{};
+sosos::identity::LoginThrottleTable<sosos::identity::kMaxAccounts+1U> g_login_throttle{};
 sosos::identity::Session g_session{};
 sosos::identity::AccountRecord g_session_account{};
 uint64_t g_next_session_id=1U,g_session_tick=0U;
@@ -454,6 +454,8 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  auto* wipe=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(input_base));
  for(uint32_t i=0U;i<sizeof(secret);++i)wipe[i]=0U;
  const uint32_t username_bytes=sosos::identity::string_length(secret.username,sizeof(secret.username));
+ const auto* throttle_account=sosos::identity::find_username(g_account_database,secret.username);
+ const uint32_t throttle_account_id=throttle_account==nullptr?0U:throttle_account->account.id;
  bool authenticated=false;
  sosos::identity::AccountRecord account{};
  if(secret.magic==sosos::desktop::kLoginSecretMagic&&
@@ -474,9 +476,9 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  if(authenticated)
   authenticated=begin_or_unlock_session(account,desktop_handle);
  if(!create_mode){
-  if(authenticated)sosos::identity::record_login_success(&g_login_throttle);
+  if(authenticated)sosos::identity::record_login_success(&g_login_throttle,account.id);
   else{
-   const uint32_t penalty=sosos::identity::record_login_failure(&g_login_throttle);
+   const uint32_t penalty=sosos::identity::record_login_failure(&g_login_throttle,throttle_account_id);
    for(uint32_t i=0U;i<penalty;++i)(void)sosos::user::yield();
   }
  }
