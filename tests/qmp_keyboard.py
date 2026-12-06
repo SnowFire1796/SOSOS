@@ -101,9 +101,62 @@ while time.monotonic() < deadline:
     time.sleep(0.05)
 else:
     raise SystemExit("FAIL: focused keyboard event was not delivered to the registered application")
+
+def press(key):
+    command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 120})
+    time.sleep(0.04)
+
+def type_text(value):
+    for character in value:
+        if character.isupper():
+            command("send-key", {"keys": [
+                {"type": "qcode", "data": "shift"},
+                {"type": "qcode", "data": character.lower()},
+            ], "hold-time": 120})
+        else:
+            press(character)
+        time.sleep(0.04)
+
+def wait_marker(marker, expected_count=1, timeout=20):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+            if stream.read().count(marker) >= expected_count:
+                return
+        time.sleep(0.05)
+    raise SystemExit(f"FAIL: missing QEMU marker: {marker} (count {expected_count})")
+
+# Remove the probe character, then authenticate using the seeded bootstrap account.
+press("backspace")
+type_text("SOSOSUSR")
+press("ret")
+type_text("6661181796")
+press("ret")
+wait_marker("SOSOS: PASS: graphical login session authenticated")
+
+# Account creation is available from an authenticated administrator session only.
+press("slash")
+type_text("testuser")
+press("ret")
+type_text("testpass1")
+press("ret")
+wait_marker("SOSOS: PASS: authenticated administrator created a standard account")
+
+# Log out, then prove the newly-created account was persisted and can authenticate.
+press("q")
+wait_marker("SOSOS: PASS: graphical session logout completed")
+type_text("testuser")
+press("ret")
+type_text("testpass1")
+press("ret")
+wait_marker("SOSOS: PASS: graphical login session authenticated", expected_count=2)
+
 time.sleep(0.3)
 command("screendump", {"filename": screenshot_path})
-command("send-key", {"keys": [{"type": "qcode", "data": "q"}], "hold-time": 400})
+# First Q logs out; second Q exits the unauthenticated desktop client.
+press("q")
+wait_marker("SOSOS: PASS: graphical session logout completed", expected_count=2)
+press("q")
 deadline = time.monotonic() + 12.0
 while time.monotonic() < deadline:
     with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
