@@ -2,6 +2,7 @@
 #include "sosos/service_protocol.hpp"
 #include "sosos/file_client.hpp"
 #include "sosos/shell_runtime.hpp"
+#include "sosos/terminal_profiles.hpp"
 #include "sosos/vfs.hpp"
 #include "sosos/sos_image.hpp"
 #include "sosos/input_protocol.hpp"
@@ -164,7 +165,9 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  for(uint32_t i=0U;i<sizeof(session.cwd);++i)session.cwd[i]='\0';
  session.cwd[0]='/';
  char line[128];uint32_t used=0U;line[0]='\0';
- (void)sosos::user::console_write("SOSOS:/ $ ",10U);
+ sosos::terminal::Mode terminal_mode=sosos::terminal::Mode::Unix;
+ (void)sosos::user::console_write(sosos::terminal::prompt(terminal_mode,session.cwd),
+  terminal_mode==sosos::terminal::Mode::Unix?10U:11U);
  for(;;){
   char input[16U];uint32_t input_count=0U;
   sosos::input::InputEvent event{};
@@ -181,12 +184,28 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    if(c=='\r'||c=='\n'){
     diagnostic("SOSOS: PASS: Console received Enter through the Ring 3 Input Service\n");
     (void)sosos::user::console_write("\n",1U);line[used]='\0';
-    if(used!=0U&&sosos::shell::execute(line,&session,operations)!=sosos::shell::Error::None)
-     (void)sosos::user::console_write("command failed\n",15U);
-    used=0U;line[0]='\0';(void)sosos::user::console_write("SOSOS:",6U);
-    uint32_t cwd_length=0U;while(session.cwd[cwd_length]!='\0')++cwd_length;
-    (void)sosos::user::console_write(session.cwd,cwd_length);
-    (void)sosos::user::console_write(" $ ",3U);
+    sosos::terminal::Mode requested_mode=terminal_mode;
+    if(used!=0U&&sosos::terminal::is_mode_command(line,&requested_mode)){
+     terminal_mode=requested_mode;
+     diagnostic(terminal_mode==sosos::terminal::Mode::Command?
+      "Switched to Command Shell (CSH). Type 'sh' to return to STU.\n":
+      "Switched to SOSOS Terminal Utility (STU). Type 'cmd' to enter CSH.\n");
+    }else if(used!=0U){
+     char translated[128U]{};
+     const auto translated_status=sosos::terminal::translate(line,terminal_mode,translated,sizeof(translated));
+     if(translated_status==sosos::terminal::Error::None){
+      if(translated[0]!='\0'&&sosos::shell::execute(translated,&session,operations)!=sosos::shell::Error::None)
+       (void)sosos::user::console_write("command failed\n",15U);
+     }else{
+      diagnostic(terminal_mode==sosos::terminal::Mode::Command?
+       "CSH: command is not implemented or is unavailable in this SOSOS build\n":
+       "STU: command is not implemented or is unavailable in this SOSOS build\n");
+     }
+    }
+    used=0U;line[0]='\0';
+    const char* next_prompt=sosos::terminal::prompt(terminal_mode,session.cwd);
+    (void)sosos::user::console_write(next_prompt,
+     terminal_mode==sosos::terminal::Mode::Unix?10U:11U);
    }else if(c==8||c==127){
     if(used!=0U){--used;line[used]='\0';(void)sosos::user::console_write("\b \b",3U);}
    }else if(c>=32&&c<127&&used<sizeof(line)-1U){
