@@ -109,6 +109,23 @@ bool release_lease(uint32_t sender,uint32_t request_id,uint32_t slot) noexcept {
  if(slot>=kCacheSlots||!leases.release(sender,request_id,static_cast<uint16_t>(slot)))return false;
  release_slot(slot,sender);return true;
 }
+void reap_dead_client_leases() noexcept {
+ uint32_t owners[64U]{};uint32_t owner_count=0U;
+ for(const auto& lease:leases.entries){
+  if(!lease.used)continue;
+  bool seen=false;for(uint32_t i=0U;i<owner_count;++i)if(owners[i]==lease.owner_pid)seen=true;
+  if(!seen&&owner_count<64U)owners[owner_count++]=lease.owner_pid;
+ }
+ for(uint32_t i=0U;i<owner_count;++i){
+  const uint32_t owner=owners[i];
+  const auto alive=sosos::user::process_alive(owner);
+  if(!alive.ok()||alive.value!=0)continue;
+  uint16_t slots[64U]{};uint32_t released=0U;
+  if(!leases.release_owner(owner,slots,64U,&released))continue;
+  for(uint32_t j=0U;j<released;++j)release_slot(slots[j],owner);
+  if(released!=0U)log("SOSOS: PASS: Font Service recovered abandoned glyph leases after client exit\n");
+ }
+}
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
  if(argc<3U)return 70;
@@ -121,17 +138,24 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   (void)sosos::user::shared_revoke(cache_handle);return 73;
  }
  cache_bytes=reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(kCacheBase));
+ const auto self=sosos::user::process_self_id();
+ if(!self.ok()||self.value<=0||self.value>UINT32_MAX)return 75;
+ const auto liveness=sosos::user::process_alive(static_cast<uint32_t>(self.value));
+ if(!liveness.ok()||liveness.value!=1)return 75;
  if(!hello(manager))return 74;
+ log("SOSOS: PASS: Font Service process-liveness permission ready for crash-safe lease reclamation\n");
  log("SOSOS: PASS: independent Ring 3 Font Service online with Amiri16 Unicode bitmap data and bounded glyph cache\n");
  for(;;){
   alignas(8) sosos::font::LookupRequest request{};uint32_t sender=0U;
-  const auto received=sosos::user::ipc_receive_from(requests,&request,sizeof(request),&sender,1000U);
-  if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(request))||sender==0U)continue;
+  const auto received=sosos::user::ipc_receive_from(requests,&request,sizeof(request),&sender,100U);
+  if(!received.ok()){if(received.value==-4)reap_dead_client_leases();continue;}
+  if(received.value!=static_cast<int64_t>(sizeof(request))||sender==0U)continue;
   static bool first_received=false;if(!first_received){log("SOSOS: DEBUG: Font Service received first IPC request\n");first_received=true;}
   if(sosos::font::valid_release(request)){
    (void)release_lease(sender,request.header.request_id,request.codepoint);continue;
   }
   if(!sosos::font::valid_lookup(request)){if(!first_request)log("SOSOS: DEBUG: Font Service rejected malformed lookup request\n");continue;}
+  static uint32_t sweep_counter=0U;if(++sweep_counter>=64U){sweep_counter=0U;reap_dead_client_leases();}
   sosos::font::GlyphReply reply{};reply.header={sosos::service::kProtocolVersion,
    sosos::font::kServiceId,static_cast<uint16_t>(sosos::font::Operation::Lookup),
    request.header.request_id,static_cast<uint32_t>(sizeof(reply)-sizeof(reply.header)),0};

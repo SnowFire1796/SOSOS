@@ -4,6 +4,7 @@
 namespace sosos::input {
 inline constexpr uint32_t kEventVersion=1U;
 enum class EventType:uint8_t { Key=1U,Mouse=2U };
+// Mouse deltas use screen coordinates: positive X is right and positive Y is down.
 struct InputEvent {
  uint32_t version;
  EventType type;

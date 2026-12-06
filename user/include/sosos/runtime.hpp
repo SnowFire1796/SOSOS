@@ -72,5 +72,10 @@ inline Result reap_process(uint64_t process) noexcept{return syscall(7U,process)
 inline Result spawn_sos(const void* image,uint32_t bytes,const char* const* argv,uint32_t argc,const char* const* envp,uint32_t envc) noexcept {
  return syscall(12U,reinterpret_cast<uint64_t>(image),bytes,reinterpret_cast<uint64_t>(argv),argc,reinterpret_cast<uint64_t>(envp),envc);
 }
+inline Result spawn_sos_suspended(const void* image,uint32_t bytes,const char* const* argv,uint32_t argc,const char* const* envp,uint32_t envc) noexcept {
+ return syscall(46U,reinterpret_cast<uint64_t>(image),bytes,reinterpret_cast<uint64_t>(argv),argc,reinterpret_cast<uint64_t>(envp),envc);
+}
+inline Result resume_process(uint64_t child_handle) noexcept{return syscall(47U,child_handle);}
+inline Result terminate_process(uint64_t child_handle,int64_t exit_code) noexcept{return syscall(48U,child_handle,static_cast<uint64_t>(exit_code));}
 }
 #endif

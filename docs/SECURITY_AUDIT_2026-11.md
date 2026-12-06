@@ -93,8 +93,34 @@ The later M21 branch adds Ring 3 Display/Input/Font services, native SOS image l
 - QEMU acceptance exercises a child pin, denied owner revocation while pinned, child unpin/exit, and successful owner revocation afterward.
 - Account password verification uses Argon2id with bounded caller-owned scratch memory. The persistent account database checksum is only accidental-corruption detection, not cryptographic authenticity. This remains a **High release blocker** for a physical-attacker threat model: offline modification of account roles/permissions followed by checksum recomputation is not prevented. Do not claim tamper-resistant account storage until a hardware-backed or otherwise independently protected root of trust (for example, verified boot plus a protected signing/MAC key) exists.
 - Session locking now suspends account-owned scheduler tasks and preserves blocked/wakeup state. The supervisor-only session controller remains runnable to present the lock screen.
-- The Font Service's shared glyph cache is mapped read-only by Display and pinned around each glyph read; release messages return cache slots to the bounded allocator.
+- The Font Service's shared glyph cache is mapped read-only by Display and pinned around each glyph read. Release messages return cache slots to the bounded allocator; a bounded owner-PID lease table is also swept for dead clients using a least-privilege ViewProcesses identity, and all outstanding references for an exited owner are reclaimed. Host tests cover atomic owner-wide release and QEMU verifies the Font Service's liveness permission.
+- Login throttling uses bounded exponential scheduler-yield penalties tracked independently per account; unknown usernames share a bucket. This is in-memory and scheduling-based, not a persistent wall-clock lockout.
 
 ### Remaining release blockers
 
-The project remains single-core and fixed-capacity. It has no SMP locks/TLB shootdown, memory/CPU quotas, signed executable chain, Secure Boot, robust FAT32 power-loss transactions, failed-login throttling, account recovery/reset, full Unicode UAX #9 data/conformance, full OpenType Arabic shaping, a general-purpose Unicode font stack, or screen-reader integration. Shared-memory pins protect lifetime but are not a general-purpose lock for mutable shared buffers. A formal security certification is not claimed.
+The project remains single-core and fixed-capacity. It has no SMP locks/TLB shootdown, memory/CPU quotas, signed executable chain, Secure Boot, robust FAT32 power-loss transactions, persistent/time-based login lockout policy, account recovery/reset, full Unicode UAX #9 data/conformance, full OpenType Arabic shaping, a general-purpose Unicode font stack, or screen-reader integration. Shared-memory pins protect lifetime but are not a general-purpose lock for mutable shared buffers. A formal security certification is not claimed.
+
+
+## Root-cause and integration follow-up — 2026-12-06
+
+A repository-wide integration review of the M21 code found that the first dynamic desktop-client failure was not an isolated Display protocol defect. Two lifecycle/scheduling contracts were incomplete:
+
+- **Child capability handoff race (High):** ProcessSpawnSos made a child runnable before Init had transferred its IPC endpoints and supervisor-controlled resource capabilities. The new ProcessSpawnSosSuspended/ProcessResume pair keeps the child non-runnable through capability installation. Services, the dynamic desktop client, and the shared-memory capability test now use this ordering.
+- **Child lifecycle cleanup:** Init now uses the parent-only ProcessTerminate syscall to terminate and reap failed or stuck services and desktop clients on every startup failure path. Parent exit reparents live children, terminates children that were never launched or are session-suspended, and schedules orphan cleanup through the kernel reaper; QEMU exercises both suspended and running child termination plus a launch-suspended orphan.
+- **Yield semantics (High):** the Yield syscall previously returned success without scheduling another task. Polling IPC clients could exhaust their retry loops before a woken service received CPU time; heavy QEMU interrupt tracing only changed timing and masked the race. Yield now saves the current interrupt frame and performs a cooperative scheduler handoff without advancing PIT timeout ticks. The dynamic desktop attach/registration path is covered by the QMP integration test.
+
+The same review found test/tooling issues and corrected them:
+
+- Routine QEMU acceptance previously recorded every interrupt, producing a 1.38 GiB raw debug log in one successful run. Normal mode now records only guest errors and CPU resets; full interrupt tracing is opt-in via `QEMU_DEBUG=1`. The QEMU watchdog and initial boot wait were extended for slower TCG hosts.
+- The ELF-to-`.sos` packer previously expanded virtual-address gaps before applying segment-size limits. A hostile ELF could therefore cause unbounded host-memory allocation. Section ranges, 64-bit address overflow, section-name encoding/type, and per-segment output bounds are now validated before allocation, with regression tests.
+- The FAT32 image builder now rejects non-ASCII and case-folded duplicate 8.3 names, bounds image geometry to the supported image size, uses integer-only FAT sizing, and accepts the final valid cluster at the volume boundary. Regression tests cover the new input checks.
+
+### Validation at this review snapshot
+
+- GitHub Actions run `47640426514` completed successfully for commit `6ec76f8cde24e568bc0fd8bb3645b84c64400dbb`.
+- Static image checks and 14 Python unit tests passed.
+- QEMU TCG BIOS boot, USB HID keyboard input, USB mouse motion/click focus, dynamic Ring 3 keyboard delivery, desktop detach, shared-memory revocation, suspended/running child termination, launch-suspended orphan cleanup, and child reaping passed.
+- QEMU framebuffer screenshot validation passed at 800×600.
+- Normal `qemu-debug.log` size was 2.7 KiB rather than the previous 1.38 GiB.
+
+This validates the CI QEMU configuration, not the user's local hardware, UEFI, SMP, or production security. Account-database authenticity, secure boot/signature trust, login throttling, and power-loss-safe FAT32 transactions remain explicit release blockers; they cannot be honestly marked complete without a protected trust anchor, policy design, and crash-consistency work.

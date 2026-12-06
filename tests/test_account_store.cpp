@@ -10,7 +10,7 @@ bool verifier_stub(void*,const uint8_t* password,uint32_t bytes,const char* phc,
 }
 int main(){
  using namespace sosos::identity;
- static constexpr char phc[]="$argon2id$v=19$m=65536,t=3,p=1$c2FsdHNhbHQ$YWJjZGVmZ2hpamtsbW5vcA";
+ static constexpr char phc[]="$argon2id$v=19$m=24576,t=3,p=1$c2FsdHNhbHQ$YWJjZGVmZ2hpamtsbW5vcA";
  AccountRecord administrator{1U,Role::Administrator,1U,0U,0U,
   default_permissions(Role::Administrator),{'a','d','m','i','n',0}};
  AccountRecord standard{2U,Role::Standard,1U,0U,0U,
@@ -25,6 +25,8 @@ int main(){
  if(!valid_verifier_phc(alice.verifier_phc)||!valid_stored_account(alice))return 1;
  char invalid_phc[kVerifierBytes]="$argon2id$v=19$m=4096,t=3,p=1$c2FsdHNhbHQ$YWJjZGVmZ2hpamtsbW5vcA";
  if(valid_verifier_phc(invalid_phc))return 14;
+ char oversized_phc[kVerifierBytes]="$argon2id$v=19$m=32768,t=3,p=1$c2FsdHNhbHQ$YWJjZGVmZ2hpamtsbW5vcA";
+ if(valid_verifier_phc(oversized_phc))return 16;
  if(!upsert(&database,alice)||database.count!=1U||database.next_id!=43U)return 2;
  StoredAccount duplicate=alice;duplicate.account.id=43U;
  if(upsert(&database,duplicate)||database.count!=1U)return 3;

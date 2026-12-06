@@ -20,7 +20,7 @@ struct InterruptGuard {
 }
 constexpr uint32_t kNoCurrentProcess=UINT32_MAX;
 struct ProcessSlot {
- bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool display_access; bool cleanup_pending; bool session_suspended; bool session_control; ProcessIdentity identity;
+ bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool display_access; bool cleanup_pending; bool session_suspended; bool session_control; bool launch_suspended; bool orphaned; ProcessIdentity identity;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
  uint64_t thread_handle;
  uint64_t entry_point;
@@ -65,9 +65,31 @@ ProcessHandle encode(uint32_t index,uint32_t generation) noexcept {
 }
 void retry_pending_process_cleanup() noexcept {
  if(processes==nullptr)return;
- for(uint32_t i=0U;i<process_capacity;++i)
-  if(processes[i].used&&processes[i].cleanup_pending&&processes[i].parent_pid==0U&&i!=current_slot)
-   (void)process_destroy(encode(i,processes[i].generation));
+ bool progress=false;
+ do{
+  progress=false;
+  for(uint32_t i=0U;i<process_capacity;++i)
+   if(processes[i].used&&processes[i].cleanup_pending&&processes[i].parent_pid==0U&&i!=current_slot)
+    if(process_destroy(encode(i,processes[i].generation)))progress=true;
+ }while(progress);
+}
+void orphan_children_on_exit(uint32_t parent_pid) noexcept {
+ if(parent_pid==0U||processes==nullptr)return;
+ for(uint32_t i=0U;i<process_capacity;++i){
+  ProcessSlot& child=processes[i];
+  if(!child.used||child.parent_pid!=parent_pid)continue;
+  child.parent_pid=0U;child.orphaned=true;
+  if(child.exited&&child.thread_finished){
+   child.cleanup_pending=true;
+   continue;
+  }
+  if(!child.launch_suspended&&!child.session_suspended)continue;
+  if(child.thread_handle!=0U&&!thread_terminate(child.thread_handle))continue;
+  ipc::process_cleanup(child.process_id);
+  child.exit_code=-1;child.exited=true;child.thread_finished=true;
+  child.launch_suspended=false;child.session_suspended=false;
+  child.cleanup_pending=true;
+ }
 }
 uint32_t allocate_process_id() noexcept {
  for(uint32_t attempt=0U;attempt<=process_capacity;++attempt){
@@ -86,15 +108,18 @@ void process_task_finish(ProcessSlot& process) noexcept {
  // one non-preemptible transition. Otherwise the scheduler can reap this
  // task's stack after thread_terminate() but before thread_finished is set.
  InterruptGuard guard;
+ orphan_children_on_exit(process.process_id);
  (void)address_space_shared_cleanup_process(process.process_id);
- retry_pending_process_cleanup();
  if(process.thread_handle!=0U)(void)thread_terminate(process.thread_handle);
  process.thread_finished=true;
+ if(process.orphaned&&process.parent_pid==0U)
+  process.cleanup_pending=true;
  for(uint32_t i=0U;i<4U;++i){
   const uint32_t waiter=process.waiters[i];
   process.waiters[i]=0U;
   if(waiter!=0U)(void)process_wake_by_id(waiter);
  }
+ retry_pending_process_cleanup();
 }
 void process_task_entry(uint64_t raw) noexcept {
  const ProcessHandle handle=raw;
@@ -239,7 +264,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  }
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=new_process_id;
- process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.session_control=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.session_control=false;process.launch_suspended=false;process.orphaned=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -340,7 +365,7 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  process.address_space=space;process.exit_code=-1;process.thread_handle=0U;
  process.entry_point=kSosTextBase+header.entry_offset;
  process.user_stack_pointer=initial_rsp;process.thread_finished=false;
- process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};process.parent_pid=0U;
+ process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.launch_suspended=false;process.orphaned=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};process.parent_pid=0U;
  for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -358,11 +383,22 @@ bool process_destroy(ProcessHandle handle) noexcept {
  if(!address_space_destroy(process->address_space)) return false;
  // A child must never retain authority to a parent PID after that parent is
  // destroyed. Orphans become kernel-owned and can only be reaped by the kernel.
- for(uint32_t child=0U;child<process_capacity;++child)
-  if(processes[child].used&&processes[child].parent_pid==process->process_id)
-   processes[child].parent_pid=0U;
+ for(uint32_t child=0U;child<process_capacity;++child){
+  ProcessSlot& orphan=processes[child];
+  if(!orphan.used||orphan.parent_pid!=process->process_id)continue;
+  orphan.parent_pid=0U;orphan.orphaned=true;
+  if(orphan.exited&&orphan.thread_finished)orphan.cleanup_pending=true;
+  else if(orphan.launch_suspended||orphan.session_suspended){
+   if(orphan.thread_handle==0U||thread_terminate(orphan.thread_handle)){
+    ipc::process_cleanup(orphan.process_id);
+    orphan.exit_code=-1;orphan.exited=true;orphan.thread_finished=true;
+    orphan.launch_suspended=false;orphan.session_suspended=false;
+    orphan.cleanup_pending=true;
+   }
+  }
+ }
  if(process->process_id==supervisor_pid)supervisor_pid=0U;
- process->used=false; process->cleanup_pending=false; process->display_access=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
+ process->used=false; process->cleanup_pending=false; process->display_access=false; process->launch_suspended=false; process->orphaned=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
  if(process->generation==0U) process->generation=1U;
  return true;
 }
@@ -405,7 +441,8 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
 
 ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
                                 const char* const* argv,uint32_t argc,
-                                const char* const* envp,uint32_t envc) noexcept {
+                                const char* const* envp,uint32_t envc,
+                                bool start_suspended) noexcept {
  InterruptGuard guard;
  const uint32_t parent_pid=process_current_id();
  const ProcessHandle parent_handle=(current_slot!=kNoCurrentProcess&&
@@ -428,6 +465,13 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
   for(uint32_t p=0U;p<process_capacity;++p)if(processes[p].used&&processes[p].process_id==parent_pid){process->identity=(parent_pid==supervisor_pid)?ProcessIdentity{65534U,65534U,kIdentityPermissionReadFiles|kIdentityPermissionLaunchApps,3U,{0U,0U,0U}}:processes[p].identity;break;}
  }
  process->thread_handle=thread;
+ process->launch_suspended=start_suspended;
+ if(start_suspended&&!thread_suspend(thread)){
+  (void)thread_terminate(thread);process->thread_finished=true;
+  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
+  if(!process_destroy(handle))process->parent_pid=0U;
+  return 0U;
+ }
  if(!address_space_sync_kernel_mappings(process->address_space)){
   (void)thread_terminate(thread);process->thread_finished=true;
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
@@ -532,6 +576,27 @@ bool process_is_child(ProcessHandle handle,uint32_t parent_pid) noexcept {
  InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
  return parent_pid!=0U&&decode(handle,&index,&process)&&process->parent_pid==parent_pid;
+}
+bool process_resume(ProcessHandle handle,uint32_t parent_pid) noexcept {
+ InterruptGuard guard;
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(parent_pid==0U||!decode(handle,&index,&process)||process->parent_pid!=parent_pid||
+    process->exited||!process->launch_suspended||process->thread_handle==0U)return false;
+ if(!thread_resume(process->thread_handle))return false;
+ process->launch_suspended=false;
+ return true;
+}
+bool process_terminate_child(ProcessHandle handle,uint32_t parent_pid,int64_t exit_code) noexcept {
+ InterruptGuard guard;
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(parent_pid==0U||!decode(handle,&index,&process)||process->parent_pid!=parent_pid||
+    index==current_slot)return false;
+ if(process->exited)return process->thread_finished;
+ if(process->thread_handle!=0U&&!thread_terminate(process->thread_handle))return false;
+ process->exit_code=exit_code;process->exited=true;
+ ipc::process_cleanup(process->process_id);
+ process_task_finish(*process);
+ return true;
 }
 bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,
                            uint32_t* copied,uint32_t* total) noexcept {

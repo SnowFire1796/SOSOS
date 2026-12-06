@@ -94,6 +94,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  diagnostic("SOSOS: PASS: Ring 3 input service started with dynamic client registration and focus routing\n");
  sosos::input::Set1Decoder decoder;
  bool mouse_report_logged=false;
+ bool dynamic_focus_logged=false;
  for(;;){
   handle_control(control,router,clients,sosos::desktop::kMaxClients);
   uint8_t scan_codes[16U]{};
@@ -112,10 +113,19 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   const auto mouse_result=sosos::user::mouse_read(&mouse);
   if(mouse_result.ok()&&mouse_result.value==1){
    if(!mouse_report_logged){diagnostic("SOSOS: PASS: Ring 3 input service forwarded USB mouse report\n");mouse_report_logged=true;}
+   // USB HID mouse Y is upward-positive; the display router uses downward-positive screen coordinates.
    const sosos::input::InputEvent event{sosos::input::kEventVersion,sosos::input::EventType::Mouse,
     0U,mouse.buttons,0U,static_cast<int16_t>(mouse.delta_x),static_cast<int16_t>(mouse.delta_y)};
    sosos::input::RoutedEvent routed{};
-   if(router.route(event,&routed))(void)dispatch_event(routed,console_events,clients,sosos::desktop::kMaxClients,router);
+   if(router.route(event,&routed)){
+    if(!dynamic_focus_logged&&router.focused()!=kConsoleClient){
+     diagnostic("SOSOS: PASS: Input Service focused the dynamic Ring 3 client\n");
+     dynamic_focus_logged=true;
+    }
+    if(mouse.buttons!=0U&&router.focused()==kConsoleClient)
+     diagnostic("SOSOS: DEBUG: USB mouse button arrived without changing focus\n");
+    (void)dispatch_event(routed,console_events,clients,sosos::desktop::kMaxClients,router);
+   }
    (void)sosos::user::yield();
   }
   if(read.value==0&&(!mouse_result.ok()||mouse_result.value==0))(void)sosos::user::yield();

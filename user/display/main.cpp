@@ -44,7 +44,7 @@ bool send_font_message(uint64_t endpoint,const sosos::font::LookupRequest& reque
 bool font_text(sosos::render::Surface& target,uint64_t endpoint,uint64_t response,
                uint32_t font_pid,int32_t x,int32_t y,const char* text) noexcept {
  if(text==nullptr||endpoint==0U||response==0U||font_pid==0U)return false;
- constexpr uint64_t cache_base=64ULL*1024ULL*1024ULL*1024ULL+224ULL*1024ULL*1024ULL;
+ constexpr uint64_t cache_base=sosos::desktop::kFontCacheBase;
  constexpr uint64_t read_only=sosos::vmm::kUser|sosos::vmm::kNoExecute;
  int64_t cursor=x;const int64_t baseline=static_cast<int64_t>(y)+20;
  for(uint32_t i=0U;text[i]!='\0'&&i<96U;++i){

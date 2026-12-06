@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Create a small FAT32 superfloppy image containing named 8.3 files."""
 import argparse
-import math
 import pathlib
 import struct
 import sys
@@ -15,6 +14,8 @@ EOC = 0x0FFFFFFF
 
 
 def short_name(filename: str) -> bytes:
+    if not filename.isascii():
+        raise ValueError(f"filename must be ASCII: {filename!r}")
     parts = filename.upper().split(".")
     if len(parts) != 2 or not (1 <= len(parts[0]) <= 8) or not (1 <= len(parts[1]) <= 3):
         raise ValueError(f"not an 8.3 filename: {filename}")
@@ -25,12 +26,19 @@ def short_name(filename: str) -> bytes:
 
 
 def build_image(files: dict[str, bytes], total_sectors: int = TOTAL_SECTORS) -> bytes:
-    if total_sectors < 70000 or total_sectors > 0xFFFFFFFF:
-        raise ValueError("FAT32 image must contain at least 70000 sectors")
-    names = [(short_name(name), data) for name, data in files.items()]
+    if total_sectors < 70000 or total_sectors > TOTAL_SECTORS:
+        raise ValueError(f"FAT32 image must contain 70000..{TOTAL_SECTORS} sectors")
+    names = []
+    seen_names = set()
+    for filename, payload in files.items():
+        name = short_name(filename)
+        if name in seen_names:
+            raise ValueError(f"duplicate FAT 8.3 filename: {filename}")
+        seen_names.add(name)
+        names.append((name, payload))
     if len(names) > 15:
         raise ValueError("root directory capacity is 15 files")
-    fat_size = math.ceil((total_sectors + 2) * 4 / SECTOR)
+    fat_size = ((total_sectors + 2) * 4 + SECTOR - 1) // SECTOR
     first_data = RESERVED + FATS * fat_size
     clusters = (total_sectors - first_data) // SECTORS_PER_CLUSTER
     if clusters < 65525 or clusters > 0x0FFFFFF5:
@@ -56,8 +64,8 @@ def build_image(files: dict[str, bytes], total_sectors: int = TOTAL_SECTORS) -> 
     root = memoryview(image)[root_lba * SECTOR:(root_lba + 1) * SECTOR]
     next_cluster = 3
     for index, (name, data) in enumerate(names):
-        needed_clusters = max(1, math.ceil(len(data) / SECTOR))
-        if next_cluster + needed_clusters >= clusters + 2:
+        needed_clusters = max(1, (len(data) + SECTOR - 1) // SECTOR)
+        if next_cluster + needed_clusters > clusters + 2:
             raise ValueError("file payloads exceed volume capacity")
         allocated = list(range(next_cluster, next_cluster + needed_clusters))
         next_cluster += needed_clusters

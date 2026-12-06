@@ -4,6 +4,8 @@
 #include "sosos/block_device.hpp"
 namespace sosos::storage::fat32 {
 inline constexpr uint32_t kFat32MinClusters=65525U;
+// Keep every data-cluster number below FAT32's reserved marker range.
+inline constexpr uint32_t kFat32MaxClusterCount=0x0FFFFFEEU;
 struct Geometry { uint64_t partition_lba;uint32_t sectors_per_cluster;uint32_t reserved_sectors;uint32_t fat_count;uint32_t sectors_per_fat;uint32_t total_sectors;uint32_t root_cluster;uint32_t first_data_sector;uint32_t cluster_count; };
 constexpr uint32_t le16(const uint8_t* p) noexcept { return static_cast<uint32_t>(p[0])|(static_cast<uint32_t>(p[1])<<8U); }
 constexpr uint32_t le32(const uint8_t* p) noexcept { return le16(p)|(le16(p+2U)<<16U); }
@@ -16,18 +18,18 @@ inline bool parse_bpb(const uint8_t* b,uint64_t partition_lba,uint64_t device_se
  const uint64_t first=static_cast<uint64_t>(reserved)+fats_span;
  if(first>=total||partition_lba>device_sectors||total>device_sectors-partition_lba)return false;
  const uint32_t clusters=static_cast<uint32_t>((total-first)/spc);
- if(clusters<kFat32MinClusters||root<2U||root>=clusters+2U)return false;
+ if(clusters<kFat32MinClusters||clusters>kFat32MaxClusterCount||root<2U||root>=clusters+2U)return false;
  if(fat32<((clusters+2U)*4ULL+kSectorBytes-1U)/kSectorBytes)return false;
  out->partition_lba=partition_lba;out->sectors_per_cluster=spc;out->reserved_sectors=reserved;out->fat_count=fats;out->sectors_per_fat=fat32;out->total_sectors=total;out->root_cluster=root;out->first_data_sector=static_cast<uint32_t>(first);out->cluster_count=clusters;return true;
 }
 inline bool cluster_lba(const Geometry& g,uint32_t cluster,uint32_t* lba) noexcept {
- if(lba==nullptr||cluster<2U||cluster>=g.cluster_count+2U)return false;
+ if(lba==nullptr||g.cluster_count<kFat32MinClusters||g.cluster_count>kFat32MaxClusterCount||cluster<2U||cluster>=g.cluster_count+2U)return false;
  const uint64_t relative=static_cast<uint64_t>(g.first_data_sector)+static_cast<uint64_t>(cluster-2U)*g.sectors_per_cluster;
  if(relative>=g.total_sectors||g.sectors_per_cluster>g.total_sectors-relative)return false;
  *lba=static_cast<uint32_t>(relative);return true;
 }
 inline bool fat_entry_location(const Geometry& g,uint32_t cluster,uint32_t* sector,uint32_t* offset) noexcept {
- if(sector==nullptr||offset==nullptr||cluster>=g.cluster_count+2U)return false;
+ if(sector==nullptr||offset==nullptr||g.cluster_count<kFat32MinClusters||g.cluster_count>kFat32MaxClusterCount||cluster>=g.cluster_count+2U)return false;
  const uint64_t byte_offset=static_cast<uint64_t>(cluster)*4U;
  const uint64_t sector_index=byte_offset/kSectorBytes;
  if(sector_index>=g.sectors_per_fat)return false;
@@ -35,7 +37,8 @@ inline bool fat_entry_location(const Geometry& g,uint32_t cluster,uint32_t* sect
 }
 inline uint32_t next_cluster(const uint8_t* fat_sector,uint32_t offset) noexcept { return le32(fat_sector+offset)&0x0FFFFFFFU; }
 inline bool valid_next_cluster(const Geometry& g,uint32_t cluster) noexcept {
- return (cluster>=2U&&cluster<g.cluster_count+2U)||cluster>=0x0FFFFFF8U;
+ return g.cluster_count>=kFat32MinClusters&&g.cluster_count<=kFat32MaxClusterCount&&
+        ((cluster>=2U&&cluster<g.cluster_count+2U)||cluster>=0x0FFFFFF8U);
 }
 inline bool read_sector(const BlockDevice& d,const Geometry& g,uint32_t relative,void* out) noexcept {
  return relative<g.total_sectors&&read(d,g.partition_lba+relative,1U,out);
@@ -536,14 +539,17 @@ private:
  bool find_path_entry(const char* path,uint32_t* first,uint32_t* size,uint32_t* entry_sector,
                       uint32_t* entry_offset,char output_name[11U],uint8_t* output_attributes=nullptr) const noexcept {
   if(!mounted_||path==nullptr||path[0]!='/'||first==nullptr||size==nullptr)return false;
+  uint32_t path_length=0U;while(path_length<256U&&path[path_length]!='\0')++path_length;
+  if(path_length==256U)return false;
   uint32_t pos=1U,directory=geometry_.root_cluster;
-  while(path[pos]!='\0'){
-   while(path[pos]=='/')++pos;if(path[pos]=='\0')return false;
-   const uint32_t begin=pos;while(path[pos]!='\0'&&path[pos]!='/')++pos;
-   const uint32_t length=pos-begin;char name[11U];
-   if(!short_name(path+begin,length,name))return false;
+  while(pos<path_length){
+   while(pos<path_length&&path[pos]=='/')++pos;
+   if(pos==path_length)return false;
+   const uint32_t begin=pos;while(pos<path_length&&path[pos]!='/')++pos;
+   const uint32_t component_length=pos-begin;char name[11U];
+   if(!short_name(path+begin,component_length,name))return false;
    uint32_t found=0U,found_size=0U;uint8_t attributes=0U;
-   const bool final=path[pos]=='\0';
+   const bool final=pos==path_length;
    if(!find_entry_in_directory(directory,name,&found,&found_size,
         final?entry_sector:nullptr,final?entry_offset:nullptr,&attributes))return false;
    if(final){

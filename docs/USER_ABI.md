@@ -36,7 +36,7 @@
 | No. | Syscall | Arguments and behavior |
 |---:|---|---|
 | 0 | Exit | RDI=exit code; terminates the current process |
-| 1 | Yield | Returns success; does not currently force an immediate context switch |
+| 1 | Yield | Voluntarily yields the CPU to another ready task; returns when the caller is scheduled again |
 | 2 | ConsoleWrite | RDI=buffer, RDX=length (1–128); writes to COM1 |
 | 3 | IpcSend | RDI=endpoint, RSI=payload, RDX=length (0–64); blocks if the queue is full |
 | 4 | IpcReceive | RDI=endpoint, RSI=output buffer, RDX=capacity (0–64); blocks if empty |
@@ -72,13 +72,18 @@
 | 34 | IpcReceiveFrom | RDI=endpoint, RSI=payload buffer, RDX=capacity, R10=writable sender-PID pointer, R8=timeout ticks; returns the kernel-authenticated sender PID |
 | 35 | SharedInfo | RDI=shared handle, RSI=writable SharedInfo pointer; the owner or an explicitly granted recipient may query owner/page count before mapping (mapping_base=0), or inspect its mapped base after mapping |
 | 36 | SharedGrant | RDI=shared handle, RSI=target PID; only the object owner may authorize one recipient to map the object into its own address space (bounded to eight outstanding grants) |
-| 37 | ProcessAlive | RDI=target PID; requires a supervised Display, Input, or FileSystem service capability; returns 1 for a live process, 0 for an exited/unknown process |
+| 37 | ProcessAlive | RDI=target PID; requires a supervised Display/Input/FileSystem capability or the caller's ViewProcesses identity permission; returns 1 for a live process, 0 for an exited/unknown process |
 | 38 | IdentitySet | RDI=direct-child handle, RSI=ProcessIdentity pointer; only Init may assign a non-root identity to its direct child |
 | 39 | IdentityGet | RDI=target PID, RSI=writable ProcessIdentity pointer; a process may query itself and Init may query any process |
 | 40 | PermissionCheck | RDI=target PID, RSI=one permission bit; only the FileSystem service, Init, or the target process itself may query it; returns 1/0 |
 | 41 | DisplayPresentRect | RDI=full ARGB source buffer, RSI=x, RDX=y, R10=rectangle width, R8=height, R9=full-surface stride; requires Display authority and copies only the validated rectangle |
 | 42 | EntropyGet | RDI=writable output, RSI=length (1–64); requires ManageUsers and returns hardware RDRAND bytes only; unsupported CPUs fail closed |
 | 43 | IdentitySetUser | RDI=user ID, RSI=ProcessIdentity pointer; Init updates the identity of every live process belonging to that user, used for session lock and logout |
+| 44 | SharedPin | RDI=shared handle; pins the caller's existing mapping while it is in use |
+| 45 | SharedUnpin | RDI=shared handle; releases a pin held by the caller |
+| 46 | ProcessSpawnSosSuspended | Same image/argv/envp arguments as ProcessSpawnSos; creates a direct child in Suspended state so the parent can install capabilities before execution |
+| 47 | ProcessResume | RDI=direct-child handle; one-shot parent-authorized transition from launch-suspended to runnable after capability setup |
+| 48 | ProcessTerminate | RDI=direct-child handle, RSI=signed exit code; parent-only termination of a non-current child followed by normal wait/reap cleanup |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled. Other syscalls may return subsystem-specific errors.
 

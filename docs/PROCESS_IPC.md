@@ -10,8 +10,9 @@
 - Address-space slots and per-space mapping records grow from small initial allocations as kernel-heap resources permit. Individual pages can be unmapped; empty page-table levels are reclaimed and the physical frame is returned to the PMM. Address-space destruction is resumable: successful leaf/table releases are detached from their parent entries and committed to the ownership ledger, while failed releases retain enough state for a later retry.
 - Each process has a generation-tagged handle, process ID, private address space, exit status, parent ID, a four-entry child-waiter list, and one scheduler task. Process records grow dynamically; representational and physical-memory exhaustion are reported as creation failure.
 - ProcessSpawn retains the bounded raw-image path used by early bring-up tests. ProcessSpawnSos validates the native x86-64 .sos v1 header, maps text/rodata/data+BSS with W^X permissions, creates the initial argc/argv/envp/auxv stack, and starts at the declared text-relative entry point. Init can load a disk-backed .sos image through the Ring 3 FileSystem service and pass the image to ProcessSpawnSos; the loader remains fixed-layout and x86-64-only.
+- ProcessSpawnSosSuspended creates the child thread in the scheduler's Suspended state while the parent still holds the process-spawn critical section. The parent can then install endpoint grants and supervisor-only Storage/Input/Display capabilities before ProcessResume makes the child runnable. ProcessResume is parent-only, one-shot, and rejects non-launch-suspended children. Services, the dynamic desktop client, and the shared-memory capability test use this ordering to eliminate the spawn-before-grant race.
 - WaitProcess is restricted to a child of the caller. It blocks the caller until the child exits and returns the exit code. ReapProcess releases the completed child and returns its exit code.
-- If a parent is destroyed while a child remains alive, the child is reparented to kernel PID 0. User processes cannot inherit the destroyed parent's wait/reap authority; kernel code is responsible for reaping such orphans.
+- If a parent is destroyed while a child remains alive, the child is reparented to kernel PID 0. User processes cannot inherit the destroyed parent's wait/reap authority. Launch-suspended and session-suspended children are terminated on parent exit; running children are reparented to kernel PID 0 and marked for kernel cleanup when they later exit.
 - A task is marked finished before its parent is woken. Process completion is tracked independently of scheduler thread-slot reclamation, so the parent can safely reap after the scheduler recycles the task slot.
 - Kernel stacks are allocated in the canonical kernel page-table root. When a task is spawned from a user process, kernel mappings are synchronized into the parent and child roots before returning to user mode.
 
@@ -22,7 +23,7 @@ The syscall gate is INT 0x80. The current ABI includes:
 | Number | Syscall | Purpose |
 |---:|---|---|
 | 0 | Exit | Terminate the current process with an exit code |
-| 1 | Yield | Yield execution to the scheduler |
+| 1 | Yield | Cooperatively switches to another runnable task and resumes when the caller is scheduled again |
 | 2 | ConsoleWrite | Write a bounded user buffer to the serial console |
 | 3 | IpcSend | Send a bounded message; blocks if the endpoint queue is full |
 | 4 | IpcReceive | Receive a bounded message; blocks if the queue is empty |
@@ -46,6 +47,25 @@ The syscall gate is INT 0x80. The current ABI includes:
 | 25 | KeyboardRead | Read up to 32 queued Set-1 scancode bytes with InputRead authority |
 | 26 | IpcRevoke | Revoke a target's endpoint grant; caller must hold Transfer |
 | 27 | MouseRead | Read one UHCI USB HID boot-mouse report; requires delegated input capability |
+| 28 | SharedCreate | Allocate an owner-scoped shared-memory object |
+| 29 | SharedMap | Map an owned or explicitly granted shared object |
+| 30 | SharedRevoke | Owner revokes an object and its mappings |
+| 31 | DisplayGrant | Supervisor delegates framebuffer presentation authority |
+| 32 | DisplayInfo | Query public framebuffer metadata |
+| 33 | DisplayPresent | Present a bounded framebuffer image |
+| 34 | IpcReceiveFrom | Receive IPC plus kernel-authenticated sender PID |
+| 35 | SharedInfo | Query shared-object owner, page count, and mapping base |
+| 36 | SharedGrant | Owner grants one recipient permission to map an object |
+| 37 | ProcessAlive | Queries whether a process is live; requires Display/Input/FileSystem service capability or the caller's ViewProcesses identity permission |
+| 38–40 | IdentitySet / IdentityGet / PermissionCheck | Kernel-enforced process identity and permission queries |
+| 41 | DisplayPresentRect | Present a validated framebuffer rectangle |
+| 42 | EntropyGet | Return hardware RDRAND bytes to an authorized caller |
+| 43 | IdentitySetUser | Init updates all live processes for a user |
+| 44 | SharedPin | Pin the caller's mapped shared object while using it |
+| 45 | SharedUnpin | Release the caller's shared-object pin |
+| 46 | ProcessSpawnSosSuspended | Create a native child in Suspended state for pre-run capability setup |
+| 47 | ProcessResume | Parent-only one-shot transition from launch-suspended to runnable |
+| 48 | ProcessTerminate | Parent-only termination of a non-current direct child with a caller-supplied exit status |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled.
 

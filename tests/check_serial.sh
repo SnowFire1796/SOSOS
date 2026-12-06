@@ -39,7 +39,7 @@ for marker in \
   'SOSOS: PASS: concurrent Ring 3 process preemption and blocking IPC wakeup' \
   'SOSOS: PASS: blocking IPC send backpressure and wakeup' \
   'SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess' \
-  'SOSOS: PASS: orphaned child reparented and kernel reaped' \
+  'SOSOS: PASS: launch-suspended orphan terminated and kernel reaped' \
   'SOSOS: PASS: attenuated capability transfer and per-process grant quota' \
   'SOSOS: PASS: transfer-authorized IPC grant revocation and denial' \
   'SOSOS: PASS: capability-authorized IPC wait cancellation' \
@@ -59,6 +59,7 @@ for marker in \
   'SOSOS: PASS: Ring 3 input service forwarded USB mouse report' \
   'SOSOS: PASS: Display-only process liveness capability initialized' \
   'SOSOS: PASS: independent Ring 3 Font Service registered with bounded glyph cache' \
+  'SOSOS: PASS: Font Service process-liveness permission ready for crash-safe lease reclamation' \
   'SOSOS: PASS: Font Service served its first Unicode glyph request over IPC' \
   'SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC' \
   'SOSOS: PASS: untrusted Ring 3 process denied display grant and presentation; display metadata remains public' \
@@ -76,6 +77,7 @@ for marker in \
   'SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove' \
   'SOSOS: PASS: VFS longest-prefix /tmp RAMFS mount and file operations' \
   'SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution' \
+  'SOSOS: PASS: parent terminated suspended and running child processes and reaped both' \
   'SOSOS: PASS: disk-loaded sample application executed' \
   'SOSOS: PASS: FileSystem crash, reap, restart, and recovery' \
   'SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, and font services' \
