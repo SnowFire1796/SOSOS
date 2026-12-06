@@ -83,6 +83,7 @@
 | 45 | SharedUnpin | RDI=shared handle; releases a pin held by the caller |
 | 46 | ProcessSpawnSosSuspended | Same image/argv/envp arguments as ProcessSpawnSos; creates a direct child in Suspended state so the parent can install capabilities before execution |
 | 47 | ProcessResume | RDI=direct-child handle; one-shot parent-authorized transition from launch-suspended to runnable after capability setup |
+| 48 | ProcessTerminate | RDI=direct-child handle, RSI=signed exit code; parent-only termination of a non-current child followed by normal wait/reap cleanup |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled. Other syscalls may return subsystem-specific errors.
 
