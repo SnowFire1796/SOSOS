@@ -123,8 +123,8 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   terminate_and_reap_child(child.value);return false;
  }
  if(!sosos::user::ipc_revoke(manager_endpoint,pid).ok()){
-  write_status("SOSOS: FATAL: temporary manager capability revocation failed\n");
-  return false;
+  terminate_and_reap_child(child.value);
+  write_status("SOSOS: FATAL: temporary manager capability revocation failed\n");return false;
  }
  write_status("SOSOS: PASS: temporary manager capability revoked after Hello\n");
  if(!registry->register_service(service_id,pid,manager_endpoint)||
@@ -184,10 +184,10 @@ bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager
   write_status("SOSOS: DEBUG: desktop client startup process status: ");write_number(status.value);
   if(status.ok()&&status.value==1){
    write_status("SOSOS: DEBUG: desktop client startup exit code: ");write_number(exit_code);
-   terminate_and_reap_child(child.value);
   }else{
    write_status("SOSOS: DEBUG: desktop client did not exit before the Hello deadline\n");
   }
+  terminate_and_reap_child(child.value);
   return false;
  }
  if(!sosos::user::ipc_revoke(manager,pid).ok()){
