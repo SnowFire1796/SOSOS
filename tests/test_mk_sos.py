@@ -84,6 +84,30 @@ def make_elf_large_model():
 
 
 class SosPackTests(unittest.TestCase):
+    def test_rejects_hostile_virtual_address_gaps_before_allocating(self):
+        image = bytearray(make_elf_large_model())
+        shoff = struct.unpack_from("<Q", image, 40)[0]
+        struct.pack_into("<Q", image, shoff + 2 * 64 + 16, 0xFFFFFFFFFFFFF000)
+        with self.assertRaises(ValueError):
+            MODULE.package(bytes(image))
+
+    def test_rejects_virtual_address_overflow(self):
+        image = bytearray(make_elf_large_model())
+        shoff = struct.unpack_from("<Q", image, 40)[0]
+        struct.pack_into("<Q", image, shoff + 2 * 64 + 16, 0xFFFFFFFFFFFFFFF0)
+        struct.pack_into("<Q", image, shoff + 2 * 64 + 32, 0x40)
+        with self.assertRaises(ValueError):
+            MODULE.package(bytes(image))
+
+    def test_rejects_non_ascii_section_names(self):
+        image = bytearray(make_elf())
+        shoff = struct.unpack_from("<Q", image, 40)[0]
+        name_offset = struct.unpack_from("<I", image, shoff + 64)[0]
+        names_offset = struct.unpack_from("<Q", image, shoff + 5 * 64 + 24)[0]
+        image[names_offset + name_offset] = 0xFF
+        with self.assertRaises(ValueError):
+            MODULE.package(bytes(image))
+
     def test_packs_expected_header_and_segments(self):
         image = MODULE.package(make_elf())
         fields = MODULE.HEADER.unpack_from(image)
