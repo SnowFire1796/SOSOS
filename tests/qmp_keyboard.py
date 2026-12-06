@@ -133,6 +133,7 @@ press("ret")
 type_text("6661181796")
 press("ret")
 wait_marker("SOSOS: PASS: graphical login session authenticated")
+wait_marker("SOSOS: PASS: graphical desktop shell activated")
 
 # Account creation is available from an authenticated administrator session only.
 press("slash")
@@ -150,6 +151,7 @@ press("ret")
 type_text("testpass1")
 press("ret")
 wait_marker("SOSOS: PASS: graphical login session authenticated", expected_count=2)
+wait_marker("SOSOS: PASS: graphical desktop shell activated", expected_count=2)
 
 time.sleep(0.3)
 command("screendump", {"filename": screenshot_path})
