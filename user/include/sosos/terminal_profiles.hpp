@@ -6,15 +6,15 @@ enum class Mode : uint8_t { Unix, Command };
 enum class Error : uint8_t { None, InvalidInput, LineTooLong, UnknownCommand, OutputTooSmall };
 inline bool equal(const char* a,const char* b) noexcept {
  if(a==nullptr||b==nullptr)return false;uint32_t i=0U;
- while(a[i]!='\\0'&&b[i]!='\\0'){char x=a[i],y=b[i];if(x>='A'&&x<='Z')x=static_cast<char>(x-'A'+'a');if(y>='A'&&y<='Z')y=static_cast<char>(y-'A'+'a');if(x!=y)return false;++i;}return a[i]==b[i];
+ while(a[i]!='\0'&&b[i]!='\0'){char x=a[i],y=b[i];if(x>='A'&&x<='Z')x=static_cast<char>(x-'A'+'a');if(y>='A'&&y<='Z')y=static_cast<char>(y-'A'+'a');if(x!=y)return false;++i;}return a[i]==b[i];
 }
 inline bool is_mode_command(const char* line,Mode* selected) noexcept {
  if(line==nullptr||selected==nullptr)return false;
- while(*line==' '||*line=='\\t')++line;
+ while(*line==' '||*line=='\t')++line;
  char word[8]{};uint32_t n=0U;
- while(*line!='\\0'&&*line!=' '&&*line!='\\t'&&n<sizeof(word)-1U)word[n++]=*line++;
- while(*line==' '||*line=='\\t')++line;
- if(*line!='\\0')return false;
+ while(*line!='\0'&&*line!=' '&&*line!='\t'&&n<sizeof(word)-1U)word[n++]=*line++;
+ while(*line==' '||*line=='\t')++line;
+ if(*line!='\0')return false;
  if(equal(word,"cmd")){*selected=Mode::Command;return true;}
  if(equal(word,"sh")||equal(word,"bash")){*selected=Mode::Unix;return true;}
  return false;
@@ -24,23 +24,23 @@ inline const char* mode_name(Mode mode) noexcept {
 }
 inline const char* prompt(Mode mode,const char* unix_cwd) noexcept {
  (void)unix_cwd;
- return mode==Mode::Command?"C:\\\\SOSOS> ":"SOSOS:/ $ ";
+ return mode==Mode::Command?"C:\\SOSOS> ":"SOSOS:/ $ ";
 }
 // Translate only the command verb. Arguments are deliberately preserved byte-for-byte;
 // path and quoting semantics remain the responsibility of the selected shell parser.
 inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity) noexcept {
  if(line==nullptr||output==nullptr||capacity<2U)return Error::InvalidInput;
- uint32_t length=0U;while(line[length]!='\\0'){if(length>=127U)return Error::LineTooLong;++length;}
- uint32_t start=0U;while(line[start]==' '||line[start]=='\\t')++start;
- if(line[start]=='\\0'){output[0]='\\0';return Error::None;}
- uint32_t end=start;char quote='\\0';
- if(line[end]=='\\''||line[end]=='"')quote=line[end++];
- while(line[end]!='\\0'){
-  if(quote!='\\0'){if(line[end]==quote)break;}
-  else if(line[end]==' '||line[end]=='\\t')break;
+ uint32_t length=0U;while(line[length]!='\0'){if(length>=127U)return Error::LineTooLong;++length;}
+ uint32_t start=0U;while(line[start]==' '||line[start]=='\t')++start;
+ if(line[start]=='\0'){output[0]='\0';return Error::None;}
+ uint32_t end=start;char quote='\0';
+ if(line[end]=='\''||line[end]=='"')quote=line[end++];
+ while(line[end]!='\0'){
+  if(quote!='\0'){if(line[end]==quote)break;}
+  else if(line[end]==' '||line[end]=='\t')break;
   ++end;
  }
- const uint32_t verb_start=quote!='\\0'?start+1U:start;
+ const uint32_t verb_start=quote!='\0'?start+1U:start;
  const uint32_t verb_len=end-verb_start;
  if(verb_len==0U||verb_len>16U)return Error::UnknownCommand;
  char verb[17]{};for(uint32_t i=0U;i<verb_len;++i)verb[i]=line[verb_start+i];
@@ -65,14 +65,14 @@ inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity
   else if(equal(verb,"write"))replacement="write";
  }
  if(replacement==nullptr)return Error::UnknownCommand;
- uint32_t out=0U;for(uint32_t i=0U;replacement[i]!='\\0';++i){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=replacement[i];}
- if(quote!='\\0'&&line[end]==quote)++end;
- while(line[end]==' '||line[end]=='\\t')++end;
- if(line[end]!='\\0'){
+ uint32_t out=0U;for(uint32_t i=0U;replacement[i]!='\0';++i){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=replacement[i];}
+ if(quote!='\0'&&line[end]==quote)++end;
+ while(line[end]==' '||line[end]=='\t')++end;
+ if(line[end]!='\0'){
   if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=' ';
-  while(line[end]!='\\0'){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=line[end++];}
+  while(line[end]!='\0'){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=line[end++];}
  }
- output[out]='\\0';return Error::None;
+ output[out]='\0';return Error::None;
 }
 }
 #endif
