@@ -61,8 +61,8 @@ if not help_seen:
     raise SystemExit("FAIL: USB keyboard Enter did not execute the help command after retries")
 
 command("input-send-event", {"events": [
-    {"type": "rel", "data": {"axis": "x", "value": 160}},
-    {"type": "rel", "data": {"axis": "y", "value": 130}},
+    {"type": "rel", "data": {"axis": "x", "value": 100}},
+    {"type": "rel", "data": {"axis": "y", "value": 80}},
 ]})
 deadline = time.monotonic() + 8.0
 while time.monotonic() < deadline:
@@ -72,6 +72,11 @@ while time.monotonic() < deadline:
     time.sleep(0.05)
 else:
     raise SystemExit("FAIL: QMP mouse motion did not reach the Ring 3 Input service")
+command("input-send-event", {"events": [
+    {"type": "rel", "data": {"axis": "x", "value": 60}},
+    {"type": "rel", "data": {"axis": "y", "value": 50}},
+]})
+time.sleep(0.3)
 command("input-send-event", {"events": [
     {"type": "btn", "data": {"down": True, "button": "left"}},
 ]})
