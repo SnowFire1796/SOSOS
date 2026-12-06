@@ -122,6 +122,10 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
      diagnostic("SOSOS: PASS: Input Service focused the dynamic Ring 3 client\n");
      dynamic_focus_logged=true;
     }
+    if(mouse.buttons!=0U&&router.focused()==kConsoleClient)
+     diagnostic("SOSOS: DEBUG: USB mouse button arrived but focus stayed on Console\n");
+    if(mouse.buttons!=0U&&router.focused()!=kConsoleClient)
+     diagnostic("SOSOS: DEBUG: USB mouse button focused a Ring 3 client\n");
     (void)dispatch_event(routed,console_events,clients,sosos::desktop::kMaxClients,router);
    }
    (void)sosos::user::yield();
