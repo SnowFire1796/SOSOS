@@ -126,7 +126,8 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(message);
  if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(*header))||sender_pid!=pid||
     !sosos::service::valid(*header)||header->service!=service_id||
-    header->operation!=static_cast<uint16_t>(sosos::service::Operation::Hello)){
+    header->operation!=static_cast<uint16_t>(sosos::service::Operation::Hello)||
+    header->request_id!=1U||header->payload_bytes!=0U||header->status!=0){
   int64_t child_exit=0;
   const auto child_status=sosos::user::process_status(static_cast<uint64_t>(child.value),&child_exit);
   write_status("SOSOS: FAIL: service Hello handshake; status=");
@@ -186,7 +187,7 @@ bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager
      message.version==sosos::service::kProtocolVersion&&
      message.service==static_cast<uint16_t>(sosos::service::Service::Shell)&&
      message.operation==static_cast<uint16_t>(sosos::service::Operation::Hello)&&
-     message.request_id==0xD35U){hello_received=true;break;}
+     message.request_id==0xD35U&&message.payload_bytes==0U&&message.status==0){hello_received=true;break;}
   int64_t exit_code=0;const auto status=sosos::user::process_status(static_cast<uint64_t>(child.value),&exit_code);
   if(status.ok()&&status.value==1)break;
   (void)sosos::user::yield();
