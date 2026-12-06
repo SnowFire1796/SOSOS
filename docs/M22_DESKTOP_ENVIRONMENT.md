@@ -112,3 +112,37 @@ M22-A has a bounded policy core in `user/include/sosos/window_manager.hpp` and h
 - This work does not provide GPU acceleration, a general font rasterizer, touch/pen hardware support, multiple independent user sessions, or Linux/Windows GUI compatibility.
 - The existing Unicode bidi and Arabic shaping code is a bounded implementation, not a claim of full UAX #9 or OpenType shaping conformance.
 - A successful QEMU test does not establish physical-hardware compatibility or production security certification.
+
+
+## Additional bounded desktop models
+
+The branch now also contains host-testable policy/state models in
+`user/include/sosos/desktop_environment.hpp`:
+
+- Runtime theme presets and validated theme/accent revisions.
+- Bounded display topology with primary-display selection and hot-unplug bookkeeping.
+- Bounded widget placement and visibility state.
+- Notification ring buffer with priority, unread tracking, dismissal, and
+  sensitive-content redaction while locked.
+- Quick Settings bitset for user-facing toggles.
+- File Manager tab/navigation/view state with bounded absolute paths.
+- App catalogue with bounded case-insensitive launcher substring search.
+
+`user/include/sosos/desktop_chrome.hpp` provides a software-rendered window
+frame/titlebar and standard minimize, maximize/restore, and close glyphs.
+These are reusable rendering primitives, not yet wired to the live compositor.
+
+Host regression targets `test-desktop-environment` and `test-desktop-chrome`
+are part of `test-static`.
+
+## Honest integration boundary
+
+The Display Service already performs Ring 3 software composition and damage
+tracking; the Input Service already registers clients and routes focus. The
+current desktop client still owns a single surface and its login/session demo.
+The new desktop policy models and chrome painter do not yet create a privileged
+Window Manager service, multi-surface application windows, or a full interactive
+shell. Those require a new trusted control protocol and Init capability wiring;
+client-owned Display Move requests must not be repurposed as privileged WM
+operations. This boundary is intentional until sender identity, surface ownership,
+focus authority, and crash cleanup are covered by end-to-end tests.

@@ -20,7 +20,7 @@ CXXFLAGS := --target=x86_64-elf -std=$(CXX_STD) -O2 -g -MMD -MP -ffreestanding -
 ASFLAGS := --target=x86_64-elf -ffreestanding -fno-pic -fno-pie
 USER_CXXFLAGS := --target=x86_64-elf -std=$(CXX_STD) -O2 -g -MMD -MP -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -mgeneral-regs-only -mno-red-zone -mcmodel=large -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include -Ikernel/include -Ithird_party/argon2/include
 KERNEL_OBJS := $(BUILD_DIR)/entry.o $(BUILD_DIR)/gdt.o $(BUILD_DIR)/interrupts.o $(BUILD_DIR)/keyboard.o $(BUILD_DIR)/usb_uhci.o $(BUILD_DIR)/tss.o $(BUILD_DIR)/main.o $(BUILD_DIR)/pmm.o $(BUILD_DIR)/idt.o $(BUILD_DIR)/pit.o $(BUILD_DIR)/scheduler.o $(BUILD_DIR)/vmm.o $(BUILD_DIR)/address_space.o $(BUILD_DIR)/process.o $(BUILD_DIR)/ipc.o $(BUILD_DIR)/syscall.o $(BUILD_DIR)/user_runtime.o $(BUILD_DIR)/sos_runtime.o $(BUILD_DIR)/ata_pio.o $(BUILD_DIR)/storage_service.o $(BUILD_DIR)/memory.o $(BUILD_DIR)/user_entry.o $(BUILD_DIR)/init_image.o $(BUILD_DIR)/graphics.o
-.PHONY: test-desktop-shell all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-list test-resource-ownership test-shared-memory-policy test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-service-registry test-file-service-protocol test-file-authorization test-storage-foundation test-ata-flush-policy test-shell test-shell-runtime test-vfs test-fat32 test-keyboard-scancode test-argon2-verify test-input-protocol test-input-router test-graphics-format test-ui test-input-devices test-software-renderer test-accounts test-account-store test-login-throttle test-unicode-text test-font-service test-ui-runtime test-display-service test-window-manager test-window-manager-runtime test-desktop-shell verify-user toolchain-info
+.PHONY: test-desktop-environment test-desktop-chrome test-desktop-shell all clean verify test test-static test-qemu test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-list test-resource-ownership test-shared-memory-policy test-process-handle test-ipc test-memory-runs test-buddy test-sos-image test-service-registry test-file-service-protocol test-file-authorization test-storage-foundation test-ata-flush-policy test-shell test-shell-runtime test-vfs test-fat32 test-keyboard-scancode test-argon2-verify test-input-protocol test-input-router test-graphics-format test-ui test-input-devices test-software-renderer test-accounts test-account-store test-login-throttle test-unicode-text test-font-service test-ui-runtime test-display-service test-window-manager test-window-manager-runtime test-desktop-shell test-desktop-environment test-desktop-chrome verify-user toolchain-info
 all: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
 $(BUILD_DIR):
 	mkdir -p $@
@@ -321,6 +321,15 @@ $(BUILD_DIR)/test-desktop-shell: tests/test_desktop_shell.cpp user/include/sosos
 	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include $< -o $@
 test-desktop-shell: $(BUILD_DIR)/test-desktop-shell
 	$(BUILD_DIR)/test-desktop-shell
+
+$(BUILD_DIR)/test-desktop-environment: tests/test_desktop_environment.cpp user/include/sosos/desktop_environment.hpp user/include/sosos/desktop_shell.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include $< -o $@
+test-desktop-environment: $(BUILD_DIR)/test-desktop-environment
+	$(BUILD_DIR)/test-desktop-environment
+$(BUILD_DIR)/test-desktop-chrome: tests/test_desktop_chrome.cpp user/include/sosos/desktop_chrome.hpp user/include/sosos/desktop_environment.hpp user/include/sosos/software_renderer.hpp | $(BUILD_DIR)
+	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include $< -o $@
+test-desktop-chrome: $(BUILD_DIR)/test-desktop-chrome
+	$(BUILD_DIR)/test-desktop-chrome
 
 $(BUILD_DIR)/test-input-devices: tests/test_input_devices.cpp user/include/sosos/input_devices.hpp | $(BUILD_DIR)
 	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Iuser/include $< -o $@
