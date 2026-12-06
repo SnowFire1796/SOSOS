@@ -1,5 +1,6 @@
 #include "sosos/ata_pio.hpp"
 #include "sosos/kernel.hpp"
+#include "sosos/ata_flush_policy.hpp"
 namespace sosos::storage::ata {
 namespace {
 constexpr uint16_t kData=0x1F0U,kCount=0x1F2U,kLba0=0x1F3U,kLba1=0x1F4U,kLba2=0x1F5U,kDrive=0x1F6U,kStatus=0x1F7U,kCommand=0x1F7U;
@@ -14,13 +15,13 @@ bool valid_request(const Device& d,uint64_t lba,uint32_t count) noexcept {return
 void select(const Device& d,uint64_t lba) noexcept {out8(kDrive,static_cast<uint8_t>(0xE0U|(static_cast<uint32_t>(d.drive)<<4U)|((lba>>24U)&0x0FU)));delay400ns();}
 }
 bool identify(uint8_t drive,Device* out) noexcept {
- if(out==nullptr||drive>1U)return false;out->present=false;out->flush_supported=false;out->drive=drive;out->sectors=0U;
+ if(out==nullptr||drive>1U)return false;out->present=false;out->flush_supported=false;out->flush_ext_supported=false;out->write_cache_disabled=false;out->drive=drive;out->sectors=0U;
  out8(kDrive,static_cast<uint8_t>(0xA0U|(static_cast<uint32_t>(drive)<<4U)));delay400ns();out8(kCount,0U);out8(kLba0,0U);out8(kLba1,0U);out8(kLba2,0U);out8(kCommand,0xECU);
  if(in8(kStatus)==0U||!wait_status(true))return false;
  const uint8_t mid=in8(kLba1),high=in8(kLba2);if(mid!=0U||high!=0U)return false;
  uint16_t identify_data[256U];insw(kData,identify_data,256U);
  const uint32_t sectors=static_cast<uint32_t>(identify_data[60U])|(static_cast<uint32_t>(identify_data[61U])<<16U);
- if(sectors==0U)return false;out->present=true;out->sectors=sectors;out->flush_supported=((identify_data[83U]&0xC000U)==0x4000U)&&((identify_data[83U]&0x1000U)!=0U);serial_write("SOSOS: ATA: IDENTIFY word83=");serial_write_hex(identify_data[83U]);serial_write(out->flush_supported?" flush supported\n":" flush unsupported\n");return true;
+ if(sectors==0U)return false;out->present=true;out->sectors=sectors;const FlushPolicy policy=decode_flush_policy(identify_data[82U],identify_data[83U],identify_data[85U],identify_data[87U]);out->flush_supported=policy.flush_cache;out->flush_ext_supported=policy.flush_cache_ext;out->write_cache_disabled=policy.write_cache_disabled;serial_write("SOSOS: ATA: IDENTIFY word82=");serial_write_hex(identify_data[82U]);serial_write(" word83=");serial_write_hex(identify_data[83U]);serial_write(out->flush_supported?" FLUSH CACHE":" no FLUSH CACHE");serial_write(out->flush_ext_supported?" FLUSH CACHE EXT":" no FLUSH CACHE EXT");serial_write(policy.write_cache_disabled?" write cache disabled\n":" write cache not confirmed disabled\n");return true;
 }
 bool read_sectors(void* context,uint64_t lba,uint32_t count,void* output) noexcept {
  if(context==nullptr||output==nullptr)return false;auto& d=*static_cast<Device*>(context);if(!valid_request(d,lba,count))return false;
@@ -36,8 +37,9 @@ bool write_sectors(void* context,uint64_t lba,uint32_t count,const void* input) 
 }
 bool flush_cache(void* context) noexcept {
  if(context==nullptr)return false;auto& d=*static_cast<Device*>(context);
- if(!d.present)return false;if(!d.flush_supported)return true;
- select(d,0U);out8(kCommand,0xE7U);const bool ok=wait_status(false,100000000U);if(!ok){serial_write("SOSOS: ATA: FLUSH CACHE failed status=");serial_write_hex(in8(kStatus));serial_write("\n");}return ok;
+ if(!d.present)return false;
+ if(!d.flush_supported&&!d.flush_ext_supported)return d.write_cache_disabled;
+ select(d,0U);out8(kCommand,d.flush_ext_supported?0xEAU:0xE7U);const bool ok=wait_status(false,100000000U);if(!ok){serial_write("SOSOS: ATA: FLUSH CACHE failed status=");serial_write_hex(in8(kStatus));serial_write("\n");}return ok;
 }
 BlockDevice as_block_device(Device& d) noexcept {return {&d,d.sectors,kSectorBytes,read_sectors,write_sectors,flush_cache};}
 }
