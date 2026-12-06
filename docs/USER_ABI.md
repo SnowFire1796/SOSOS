@@ -36,7 +36,7 @@
 | No. | Syscall | Arguments and behavior |
 |---:|---|---|
 | 0 | Exit | RDI=exit code; terminates the current process |
-| 1 | Yield | Returns success; does not currently force an immediate context switch |
+| 1 | Yield | Voluntarily yields the CPU to another ready task; returns when the caller is scheduled again |
 | 2 | ConsoleWrite | RDI=buffer, RDX=length (1–128); writes to COM1 |
 | 3 | IpcSend | RDI=endpoint, RSI=payload, RDX=length (0–64); blocks if the queue is full |
 | 4 | IpcReceive | RDI=endpoint, RSI=output buffer, RDX=capacity (0–64); blocks if empty |
