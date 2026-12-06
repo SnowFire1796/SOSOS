@@ -233,7 +233,7 @@ public:
     }
 
     bool focus(Handle handle) noexcept {
-        Window* window = get(handle);
+        Window* window = get_mutable(handle);
         if (window == nullptr || (window->flags & (Visible | Minimized)) != Visible)
             return false;
         window->z_order = allocate_z();
@@ -241,11 +241,6 @@ public:
         return true;
     }
 
-    Window* get(Handle handle) noexcept {
-        if (!valid_handle(handle)) return nullptr;
-        Window& window = windows_[handle.slot];
-        return window.active != 0U && window.generation == handle.generation ? &window : nullptr;
-    }
     const Window* get(Handle handle) const noexcept {
         if (!valid_handle(handle)) return nullptr;
         const Window& window = windows_[handle.slot];
@@ -308,7 +303,7 @@ public:
         Handle handle{};
         const HitRegion region = hit_test(x, y, &handle);
         if (region == HitRegion::None || !focus(handle)) return false;
-        Window* window = get(handle);
+        Window* window = get_mutable(handle);
         if (window == nullptr) return false;
         if (region == HitRegion::CloseButton) {
             window->close_requested = 1U;
@@ -385,7 +380,7 @@ public:
     }
 
     bool take_close_request(Handle handle) noexcept {
-        Window* window = get(handle);
+        Window* window = get_mutable(handle);
         if (window == nullptr || window->close_requested == 0U) return false;
         window->close_requested = 0U;
         return true;
@@ -406,8 +401,13 @@ private:
         return static_cast<uint64_t>(static_cast<uint32_t>(r.x)) + r.width <= width_ &&
                static_cast<uint64_t>(static_cast<uint32_t>(r.y)) + r.height <= height_;
     }
+    Window* get_mutable(Handle handle) noexcept {
+        if (!valid_handle(handle)) return nullptr;
+        Window& window = windows_[handle.slot];
+        return window.active != 0U && window.generation == handle.generation ? &window : nullptr;
+    }
     Window* owned(uint32_t owner_pid, Handle handle) noexcept {
-        Window* window = get(handle);
+        Window* window = get_mutable(handle);
         return window != nullptr && window->owner_pid == owner_pid ? window : nullptr;
     }
     Window* find_owner_surface(uint32_t owner_pid, uint32_t surface_id) noexcept {
