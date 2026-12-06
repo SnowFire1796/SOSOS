@@ -23,8 +23,9 @@ SHF_ALLOC = 2
 SHF_EXECINSTR = 4
 
 
-def _span(data: bytes, sections: list[tuple], *, allow_nobits: bool = False):
-    """Build a contiguous virtual-address span, preserving section offsets."""
+def _span(data: bytes, sections: list[tuple], *, maximum_size: int,
+          allow_nobits: bool = False):
+    """Build a bounded contiguous virtual-address span without trusting ELF gaps."""
     if not sections:
         return 0, b""
     ordered = sorted(sections, key=lambda section: section[3])
@@ -35,9 +36,16 @@ def _span(data: bytes, sections: list[tuple], *, allow_nobits: bool = False):
         kind, flags, address, offset, size = section[1], section[2], section[3], section[4], section[5]
         if size == 0:
             continue
+        if address > 0xFFFFFFFFFFFFFFFF or size > 0xFFFFFFFFFFFFFFFF - address:
+            raise ValueError("ELF section address range overflow")
         if address < end:
             raise ValueError("allocated ELF sections overlap")
         gap = address - end
+        if len(output) > maximum_size or gap > maximum_size - len(output):
+            raise ValueError("allocated ELF section span exceeds SOSOS v1 limits")
+        span_size = len(output) + gap
+        if size > maximum_size - span_size:
+            raise ValueError("allocated ELF section span exceeds SOSOS v1 limits")
         output.extend(bytes(gap))
         if kind == SHT_NOBITS:
             if not allow_nobits:
@@ -50,16 +58,18 @@ def _span(data: bytes, sections: list[tuple], *, allow_nobits: bool = False):
                 raise ValueError("allocated ELF section is outside the ELF file")
             output.extend(data[offset:offset + size])
         end = address + size
-        if end < address:
-            raise ValueError("ELF section address range overflow")
     return start, bytes(output)
 
 
 def package(data: bytes, stack_pages: int = 2) -> bytes:
     if len(data) < 64 or data[:4] != b"\x7fELF":
         raise ValueError("input is not an ELF file")
-    if data[4] != 2 or data[5] != 1:
-        raise ValueError("only little-endian ELF64 is supported")
+    if data[4] != 2 or data[5] != 1 or data[6] != 1:
+        raise ValueError("only current-version little-endian ELF64 is supported")
+    if struct.unpack_from("<I", data, 20)[0] != 1:
+        raise ValueError("invalid ELF header version")
+    if struct.unpack_from("<H", data, 52)[0] != 64:
+        raise ValueError("invalid ELF64 header size")
     elf_type, machine = struct.unpack_from("<HH", data, 16)
     if elf_type != 2:
         raise ValueError("only static ELF executables are supported")
@@ -75,6 +85,8 @@ def package(data: bytes, stack_pages: int = 2) -> bytes:
     sections = [struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * shentsize)
                 for i in range(shnum)]
     names_header = sections[shstrndx]
+    if names_header[1] != 3:  # SHT_STRTAB
+        raise ValueError("section-name table is not a string table")
     names_off, names_size = names_header[4], names_header[5]
     if names_off > len(data) or names_size > len(data) - names_off:
         raise ValueError("section-name string table is out of bounds")
@@ -86,7 +98,10 @@ def package(data: bytes, stack_pages: int = 2) -> bytes:
         end = names.find(b"\0", offset)
         if end < 0:
             raise ValueError("unterminated section name")
-        return names[offset:end].decode("ascii")
+        try:
+            return names[offset:end].decode("ascii")
+        except UnicodeDecodeError as error:
+            raise ValueError("section names must be ASCII") from error
 
     text_sections = []
     rodata_sections = []
@@ -98,6 +113,8 @@ def package(data: bytes, stack_pages: int = 2) -> bytes:
         name_offset, kind, flags, address, offset, size = section[:6]
         if flags & SHF_ALLOC == 0 or size == 0:
             continue
+        if address > 0xFFFFFFFFFFFFFFFF or size > 0xFFFFFFFFFFFFFFFF - address:
+            raise ValueError("ELF section address range overflow")
         name = section_name(name_offset)
         if flags & SHF_EXECINSTR:
             if flags & SHF_WRITE or kind != SHT_PROGBITS:
@@ -122,10 +139,11 @@ def package(data: bytes, stack_pages: int = 2) -> bytes:
     if stack_pages < 1 or stack_pages > 12:
         raise ValueError("stack pages must be between 1 and 12")
 
-    text_address, text = _span(data, text_sections)
-    _, rodata = _span(data, rodata_sections)
-    data_address, initialized = _span(data, data_sections)
-    bss_address, bss = _span(data, bss_sections, allow_nobits=True)
+    text_address, text = _span(data, text_sections, maximum_size=MAX_TEXT)
+    _, rodata = _span(data, rodata_sections, maximum_size=MAX_RODATA)
+    data_address, initialized = _span(data, data_sections, maximum_size=MAX_DATA_BSS)
+    bss_address, bss = _span(data, bss_sections, maximum_size=MAX_DATA_BSS,
+                             allow_nobits=True)
 
     if len(text) == 0 or len(text) > MAX_TEXT:
         raise ValueError("executable sections exceed SOSOS v1 text limits")
@@ -139,7 +157,10 @@ def package(data: bytes, stack_pages: int = 2) -> bytes:
             raise ValueError("BSS overlaps initialized writable data")
         # Preserve virtual-address gaps as zero-filled writable bytes so the
         # loader can place BSS immediately after the packaged data segment.
-        initialized += bytes(bss_address - initialized_end)
+        gap = bss_address - initialized_end
+        if len(initialized) + len(bss) > MAX_DATA_BSS or gap > MAX_DATA_BSS - len(initialized) - len(bss):
+            raise ValueError("writable sections exceed SOSOS v1 limits")
+        initialized += bytes(gap)
     if bss and not data_sections:
         data_address = bss_address
 
