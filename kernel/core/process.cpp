@@ -392,13 +392,6 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
   for(uint32_t p=0U;p<process_capacity;++p)if(processes[p].used&&processes[p].process_id==parent_pid){process->identity=(parent_pid==supervisor_pid)?ProcessIdentity{65534U,65534U,kIdentityPermissionReadFiles|kIdentityPermissionLaunchApps,3U,{0U,0U,0U}}:processes[p].identity;break;}
  }
  process->thread_handle=thread;
- process->launch_suspended=start_suspended;
- if(start_suspended&&!thread_suspend(thread)){
-  (void)thread_terminate(thread);process->thread_finished=true;
-  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
-  if(!process_destroy(handle))process->parent_pid=0U;
-  return 0U;
- }
  if(!address_space_sync_kernel_mappings(process->address_space)){
   serial_write("SOSOS: ERROR: process_spawn kernel-map sync failed\n");
   (void)thread_terminate(thread);process->thread_finished=true;
@@ -436,6 +429,13 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
   for(uint32_t p=0U;p<process_capacity;++p)if(processes[p].used&&processes[p].process_id==parent_pid){process->identity=(parent_pid==supervisor_pid)?ProcessIdentity{65534U,65534U,kIdentityPermissionReadFiles|kIdentityPermissionLaunchApps,3U,{0U,0U,0U}}:processes[p].identity;break;}
  }
  process->thread_handle=thread;
+ process->launch_suspended=start_suspended;
+ if(start_suspended&&!thread_suspend(thread)){
+  (void)thread_terminate(thread);process->thread_finished=true;
+  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
+  if(!process_destroy(handle))process->parent_pid=0U;
+  return 0U;
+ }
  if(!address_space_sync_kernel_mappings(process->address_space)){
   (void)thread_terminate(thread);process->thread_finished=true;
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
