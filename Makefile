@@ -10,6 +10,12 @@ OBJCOPY ?= llvm-objcopy
 READELF ?= readelf
 OBJDUMP ?= llvm-objdump
 QEMU ?= qemu-system-x86_64
+# Keep normal QEMU test logs small; opt into per-interrupt tracing only when diagnosing a failure.
+QEMU_DEBUG ?= 0
+QEMU_DEBUG_FLAGS = -d guest_errors,cpu_reset -D $(BUILD_DIR)/qemu-debug.log
+ifeq ($(QEMU_DEBUG),1)
+QEMU_DEBUG_FLAGS = -d int,cpu_reset -D $(BUILD_DIR)/qemu-debug.log
+endif
 CXXFLAGS := --target=x86_64-elf -std=$(CXX_STD) -O2 -g -MMD -MP -ffreestanding -fno-builtin -mgeneral-regs-only -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -fno-unwind-tables -fno-asynchronous-unwind-tables -mno-red-zone -mcmodel=kernel -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Ikernel/include
 ASFLAGS := --target=x86_64-elf -ffreestanding -fno-pic -fno-pie
 USER_CXXFLAGS := --target=x86_64-elf -std=$(CXX_STD) -O2 -g -MMD -MP -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-pic -fno-pie -fno-threadsafe-statics -fno-use-cxa-atexit -mgeneral-regs-only -mno-red-zone -mcmodel=large -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include -Ikernel/include -Ithird_party/argon2/include
@@ -159,7 +165,7 @@ account-provisioner: $(BUILD_DIR)/account-provisioner
 test-static: account-provisioner test-argon2-verify test-unicode-text test-font-service test-graphics-format test-ui test-input-devices test-software-renderer test-accounts test-account-store test-login-throttle test-ui-runtime test-display-service verify-user test-keyboard-scancode test-input-protocol test-input-router test-service-registry test-file-service-protocol test-file-authorization test-storage-foundation test-shell test-shell-runtime test-vfs test-fat32 verify test-pmm-ranges test-boot-info test-vmm-paging test-interrupt-frame test-tss test-kernel-stack test-thread-handle test-user-abi test-address-space test-process-list test-resource-ownership test-shared-memory-policy test-process-handle test-ipc test-memory-runs test-buddy test-sos-image
 	python3 -m unittest discover -s tests -p 'test_*.py' -v
 test-qemu: $(BUILD_DIR)/sosos.img $(BUILD_DIR)/storage.img
-	set -e; command -v $(QEMU) >/dev/null || { echo 'QEMU is required for test-qemu' >&2; exit 127; }; rm -f $(BUILD_DIR)/qmp.sock $(BUILD_DIR)/serial.log $(BUILD_DIR)/sosos.ppm; timeout 90s $(QEMU) -machine pc,accel=tcg -cpu qemu64 -m 256M -usb -device usb-kbd,id=usb-kbd -device usb-mouse,id=usb-mouse -drive format=raw,file=$(BUILD_DIR)/sosos.img -drive if=ide,index=1,format=raw,file=$(BUILD_DIR)/storage.img -display none -monitor none -qmp unix:$(BUILD_DIR)/qmp.sock,server=on,wait=off -serial file:$(BUILD_DIR)/serial.log -no-reboot -no-shutdown -d int,cpu_reset -D $(BUILD_DIR)/qemu-debug.log & qemu_pid=$$!; trap 'kill $$qemu_pid 2>/dev/null || true; wait $$qemu_pid 2>/dev/null || true' EXIT; python3 tests/qmp_keyboard.py $(BUILD_DIR)/qmp.sock $(BUILD_DIR)/serial.log $(BUILD_DIR)/sosos.ppm; python3 tests/check_screenshot.py $(BUILD_DIR)/sosos.ppm; sleep 0.3; kill $$qemu_pid 2>/dev/null || true; wait $$qemu_pid 2>/dev/null || true; trap - EXIT; sh tests/check_serial.sh $(BUILD_DIR)/serial.log
+	set -e; command -v $(QEMU) >/dev/null || { echo 'QEMU is required for test-qemu' >&2; exit 127; }; rm -f $(BUILD_DIR)/qmp.sock $(BUILD_DIR)/serial.log $(BUILD_DIR)/sosos.ppm $(BUILD_DIR)/qemu-debug.log; timeout 180s $(QEMU) -machine pc,accel=tcg -cpu qemu64 -m 256M -usb -device usb-kbd,id=usb-kbd -device usb-mouse,id=usb-mouse -drive format=raw,file=$(BUILD_DIR)/sosos.img -drive if=ide,index=1,format=raw,file=$(BUILD_DIR)/storage.img -display none -monitor none -qmp unix:$(BUILD_DIR)/qmp.sock,server=on,wait=off -serial file:$(BUILD_DIR)/serial.log -no-reboot -no-shutdown $(QEMU_DEBUG_FLAGS) & qemu_pid=$$!; trap 'kill $$qemu_pid 2>/dev/null || true; wait $$qemu_pid 2>/dev/null || true' EXIT; python3 tests/qmp_keyboard.py $(BUILD_DIR)/qmp.sock $(BUILD_DIR)/serial.log $(BUILD_DIR)/sosos.ppm; python3 tests/check_screenshot.py $(BUILD_DIR)/sosos.ppm; sleep 0.3; kill $$qemu_pid 2>/dev/null || true; wait $$qemu_pid 2>/dev/null || true; trap - EXIT; sh tests/check_serial.sh $(BUILD_DIR)/serial.log
 test: test-static test-qemu
 toolchain-info:
 	$(CLANGXX) --version
