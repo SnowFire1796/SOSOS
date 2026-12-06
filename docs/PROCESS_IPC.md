@@ -35,8 +35,6 @@ The syscall gate is INT 0x80. The current ABI includes:
 | 10 | IpcReceiveTimed | Timed receive; R10 supplies a PIT-tick timeout |
 | 11 | IpcCancel | Cancel a target process's waiter; requires the endpoint Cancel right |
 | 12 | ProcessSpawnSos | Spawn a native .sos v1 image; RDI=image, RSI=size, RDX=argv vector, R10=argc, R8=envp vector, R9=envc |
-| 46 | ProcessSpawnSosSuspended | Same arguments as ProcessSpawnSos; child cannot execute until resumed |
-| 47 | ProcessResume | RDI=direct-child handle; parent makes a launch-suspended child runnable after granting capabilities |
 | 13 | EndpointCreate | Create a generation-tagged endpoint owned by the caller with initial rights |
 | 14 | ProcessGetId | Return the PID of a direct child |
 | 15 | ProcessStatus | Query a direct child's exit state and exit code |
