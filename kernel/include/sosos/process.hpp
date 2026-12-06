@@ -48,6 +48,7 @@ bool process_destroy(ProcessHandle handle) noexcept;
 uint32_t process_id(ProcessHandle handle) noexcept;
 bool process_is_child(ProcessHandle handle,uint32_t parent_pid) noexcept;
 bool process_resume(ProcessHandle handle,uint32_t parent_pid) noexcept;
+bool process_terminate_child(ProcessHandle handle,uint32_t parent_pid,int64_t exit_code) noexcept;
 bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,
                            uint32_t* copied,uint32_t* total) noexcept;
 bool process_grant_storage(ProcessHandle handle,uint32_t caller_pid) noexcept;
