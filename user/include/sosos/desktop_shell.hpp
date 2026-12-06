@@ -57,9 +57,9 @@ public:
           show_all_workspaces_(false) {}
 
     bool initialize() noexcept {
-        workspaces_ = {};
-        windows_ = {};
-        pinned_apps_ = {};
+        for (Workspace& workspace : workspaces_) workspace = {};
+        for (ManagedWindow& window : windows_) window = {};
+        for (uint32_t& app : pinned_apps_) app = 0U;
         workspace_count_ = 1U;
         active_workspace_ = 0U;
         pinned_count_ = 0U;
@@ -99,13 +99,20 @@ public:
         const uint32_t target = index == 0U ? 1U : index - 1U;
         for (ManagedWindow& window : windows_) {
             if (window.active == 0U) continue;
-            const uint32_t bit = workspace_bit(index);
-            if ((window.workspace_mask & bit) != 0U) {
-                window.workspace_mask &= ~bit;
-                window.workspace_mask |= workspace_bit(target);
-            }
+            const uint32_t removed_bit = workspace_bit(index);
+            const bool belonged_to_removed =
+                (window.workspace_mask & removed_bit) != 0U;
+            const uint32_t lower_mask = removed_bit - 1U;
+            const uint32_t lower = window.workspace_mask & lower_mask;
+            const uint32_t upper = window.workspace_mask >> (index + 1U);
+            window.workspace_mask = lower | (upper << index);
+            const uint32_t target_after = index == 0U ? 0U : index - 1U;
+            if (belonged_to_removed)
+                window.workspace_mask |= workspace_bit(target_after);
+            if (window.pinned_to_all_workspaces != 0U)
+                window.workspace_mask = (1U << (workspace_count_ - 1U)) - 1U;
             if (window.workspace_mask == 0U)
-                window.workspace_mask = workspace_bit(target);
+                window.workspace_mask = workspace_bit(target_after);
         }
         if (active_workspace_ == index) active_workspace_ = target;
         else if (active_workspace_ > index) --active_workspace_;
