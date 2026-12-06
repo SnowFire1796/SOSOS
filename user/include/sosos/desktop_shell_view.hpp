@@ -107,7 +107,9 @@ inline bool render_desktop_shell(render::Surface& target,const Theme& theme,
         }
     }
     if(view.notifications_open!=0U){
-        const int32_t x=static_cast<int32_t>(width)-250;
+        // Keep notifications on the opposite side from Quick Settings so both
+        // overlays remain independently visible on compact desktop surfaces.
+        const int32_t x=12;
         const uint32_t panel_h=height>210U?height-24U:height-8U;
         if(!render::fill_rect(target,{x,12,238U,panel_h},theme.colors.surface_alt))return false;
         (void)render::draw_text(target,x+10,24,"NOTIFICATIONS",theme.colors.text);
