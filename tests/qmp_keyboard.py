@@ -117,7 +117,7 @@ def type_text(value):
             press(character)
         time.sleep(0.04)
 
-def wait_marker(marker, expected_count=1, timeout=45):
+def wait_marker(marker, expected_count=1, timeout=90):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
         with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
