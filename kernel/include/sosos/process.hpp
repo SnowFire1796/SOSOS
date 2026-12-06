@@ -28,7 +28,8 @@ ProcessHandle process_create_sos(const uint8_t* image, uint64_t image_size,
                                  const char* const* envp, uint32_t envc) noexcept;
 ProcessHandle process_spawn_sos(const uint8_t* image, uint64_t image_size,
                                 const char* const* argv, uint32_t argc,
-                                const char* const* envp, uint32_t envc) noexcept;
+                                const char* const* envp, uint32_t envc,
+                                bool start_suspended=false) noexcept;
 ProcessHandle process_spawn_supervisor_sos(const uint8_t* image,uint64_t image_size,
                                            const char* const* argv,uint32_t argc,
                                            const char* const* envp,uint32_t envc) noexcept;
@@ -46,6 +47,7 @@ bool process_context_switch(ProcessHandle handle) noexcept;
 bool process_destroy(ProcessHandle handle) noexcept;
 uint32_t process_id(ProcessHandle handle) noexcept;
 bool process_is_child(ProcessHandle handle,uint32_t parent_pid) noexcept;
+bool process_resume(ProcessHandle handle,uint32_t parent_pid) noexcept;
 bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,
                            uint32_t* copied,uint32_t* total) noexcept;
 bool process_grant_storage(ProcessHandle handle,uint32_t caller_pid) noexcept;
