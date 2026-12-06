@@ -72,7 +72,7 @@ int main() {
     Handle third{};
     if (!runtime.create_window(30U, 303U, {500, 300, 200U, 120U},
                                100U, 80U, kCreationFlags, "Monitor", &third)) return 4;
-    if (runtime.manager().focused().generation != second.generation) return 4;
+    if (runtime.manager().focused().generation != third.generation) return 5;
 
     if (!runtime.handle_input(mouse(1U, 150, 90))) return 5;
     if (!runtime.handle_input(mouse(1U, 30, 20))) return 6;
@@ -123,5 +123,5 @@ int main() {
         return 31;
     if (rejected.manager().get(rejected_handle) != nullptr || failing.removed != 1U)
         return 32;
-    return 33;
+    return 0;
 }
