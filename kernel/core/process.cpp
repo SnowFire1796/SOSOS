@@ -20,7 +20,7 @@ struct InterruptGuard {
 }
 constexpr uint32_t kNoCurrentProcess=UINT32_MAX;
 struct ProcessSlot {
- bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool display_access; bool cleanup_pending; bool session_suspended; bool session_control; ProcessIdentity identity;
+ bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool display_access; bool cleanup_pending; bool session_suspended; bool session_control; bool launch_suspended; ProcessIdentity identity;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
  uint64_t thread_handle;
  uint64_t entry_point;
@@ -239,7 +239,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  }
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=new_process_id;
- process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.session_control=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.session_control=false;process.launch_suspended=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -362,7 +362,7 @@ bool process_destroy(ProcessHandle handle) noexcept {
   if(processes[child].used&&processes[child].parent_pid==process->process_id)
    processes[child].parent_pid=0U;
  if(process->process_id==supervisor_pid)supervisor_pid=0U;
- process->used=false; process->cleanup_pending=false; process->display_access=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
+ process->used=false; process->cleanup_pending=false; process->display_access=false; process->launch_suspended=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
  if(process->generation==0U) process->generation=1U;
  return true;
 }
@@ -392,6 +392,13 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
   for(uint32_t p=0U;p<process_capacity;++p)if(processes[p].used&&processes[p].process_id==parent_pid){process->identity=(parent_pid==supervisor_pid)?ProcessIdentity{65534U,65534U,kIdentityPermissionReadFiles|kIdentityPermissionLaunchApps,3U,{0U,0U,0U}}:processes[p].identity;break;}
  }
  process->thread_handle=thread;
+ process->launch_suspended=start_suspended;
+ if(start_suspended&&!thread_suspend(thread)){
+  (void)thread_terminate(thread);process->thread_finished=true;
+  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
+  if(!process_destroy(handle))process->parent_pid=0U;
+  return 0U;
+ }
  if(!address_space_sync_kernel_mappings(process->address_space)){
   serial_write("SOSOS: ERROR: process_spawn kernel-map sync failed\n");
   (void)thread_terminate(thread);process->thread_finished=true;
@@ -405,7 +412,8 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
 
 ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
                                 const char* const* argv,uint32_t argc,
-                                const char* const* envp,uint32_t envc) noexcept {
+                                const char* const* envp,uint32_t envc,
+                                bool start_suspended) noexcept {
  InterruptGuard guard;
  const uint32_t parent_pid=process_current_id();
  const ProcessHandle parent_handle=(current_slot!=kNoCurrentProcess&&
@@ -532,6 +540,15 @@ bool process_is_child(ProcessHandle handle,uint32_t parent_pid) noexcept {
  InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
  return parent_pid!=0U&&decode(handle,&index,&process)&&process->parent_pid==parent_pid;
+}
+bool process_resume(ProcessHandle handle,uint32_t parent_pid) noexcept {
+ InterruptGuard guard;
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(parent_pid==0U||!decode(handle,&index,&process)||process->parent_pid!=parent_pid||
+    process->exited||!process->launch_suspended||process->thread_handle==0U)return false;
+ if(!thread_resume(process->thread_handle))return false;
+ process->launch_suspended=false;
+ return true;
 }
 bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,
                            uint32_t* copied,uint32_t* total) noexcept {
