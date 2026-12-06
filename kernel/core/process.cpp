@@ -586,6 +586,18 @@ bool process_resume(ProcessHandle handle,uint32_t parent_pid) noexcept {
  process->launch_suspended=false;
  return true;
 }
+bool process_terminate_child(ProcessHandle handle,uint32_t parent_pid,int64_t exit_code) noexcept {
+ InterruptGuard guard;
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(parent_pid==0U||!decode(handle,&index,&process)||process->parent_pid!=parent_pid||
+    index==current_slot)return false;
+ if(process->exited)return process->thread_finished;
+ if(process->thread_handle!=0U&&!thread_terminate(process->thread_handle))return false;
+ process->exit_code=exit_code;process->exited=true;
+ ipc::process_cleanup(process->process_id);
+ process_task_finish(*process);
+ return true;
+}
 bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacity,
                            uint32_t* copied,uint32_t* total) noexcept {
  InterruptGuard guard;
