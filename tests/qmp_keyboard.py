@@ -151,6 +151,7 @@ type_text("testuser")
 press("ret")
 type_text("testpass1")
 press("ret")
+wait_marker("SOSOS: DEBUG: graphical account credentials verified", expected_count=2)
 wait_marker("SOSOS: PASS: graphical login session authenticated", expected_count=2)
 wait_marker("SOSOS: PASS: graphical desktop shell activated", expected_count=2)
 
