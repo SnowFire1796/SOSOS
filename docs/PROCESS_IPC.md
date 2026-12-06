@@ -49,6 +49,24 @@ The syscall gate is INT 0x80. The current ABI includes:
 | 25 | KeyboardRead | Read up to 32 queued Set-1 scancode bytes with InputRead authority |
 | 26 | IpcRevoke | Revoke a target's endpoint grant; caller must hold Transfer |
 | 27 | MouseRead | Read one UHCI USB HID boot-mouse report; requires delegated input capability |
+| 28 | SharedCreate | Allocate an owner-scoped shared-memory object |
+| 29 | SharedMap | Map an owned or explicitly granted shared object |
+| 30 | SharedRevoke | Owner revokes an object and its mappings |
+| 31 | DisplayGrant | Supervisor delegates framebuffer presentation authority |
+| 32 | DisplayInfo | Query public framebuffer metadata |
+| 33 | DisplayPresent | Present a bounded framebuffer image |
+| 34 | IpcReceiveFrom | Receive IPC plus kernel-authenticated sender PID |
+| 35 | SharedInfo | Query shared-object owner, page count, and mapping base |
+| 36 | SharedGrant | Owner grants one recipient permission to map an object |
+| 37 | ProcessAlive | Supervised service queries whether a process is live |
+| 38–40 | IdentitySet / IdentityGet / PermissionCheck | Kernel-enforced process identity and permission queries |
+| 41 | DisplayPresentRect | Present a validated framebuffer rectangle |
+| 42 | EntropyGet | Return hardware RDRAND bytes to an authorized caller |
+| 43 | IdentitySetUser | Init updates all live processes for a user |
+| 44 | SharedPin | Pin the caller's mapped shared object while using it |
+| 45 | SharedUnpin | Release the caller's shared-object pin |
+| 46 | ProcessSpawnSosSuspended | Create a native child in Suspended state for pre-run capability setup |
+| 47 | ProcessResume | Parent-only one-shot transition from launch-suspended to runnable |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled.
 
