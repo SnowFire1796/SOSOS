@@ -3,7 +3,7 @@
 #include "sosos/shell.hpp"
 namespace sosos::shell {
 inline constexpr uint32_t kMaxPathBytes=128U;
-enum class Builtin:uint8_t { Help,Ls,Cd,Cat,Mkdir,Write,Run,Ps,Unknown };
+enum class Builtin:uint8_t { Help,Ls,Cd,Cat,Mkdir,Write,Run,Ps,Pwd,Echo,Unknown };
 struct Operations {
  void* context;
  bool(*is_directory)(void*,const char*) noexcept;
@@ -17,17 +17,19 @@ struct Operations {
 };
 struct Session { char cwd[kMaxPathBytes]; };
 inline bool equal_name(const char* a,const char* b) noexcept {
- if(a==nullptr||b==nullptr)return false;uint32_t i=0U;while(a[i]!='\0'&&b[i]!='\0'){if(a[i]!=b[i])return false;++i;}return a[i]==b[i];
+ if(a==nullptr||b==nullptr)return false;uint32_t i=0U;while(a[i]!='\\0'&&b[i]!='\\0'){char x=a[i],y=b[i];if(x>='A'&&x<='Z')x=static_cast<char>(x-'A'+'a');if(y>='A'&&y<='Z')y=static_cast<char>(y-'A'+'a');if(x!=y)return false;++i;}return a[i]==b[i];
 }
 inline Builtin identify(const char* name) noexcept {
  if(equal_name(name,"help"))return Builtin::Help;
- if(equal_name(name,"ls"))return Builtin::Ls;
+ if(equal_name(name,"ls")||equal_name(name,"dir"))return Builtin::Ls;
  if(equal_name(name,"cd"))return Builtin::Cd;
- if(equal_name(name,"cat"))return Builtin::Cat;
- if(equal_name(name,"mkdir"))return Builtin::Mkdir;
+ if(equal_name(name,"cat")||equal_name(name,"type"))return Builtin::Cat;
+ if(equal_name(name,"mkdir")||equal_name(name,"md"))return Builtin::Mkdir;
  if(equal_name(name,"write"))return Builtin::Write;
- if(equal_name(name,"run"))return Builtin::Run;
- if(equal_name(name,"ps"))return Builtin::Ps;
+ if(equal_name(name,"run")||equal_name(name,"start"))return Builtin::Run;
+ if(equal_name(name,"ps")||equal_name(name,"tasklist"))return Builtin::Ps;
+ if(equal_name(name,"pwd")||equal_name(name,"cd."))return Builtin::Pwd;
+ if(equal_name(name,"echo"))return Builtin::Echo;
  return Builtin::Unknown;
 }
 inline Error execute(const char* line,Session* session,const Operations& ops) noexcept {
@@ -37,10 +39,26 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  switch(command_id){
  case Builtin::Help:
   if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
-  return ops.print(ops.context,"help ls cd cat mkdir write run ps")?Error::None:Error::InvalidPath;
+  return ops.print(ops.context,"help ls cd cat mkdir write run ps pwd echo")?Error::None:Error::InvalidPath;
  case Builtin::Ps:
   if(command.argc!=1U||ops.process_list==nullptr)return Error::InvalidPath;
   return ops.process_list(ops.context)?Error::None:Error::NotFound;
+ case Builtin::Pwd:
+  if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
+  return ops.print(ops.context,session->cwd)?Error::None:Error::NotFound;
+ case Builtin::Echo:{
+  if(ops.print==nullptr)return Error::InvalidPath;
+  char output[kMaxArguments*(kMaxArgument+1U)]{};uint32_t used=0U;
+  for(uint32_t arg=1U;arg<command.argc;++arg){
+   if(arg>1U)output[used++]=' ';
+   for(uint32_t j=0U;command.argv[arg][j]!='\\0';++j){
+    if(used+1U>=sizeof(output))return Error::ArgumentTooLong;
+    output[used++]=command.argv[arg][j];
+   }
+  }
+  output[used]='\\0';
+  return ops.print(ops.context,output)?Error::None:Error::NotFound;
+ }
  case Builtin::Ls:
   if(command.argc>2U||ops.list==nullptr)return Error::InvalidPath;
   if(command.argc==1U){for(uint32_t i=0U;i<kMaxPathBytes;++i)path[i]=session->cwd[i];}
@@ -50,7 +68,7 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
   if(command.argc!=2U||ops.is_directory==nullptr)return Error::InvalidPath;
   if(normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
   if(!ops.is_directory(ops.context,path))return Error::NotFound;
-  uint32_t i=0U;while(i<kMaxPathBytes-1U&&path[i]!='\0'){session->cwd[i]=path[i];++i;}session->cwd[i]='\0';for(++i;i<kMaxPathBytes;++i)session->cwd[i]='\0';return Error::None;
+  uint32_t i=0U;while(i<kMaxPathBytes-1U&&path[i]!='\\0'){session->cwd[i]=path[i];++i;}session->cwd[i]='\\0';for(++i;i<kMaxPathBytes;++i)session->cwd[i]='\\0';return Error::None;
  }
  case Builtin::Cat:
   if(command.argc!=2U||ops.cat==nullptr||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
