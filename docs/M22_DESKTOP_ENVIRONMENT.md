@@ -142,7 +142,8 @@ stacking priority. Display assigns an order only when a reserved surface is
 successfully attached; a client's later Move request changes geometry only. Input assigns
 an order when a process registers and releases it on unregister or failed
 event delivery. The bounded `service::StackingOrder` allocator keeps the
-sequence deterministic and compacts active entries before integer exhaustion.
+sequence deterministic and fails closed at integer exhaustion rather than
+renumbering live backend records without an atomic synchronization step.
 
 This closes a concrete focus/occlusion weakness in the current client-owned
 registration protocol: an application cannot request an arbitrarily high
