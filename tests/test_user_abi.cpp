@@ -86,6 +86,7 @@ int main() {
         !is_known_syscall(static_cast<uint64_t>(Syscall::IdentitySetUser)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::ProcessSpawnSosSuspended)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::ProcessResume)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::ProcessTerminate)) ||
         is_known_syscall(kSyscallCount)) {
         return EXIT_FAILURE;
     }
