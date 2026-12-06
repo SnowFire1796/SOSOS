@@ -95,9 +95,7 @@ public:
             find_owner_surface(owner_pid, surface_id) != nullptr)
             return false;
         uint32_t title_length = 0U;
-        while (title_length < kMaxTitleBytes && title[title_length] != '\0')
-            ++title_length;
-        if (title_length == 0U || title_length == kMaxTitleBytes) return false;
+        if (!valid_title(title, &title_length)) return false;
 
         uint32_t slot = 0U;
         while (slot < kMaxWindows && windows_[slot].active != 0U) ++slot;
@@ -115,11 +113,8 @@ public:
         window.min_height = min_height;
         window.flags = flags | Visible;
         window.active = 1U;
-        for (uint32_t i = 0U; i < title_length; ++i) {
-            const unsigned char c = static_cast<unsigned char>(title[i]);
-            if (c < 32U || c > 126U) return false;
+        for (uint32_t i = 0U; i < title_length; ++i)
             window.title[i] = title[i];
-        }
         window.title[title_length] = '\0';
         windows_[slot] = window;
         *output = {static_cast<uint16_t>(slot), 0U, generation};
@@ -276,12 +271,7 @@ public:
         Window* window = owned(owner_pid, handle);
         if (window == nullptr || title == nullptr) return false;
         uint32_t length = 0U;
-        while (length < kMaxTitleBytes && title[length] != '\0') {
-            const unsigned char c = static_cast<unsigned char>(title[length]);
-            if (c < 32U || c > 126U) return false;
-            ++length;
-        }
-        if (length == 0U || length == kMaxTitleBytes) return false;
+        if (!valid_title(title, &length)) return false;
         for (uint32_t i = 0U; i < kMaxTitleBytes; ++i) window->title[i] = '\0';
         for (uint32_t i = 0U; i < length; ++i) window->title[i] = title[i];
         return true;
@@ -461,6 +451,51 @@ private:
     Point pointer_origin_;
     Rect original_bounds_;
     HitRegion pointer_region_;
+
+    static bool valid_title(const char* text, uint32_t* byte_length) noexcept {
+        if (text == nullptr || byte_length == nullptr) return false;
+        uint32_t offset = 0U;
+        while (offset < kMaxTitleBytes && text[offset] != '\0') {
+            const uint8_t lead = static_cast<uint8_t>(text[offset]);
+            if (lead < 0x20U || lead == 0x7FU) return false;
+            uint32_t count = 0U;
+            uint32_t codepoint = 0U;
+            if (lead <= 0x7FU) {
+                count = 1U;
+                codepoint = lead;
+            } else if (lead >= 0xC2U && lead <= 0xDFU) {
+                count = 2U;
+                codepoint = lead & 0x1FU;
+            } else if (lead >= 0xE0U && lead <= 0xEFU) {
+                count = 3U;
+                codepoint = lead & 0x0FU;
+            } else if (lead >= 0xF0U && lead <= 0xF4U) {
+                count = 4U;
+                codepoint = lead & 0x07U;
+            } else {
+                return false;
+            }
+            if (offset + count >= kMaxTitleBytes) return false;
+            for (uint32_t i = 1U; i < count; ++i) {
+                const uint8_t continuation = static_cast<uint8_t>(text[offset + i]);
+                if (continuation == 0U || (continuation & 0xC0U) != 0x80U)
+                    return false;
+                codepoint = (codepoint << 6U) | (continuation & 0x3FU);
+            }
+            if ((count == 2U && codepoint < 0x80U) ||
+                (count == 3U && codepoint < 0x800U) ||
+                (count == 4U && codepoint < 0x10000U) ||
+                (codepoint >= 0xD800U && codepoint <= 0xDFFFU) ||
+                codepoint > 0x10FFFFU ||
+                (codepoint >= 0x80U && codepoint <= 0x9FU) ||
+                codepoint == 0x2028U || codepoint == 0x2029U)
+                return false;
+            offset += count;
+        }
+        if (offset == 0U || offset >= kMaxTitleBytes) return false;
+        *byte_length = offset;
+        return true;
+    }
 
     bool initialized() const noexcept { return width_ != 0U && height_ != 0U; }
     bool inside_screen(const Rect& r) const noexcept {
