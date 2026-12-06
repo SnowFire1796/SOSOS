@@ -41,6 +41,31 @@ bool copy_user_string_vector(uint64_t source,uint64_t count,
     }
     return true;
 }
+uint64_t spawn_sos_from_user(InterruptFrame* frame,uint32_t pid,bool start_suspended) noexcept {
+    if(!process_has_identity_permission(pid,pid,kIdentityPermissionLaunchApps))
+        return static_cast<uint64_t>(kErrorDenied);
+    if(frame->rsi<sizeof(sos_image::Header)||frame->rsi>sos_image::kMaxImageBytes||
+       frame->r10>8U||frame->r9>8U)return static_cast<uint64_t>(kErrorInvalid);
+    char argument_storage[8U][128U];
+    char environment_storage[8U][128U];
+    const char* arguments[8U];
+    const char* environment[8U];
+    if(!copy_user_string_vector(frame->rdx,frame->r10,argument_storage,arguments)||
+       !copy_user_string_vector(frame->r8,frame->r9,environment_storage,environment))
+        return static_cast<uint64_t>(kErrorFault);
+    void* image=pmm_heap_allocate(frame->rsi);
+    if(image==nullptr)return static_cast<uint64_t>(kErrorFault);
+    if(!process_copy_from_user(image,frame->rdi,frame->rsi)){
+        (void)pmm_heap_release(image);
+        return static_cast<uint64_t>(kErrorFault);
+    }
+    const ProcessHandle child=process_spawn_sos(
+        static_cast<const uint8_t*>(image),frame->rsi,
+        arguments,static_cast<uint32_t>(frame->r10),
+        environment,static_cast<uint32_t>(frame->r9),start_suspended);
+    (void)pmm_heap_release(image);
+    return child==0U?static_cast<uint64_t>(kErrorFault):child;
+}
 }
 InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
     if (frame==nullptr) return frame;
@@ -100,36 +125,14 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=child==0U?static_cast<uint64_t>(kErrorFault):child;
         return frame;
     }
-    case user_abi::Syscall::ProcessSpawnSos: {
-        if(!process_has_identity_permission(pid,pid,kIdentityPermissionLaunchApps)){
-            frame->rax=static_cast<uint64_t>(kErrorDenied);return frame;
-        }
-        if(frame->rsi<sizeof(sos_image::Header)||frame->rsi>sos_image::kMaxImageBytes||
-           frame->r10>8U||frame->r9>8U){
-            frame->rax=static_cast<uint64_t>(kErrorInvalid);return frame;
-        }
-        char argument_storage[8U][128U];
-        char environment_storage[8U][128U];
-        const char* arguments[8U];
-        const char* environment[8U];
-        if(!copy_user_string_vector(frame->rdx,frame->r10,argument_storage,arguments)||
-           !copy_user_string_vector(frame->r8,frame->r9,environment_storage,environment)){
-            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
-        }
-        void* image=pmm_heap_allocate(frame->rsi);
-        if(image==nullptr){frame->rax=static_cast<uint64_t>(kErrorFault);return frame;}
-        if(!process_copy_from_user(image,frame->rdi,frame->rsi)){
-            (void)pmm_heap_release(image);
-            frame->rax=static_cast<uint64_t>(kErrorFault);return frame;
-        }
-        const ProcessHandle child=process_spawn_sos(
-            static_cast<const uint8_t*>(image),frame->rsi,
-            arguments,static_cast<uint32_t>(frame->r10),
-            environment,static_cast<uint32_t>(frame->r9));
-        (void)pmm_heap_release(image);
-        frame->rax=child==0U?static_cast<uint64_t>(kErrorFault):child;
+    case user_abi::Syscall::ProcessSpawnSos:
+        frame->rax=spawn_sos_from_user(frame,pid,false);return frame;
+    case user_abi::Syscall::ProcessSpawnSosSuspended:
+        frame->rax=spawn_sos_from_user(frame,pid,true);return frame;
+    case user_abi::Syscall::ProcessResume:
+        frame->rax=(process_is_child(frame->rdi,pid)&&process_resume(frame->rdi,pid))
+            ?0U:static_cast<uint64_t>(kErrorDenied);
         return frame;
-    }
     case user_abi::Syscall::ReapProcess: {
         int64_t exit_code=0;
         if(!process_reap(frame->rdi,pid,&exit_code)){
