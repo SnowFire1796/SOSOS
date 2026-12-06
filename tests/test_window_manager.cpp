@@ -120,7 +120,7 @@ int main() {
     if (!display_change.set_title(501U, display_window, "ویرایشگر")) return 68;
     if (static_cast<uint8_t>(display_change.get(display_window)->title[0]) != 0xD9U)
         return 69;
-    if (display_change.set_title(501U, display_window, "\\xC0\\xAF")) return 70;
+    if (display_change.set_title(501U, display_window, "\xC0\xAF")) return 70;
     if (!display_change.maximize(501U, display_window)) return 58;
     if (!display_change.resize_display(1024U, 768U)) return 59;
     const Window* resized_window = display_change.get(display_window);
