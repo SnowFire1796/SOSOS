@@ -5,8 +5,8 @@ int main(){
  using namespace sosos::terminal;Mode mode=Mode::Unix;char output[128]{};char prompt_buffer[160]{};
  assert(is_mode_command(" cmd ",&mode)&&mode==Mode::Command);
  assert(equal(mode_name(mode),"Command Shell (CSH)"));
- assert(format_prompt(mode,"/home/user",prompt_buffer,sizeof(prompt_buffer))==Error::None&&strcmp(prompt_buffer,"C:\\\\SOSOS\\home\\user> ")==0);
- assert(format_prompt(mode,"/",prompt_buffer,sizeof(prompt_buffer))==Error::None&&strcmp(prompt_buffer,"C:\\\\SOSOS\\> ")==0);
+ assert(format_prompt(mode,"/home/user",prompt_buffer,sizeof(prompt_buffer))==Error::None&&strcmp(prompt_buffer,"C:\\SOSOS\\home\\user> ")==0);
+ assert(format_prompt(mode,"/",prompt_buffer,sizeof(prompt_buffer))==Error::None&&strcmp(prompt_buffer,"C:\\SOSOS\\> ")==0);
  assert(translate("dir /a",mode,output,sizeof(output))==Error::None&&strcmp(output,"ls /a")==0);
  assert(translate("TYPE \"hello world.txt\"",mode,output,sizeof(output))==Error::None&&strcmp(output,"cat \"hello world.txt\"")==0);
  assert(translate("md logs",mode,output,sizeof(output))==Error::None&&strcmp(output,"mkdir logs")==0);
