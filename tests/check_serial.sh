@@ -77,6 +77,7 @@ for marker in \
   'SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove' \
   'SOSOS: PASS: VFS longest-prefix /tmp RAMFS mount and file operations' \
   'SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution' \
+  'SOSOS: PASS: parent terminated suspended and running child processes and reaped both' \
   'SOSOS: PASS: disk-loaded sample application executed' \
   'SOSOS: PASS: FileSystem crash, reap, restart, and recovery' \
   'SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, and font services' \
