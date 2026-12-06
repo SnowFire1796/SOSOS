@@ -72,7 +72,7 @@
 | 34 | IpcReceiveFrom | RDI=endpoint, RSI=payload buffer, RDX=capacity, R10=writable sender-PID pointer, R8=timeout ticks; returns the kernel-authenticated sender PID |
 | 35 | SharedInfo | RDI=shared handle, RSI=writable SharedInfo pointer; the owner or an explicitly granted recipient may query owner/page count before mapping (mapping_base=0), or inspect its mapped base after mapping |
 | 36 | SharedGrant | RDI=shared handle, RSI=target PID; only the object owner may authorize one recipient to map the object into its own address space (bounded to eight outstanding grants) |
-| 37 | ProcessAlive | RDI=target PID; requires a supervised Display, Input, or FileSystem service capability; returns 1 for a live process, 0 for an exited/unknown process |
+| 37 | ProcessAlive | RDI=target PID; requires a supervised Display/Input/FileSystem capability or the caller's ViewProcesses identity permission; returns 1 for a live process, 0 for an exited/unknown process |
 | 38 | IdentitySet | RDI=direct-child handle, RSI=ProcessIdentity pointer; only Init may assign a non-root identity to its direct child |
 | 39 | IdentityGet | RDI=target PID, RSI=writable ProcessIdentity pointer; a process may query itself and Init may query any process |
 | 40 | PermissionCheck | RDI=target PID, RSI=one permission bit; only the FileSystem service, Init, or the target process itself may query it; returns 1/0 |
