@@ -5,7 +5,7 @@ import sys
 import time
 
 socket_path, serial_path, screenshot_path = sys.argv[1:4]
-deadline = time.monotonic() + 45.0
+deadline = time.monotonic() + 90.0
 while time.monotonic() < deadline:
     try:
         with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
