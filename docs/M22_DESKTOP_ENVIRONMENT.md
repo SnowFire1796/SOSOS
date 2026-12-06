@@ -187,3 +187,27 @@ selection, `D` theme switching, `U` administrator account creation, `L` lock,
 and `Q` logout. This remains a single registered client surface: it is not yet
 independent multi-window application hosting, and the sample widgets currently
 show cards rather than live sensor data.
+
+
+## Dual terminal command profiles (initial compatibility layer)
+
+The Ring 3 console now exposes two selectable command profiles:
+
+- STU (SOSOS Terminal Utility): selected by default; enter `cmd` to switch to CSH.
+- CSH (Command Shell): a Windows Command Prompt-inspired command vocabulary; enter `sh` or `bash` to return to STU.
+
+The initial command adapter maps a deliberately bounded subset onto the existing capability-restricted FileSystem and process operations:
+
+| CSH command | SOSOS operation |
+| --- | --- |
+| `dir` | directory listing |
+| `cd` | change working directory |
+| `type` | display a file |
+| `md`, `mkdir` | create directory |
+| `tasklist`, `ps` | process listing |
+| `start`, `run` | launch a SOS executable |
+| `help`, `?` | built-in help |
+
+STU currently exposes the existing `ls`, `cd`, `cat`, `mkdir`, `ps`, `run`, `write`, and `help` commands. The profile parser preserves argument text and rejects unknown verbs rather than silently interpreting them as another operation. Regression coverage is in `tests/test_terminal_profiles.cpp` (`make test-terminal-profiles`), included in `test-static`.
+
+**Compatibility boundary:** these are command-profile adapters, not complete Windows CMD or GNU Bash implementations. Windows drive-letter path semantics, environment variables, batch files, shell expansion, pipelines, redirection, job control, POSIX process semantics, terminal control sequences, and the full native command sets are not implemented. Both profiles currently execute through the same SOSOS user-space service APIs and VFS namespace. The names CSH and STU are SOSOS product names; no Microsoft or GNU source code is copied.
