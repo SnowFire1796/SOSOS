@@ -232,6 +232,61 @@ public:
         return true;
     }
 
+    // Reconcile all managed windows with a new display mode. Reject a mode
+    // that cannot satisfy every active window's minimum size; do not silently
+    // create geometries that extend beyond the framebuffer.
+    bool resize_display(uint32_t width, uint32_t height) noexcept {
+        if (width < 320U || height < 240U || width > 4096U || height > 4096U)
+            return false;
+        for (const Window& window : windows_) {
+            if (window.active != 0U &&
+                (window.min_width > width || window.min_height > height)) return false;
+        }
+        width_ = width;
+        height_ = height;
+        cancel_pointer();
+        for (Window& window : windows_) {
+            if (window.active == 0U) continue;
+            window.restore_bounds = clamp_rect(window.restore_bounds,
+                                                window.min_width, window.min_height);
+            if ((window.flags & Maximized) != 0U)
+                window.bounds = {0, 0, width_, height_};
+            else
+                window.bounds = clamp_rect(window.bounds, window.min_width,
+                                           window.min_height);
+        }
+        return true;
+    }
+
+    // Process teardown is authoritative: a dead client must not leave windows,
+    // focus, or an in-progress pointer operation behind.
+    bool revoke_owner(uint32_t owner_pid) noexcept {
+        if (owner_pid == 0U) return false;
+        bool revoked = false;
+        for (uint32_t i = 0U; i < kMaxWindows; ++i) {
+            Window& window = windows_[i];
+            if (window.active == 0U || window.owner_pid != owner_pid) continue;
+            const Handle handle{static_cast<uint16_t>(i), 0U, window.generation};
+            if (destroy(owner_pid, handle)) revoked = true;
+        }
+        return revoked;
+    }
+
+    bool set_title(uint32_t owner_pid, Handle handle, const char* title) noexcept {
+        Window* window = owned(owner_pid, handle);
+        if (window == nullptr || title == nullptr) return false;
+        uint32_t length = 0U;
+        while (length < kMaxTitleBytes && title[length] != '\\0') {
+            const unsigned char c = static_cast<unsigned char>(title[length]);
+            if (c < 32U || c > 126U) return false;
+            ++length;
+        }
+        if (length == 0U || length == kMaxTitleBytes) return false;
+        for (uint32_t i = 0U; i < kMaxTitleBytes; ++i) window->title[i] = '\\0';
+        for (uint32_t i = 0U; i < length; ++i) window->title[i] = title[i];
+        return true;
+    }
+
     bool focus(Handle handle) noexcept {
         Window* window = get_mutable(handle);
         if (window == nullptr || (window->flags & (Visible | Minimized)) != Visible)

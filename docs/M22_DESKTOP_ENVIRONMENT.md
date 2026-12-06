@@ -38,7 +38,7 @@ Shared-memory pixel buffers remain the data plane. IPC carries bounded control m
 - Hit testing for client area, title bar, close control, and resize borders.
 - Pointer-driven move and resize with screen and minimum-size constraints.
 - Minimize, maximize, restore, visibility, and close-request state.
-- Host regression tests for lifecycle, stale handles, unauthorized operations, overlap, geometry, and capacity.
+- Host regression tests for lifecycle, stale handles, unauthorized operations, overlap, geometry, owner teardown, display changes, and capacity.
 
 ### M22-B — Compositor and input integration
 

@@ -107,6 +107,37 @@ int main() {
     if (reused.slot != first.slot || reused.generation == first.generation ||
         manager.get(first) != nullptr) return 47;
 
+    Manager display_change;
+    if (!display_change.initialize(800U, 600U)) return 52;
+    Handle display_window{};
+    if (!create_window(display_change, 501U, 1U, {600, 400, 180U, 120U},
+                       &display_window)) return 53;
+    if (!display_change.set_title(501U, display_window, "Editor - SOSOS")) return 54;
+    if (display_change.get(display_window) == nullptr ||
+        display_change.get(display_window)->title[0] != 'E') return 55;
+    if (display_change.set_title(999U, display_window, "Spoofed")) return 56;
+    if (display_change.set_title(501U, display_window, "Invalid\\nTitle")) return 57;
+    if (!display_change.maximize(501U, display_window)) return 58;
+    if (!display_change.resize_display(1024U, 768U)) return 59;
+    const Window* resized_window = display_change.get(display_window);
+    if (resized_window == nullptr || resized_window->bounds.width != 1024U ||
+        resized_window->bounds.height != 768U) return 60;
+    if (display_change.resize_display(100U, 100U)) return 61;
+    if (!display_change.restore(501U, display_window)) return 62;
+    resized_window = display_change.get(display_window);
+    if (resized_window == nullptr || resized_window->bounds.x != 600 ||
+        resized_window->bounds.y != 400) return 63;
+
+    Manager owner_cleanup;
+    if (!owner_cleanup.initialize(800U, 600U)) return 64;
+    Handle owner_a{}, owner_b{}, owner_c{};
+    if (!create_window(owner_cleanup, 700U, 1U, {10, 10, 200U, 120U}, &owner_a) ||
+        !create_window(owner_cleanup, 700U, 2U, {30, 30, 200U, 120U}, &owner_b) ||
+        !create_window(owner_cleanup, 701U, 3U, {50, 50, 200U, 120U}, &owner_c)) return 65;
+    if (!owner_cleanup.revoke_owner(700U) || owner_cleanup.get(owner_a) != nullptr ||
+        owner_cleanup.get(owner_b) != nullptr || owner_cleanup.get(owner_c) == nullptr) return 66;
+    if (owner_cleanup.revoke_owner(700U) || owner_cleanup.revoke_owner(0U)) return 67;
+
     Handle capacity[kMaxWindows]{};
     Manager full;
     if (!full.initialize(1280U, 720U)) return 48;
