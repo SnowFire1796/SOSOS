@@ -68,12 +68,13 @@ public:
     constexpr Manager() noexcept
         : windows_{}, width_(0U), height_(0U), next_generation_(1U),
           next_z_(1U), focused_slot_(kMaxWindows), pointer_action_(PointerAction::None),
-          pointer_slot_(kMaxWindows), pointer_origin_{}, original_bounds_{} {}
+          pointer_slot_(kMaxWindows), pointer_origin_{}, original_bounds_{},
+          pointer_region_(HitRegion::None) {}
 
     bool initialize(uint32_t width, uint32_t height) noexcept {
         if (width < 320U || height < 240U || width > 4096U || height > 4096U)
             return false;
-        windows_ = {};
+        for (Window& window : windows_) window = {};
         width_ = width;
         height_ = height;
         next_generation_ = 1U;
@@ -146,8 +147,9 @@ public:
             (void)focus(handle);
         } else {
             window->flags &= ~Visible;
+            if ((window->flags & Maximized) != 0U)
+                window->bounds = clamp_rect(window->restore_bounds, window->min_width, window->min_height);
             window->flags &= ~Maximized;
-            window->restore_bounds = window->bounds;
             if (focused_slot_ == handle.slot) {
                 focused_slot_ = kMaxWindows;
                 focus_topmost();
@@ -160,9 +162,12 @@ public:
     bool minimize(uint32_t owner_pid, Handle handle) noexcept {
         Window* window = owned(owner_pid, handle);
         if (window == nullptr) return false;
+        if ((window->flags & Maximized) != 0U)
+            window->bounds = clamp_rect(window->restore_bounds, window->min_width, window->min_height);
+        else
+            window->restore_bounds = window->bounds;
         window->flags |= Minimized;
         window->flags &= ~Maximized;
-        window->restore_bounds = window->bounds;
         if (focused_slot_ == handle.slot) {
             focused_slot_ = kMaxWindows;
             focus_topmost();
