@@ -108,7 +108,10 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  sosos::desktop_env::NotificationCenter desktop_notifications;
  sosos::desktop_env::QuickSettings desktop_quick_settings;
  sosos::desktop_env::ShellViewState shell_view{1U,0U,0U,0U,{0U,0U,0U}};
+ uint32_t desktop_workspace_id=0U;
  bool desktop_state_ready=desktop_state.initialize()&&
+  desktop_state.create_workspace("Development",&desktop_workspace_id)&&
+  desktop_state.create_workspace("Research",&desktop_workspace_id)&&
   desktop_apps.add(1U,"Terminal")&&desktop_apps.add(2U,"File Manager")&&
   desktop_apps.add(3U,"Settings")&&desktop_apps.add(4U,"Task Manager")&&
   desktop_apps.add(5U,"Text Editor")&&desktop_state.add_pinned_app(1U)&&
@@ -254,7 +257,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        shell_changed=desktop_theme.apply(next);
       }else if(key=='u'||key=='U'){
        create_mode=true;password_focus=false;username_length=0U;password_length=0U;
-       for(auto& byte:username)byte='\\0';for(auto& byte:password)byte=0U;
+       for(auto& byte:username)byte='\0';for(auto& byte:password)byte=0U;
        login_status="CREATE STANDARD ACCOUNT";shell_changed=true;shell_command_handled=true;
       }
       if(shell_changed)(void)request_redraw();
