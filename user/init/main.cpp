@@ -5,6 +5,7 @@
 #include "sosos/sos_image.hpp"
 #include "sosos/vmm_paging.hpp"
 #include "sosos/account_store.hpp"
+#include "sosos/login_throttle.hpp"
 #include "sosos/argon2_verify.hpp"
 #include "sosos/desktop_protocol.hpp"
 #include "sosos/session.hpp"
@@ -30,6 +31,7 @@ struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;u
 uint8_t sample_image[32768U];
 uint32_t sample_image_size=0U;
 sosos::identity::AccountDatabase g_account_database{};
+sosos::identity::LoginThrottle g_login_throttle{};
 sosos::identity::Session g_session{};
 sosos::identity::AccountRecord g_session_account{};
 uint64_t g_next_session_id=1U,g_session_tick=0U;
@@ -434,6 +436,13 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  for(uint32_t i=0U;i<sizeof(secret.password);++i)password[i]=0U;
  if(authenticated)
   authenticated=begin_or_unlock_session(account,desktop_handle);
+ if(!create_mode){
+  if(authenticated)sosos::identity::record_login_success(&g_login_throttle);
+  else{
+   const uint32_t penalty=sosos::identity::record_login_failure(&g_login_throttle);
+   for(uint32_t i=0U;i<penalty;++i)(void)sosos::user::yield();
+  }
+ }
  send_login_result(response_endpoint,header->request_id,authenticated?0:-1,response_operation);
  return true;
 }
