@@ -17,6 +17,6 @@ int main() {
     if (state.consecutive_failures != 35U) return 9;
     record_login_success(&state);
     if (state.consecutive_failures != 0U || record_login_failure(&state) != 64U) return 10;
-    std::cout << "PASS: bounded exponential login-failure throttling and success reset\\n";
+    std::cout << "PASS: bounded exponential login-failure throttling and success reset\n";
     return EXIT_SUCCESS;
 }
