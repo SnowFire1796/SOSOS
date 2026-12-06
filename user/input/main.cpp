@@ -91,6 +91,10 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     !router.focus(kConsoleClient))return 23;
  ClientEndpoint clients[sosos::desktop::kMaxClients]{};
  sosos::service::StackingOrder<sosos::desktop::kMaxClients> stacking;
+ // Reserve the bottom stacking layer for the built-in console surface. Every
+ // dynamically registered application is assigned a strictly higher order.
+ uint32_t console_z_order=0U;
+ if(!stacking.acquire(kConsoleClient,&console_z_order)||console_z_order!=1U)return 23;
  const auto hello=sosos::service::MessageHeader{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::Input),
   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
