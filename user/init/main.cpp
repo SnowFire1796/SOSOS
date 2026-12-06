@@ -45,13 +45,13 @@ uint32_t decimal(char* output,uint64_t value) noexcept {
  for(uint32_t i=0U;i<count;++i)output[i]=reverse[count-i-1U];
  output[count]='\0';return count;
 }
-bool terminate_and_reap_child(int64_t child_handle,int64_t* exit_code_out=nullptr) noexcept {
+bool terminate_and_reap_child(int64_t child_handle,int64_t requested_exit_code=125,int64_t* exit_code_out=nullptr) noexcept {
  if(child_handle<=0)return false;
  const uint64_t handle=static_cast<uint64_t>(child_handle);
  // Termination is synchronous with respect to the process state. Never enter
  // WaitProcess unless ProcessStatus confirms the child has exited; otherwise
  // a failed termination could turn an error path into an unbounded boot hang.
- (void)sosos::user::terminate_process(handle,125);
+ (void)sosos::user::terminate_process(handle,requested_exit_code);
  int64_t expected_exit=0;
  const auto status=sosos::user::process_status(handle,&expected_exit);
  if(!status.ok()||status.value!=1)return false;
@@ -634,7 +634,7 @@ bool process_terminate_smoke_test() noexcept {
    :sosos::user::spawn_sos(sample_image,sample_image_size,arguments,1U,nullptr,0U);
   if(!child.ok()||child.value<=0)return false;
   int64_t exit_code=0;
-  return terminate_and_reap_child(child.value,&exit_code)&&exit_code==77;
+  return terminate_and_reap_child(child.value,77,&exit_code)&&exit_code==77;
  };
  return terminate_one(true)&&terminate_one(false);
 }
