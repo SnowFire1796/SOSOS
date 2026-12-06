@@ -427,6 +427,7 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
    send_login_result(response_endpoint,header->request_id,-1,response_operation);return true;
   }
   const bool changed=lock_request?lock_active_session():logout_active_session();
+  if(changed&&logout_request)write_status("SOSOS: PASS: graphical session logout completed\n");
   send_login_result(response_endpoint,header->request_id,changed?0:-1,response_operation);
   return true;
  }
