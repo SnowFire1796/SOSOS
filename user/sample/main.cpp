@@ -313,6 +313,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 }
 
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
+ if(argc==1U&&argv!=nullptr&&equal_text(argv[0],"terminate-probe")){for(;;)sosos::user::yield();}
  if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"desktop-client"))return desktop_client(argc,argv);
  if(argc==1U&&argv!=nullptr&&equal_text(argv[0],"display-denied")){
   sosos::user_abi::DisplayInfo info{};
