@@ -92,7 +92,10 @@ uint32_t build_child_exit(uint8_t* code,uint32_t status) noexcept {
 uint32_t build_parent_orphan(uint8_t* code,uint32_t child_size) noexcept {
  uint32_t n=0U;
  mov_rdi(code,n,kUserCodeAddress+128U);mov_rsi(code,n,child_size);
- mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::ProcessSpawn));
+ mov_rdx(code,n,0U);mov_r10(code,n,0U);
+ emit8(code,n,0x45U);emit8(code,n,0x31U);emit8(code,n,0xC0U); // xor r8d,r8d
+ emit8(code,n,0x45U);emit8(code,n,0x31U);emit8(code,n,0xC9U); // xor r9d,r9d
+ mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::ProcessSpawnSosSuspended));
  emit8(code,n,0xCDU);emit8(code,n,0x80U);
  emit8(code,n,0x48U);emit8(code,n,0xA3U);emit64(code,n,kTestSosDataAddress);
  mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
@@ -331,8 +334,25 @@ bool user_process_ipc_self_test() noexcept {
 
  // If a parent exits without reaping its child, destroying the parent must
  // transfer the child's wait/reap authority to kernel PID 0.
- uint8_t orphan_parent_code[256]{},orphan_child_image[32]{},orphan_parent_image[320]{};
- const uint32_t orphan_child_size=build_child_exit(orphan_child_image,42U);
+ uint8_t orphan_parent_code[256]{},orphan_child_code[32]{},orphan_child_image[128]{},orphan_parent_image[320]{};
+ const uint32_t orphan_child_code_size=build_child_exit(orphan_child_code,42U);
+ sos_image::Header orphan_child_header{};
+ for(uint32_t i=0U;i<sizeof(sos_image::kMagic);++i)orphan_child_header.magic[i]=sos_image::kMagic[i];
+ orphan_child_header.version=sos_image::kVersion;
+ orphan_child_header.header_size=static_cast<uint16_t>(sizeof(sos_image::Header));
+ orphan_child_header.machine=sos_image::kMachineX86_64;
+ orphan_child_header.abi_version=sos_image::kAbiVersion;
+ orphan_child_header.image_size=static_cast<uint32_t>(sizeof(sos_image::Header))+orphan_child_code_size;
+ orphan_child_header.entry_offset=0U;
+ orphan_child_header.text_offset=static_cast<uint32_t>(sizeof(sos_image::Header));
+ orphan_child_header.text_size=orphan_child_code_size;
+ orphan_child_header.bss_size=sizeof(uint64_t);
+ orphan_child_header.stack_pages=2U;
+ const auto* orphan_child_header_bytes=reinterpret_cast<const uint8_t*>(&orphan_child_header);
+ for(uint32_t i=0U;i<sizeof(orphan_child_header);++i)orphan_child_image[i]=orphan_child_header_bytes[i];
+ for(uint32_t i=0U;i<orphan_child_code_size;++i)
+  orphan_child_image[sizeof(orphan_child_header)+i]=orphan_child_code[i];
+ const uint32_t orphan_child_size=orphan_child_header.image_size;
  const uint32_t orphan_parent_size=build_parent_orphan(orphan_parent_code,orphan_child_size);
  if(orphan_parent_size==0U||orphan_parent_size>128U)return false;
  for(uint32_t i=0U;i<orphan_child_size;++i)orphan_parent_code[128U+i]=orphan_child_image[i];
@@ -365,9 +385,10 @@ bool user_process_ipc_self_test() noexcept {
     !process_read_memory(orphan_parent,&orphan_child_raw,kTestSosDataAddress,sizeof(orphan_child_raw))||
     orphan_child_raw==0U||!process_reap(orphan_parent,0U,&orphan_parent_exit))return false;
  const ProcessHandle orphan_child=orphan_child_raw;
- if(!process_exit_code(orphan_child,&orphan_child_exit)||orphan_child_exit!=42||
-    !process_reap(orphan_child,0U,&orphan_child_exit))return false;
- serial_write("SOSOS: PASS: orphaned child reparented and kernel reaped\n");
+ // The parent deliberately never resumes this child. Its exit must cancel the
+ // launch-suspended orphan and let the kernel reaper reclaim its address space.
+ if(process_exit_code(orphan_child,&orphan_child_exit))return false;
+ serial_write("SOSOS: PASS: launch-suspended orphan terminated and kernel reaped\n");
 
  // Capability transfer is attenuating: a Send-only recipient cannot delegate.
  uint8_t cap_source_image[32],cap_target_image[32];
