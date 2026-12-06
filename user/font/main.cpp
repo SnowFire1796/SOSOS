@@ -139,6 +139,11 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  }
  cache_bytes=reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(kCacheBase));
  if(!hello(manager))return 74;
+ const auto self=sosos::user::process_self_id();
+ if(!self.ok()||self.value<=0||self.value>UINT32_MAX)return 75;
+ const auto liveness=sosos::user::process_alive(static_cast<uint32_t>(self.value));
+ if(!liveness.ok()||liveness.value!=1)return 75;
+ log("SOSOS: PASS: Font Service process-liveness permission ready for crash-safe lease reclamation\n");
  log("SOSOS: PASS: independent Ring 3 Font Service online with Amiri16 Unicode bitmap data and bounded glyph cache\n");
  for(;;){
   alignas(8) sosos::font::LookupRequest request{};uint32_t sender=0U;
