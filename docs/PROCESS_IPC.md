@@ -56,7 +56,7 @@ The syscall gate is INT 0x80. The current ABI includes:
 | 34 | IpcReceiveFrom | Receive IPC plus kernel-authenticated sender PID |
 | 35 | SharedInfo | Query shared-object owner, page count, and mapping base |
 | 36 | SharedGrant | Owner grants one recipient permission to map an object |
-| 37 | ProcessAlive | Supervised service queries whether a process is live |
+| 37 | ProcessAlive | Queries whether a process is live; requires Display/Input/FileSystem service capability or the caller's ViewProcesses identity permission |
 | 38–40 | IdentitySet / IdentityGet / PermissionCheck | Kernel-enforced process identity and permission queries |
 | 41 | DisplayPresentRect | Present a validated framebuffer rectangle |
 | 42 | EntropyGet | Return hardware RDRAND bytes to an authorized caller |
