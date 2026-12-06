@@ -5,6 +5,10 @@
 #include <stdint.h>
 
 namespace sosos::desktop_env {
+using shell::DesktopState;
+using shell::PanelConfig;
+using shell::PanelEdge;
+using shell::Workspace;
 inline constexpr uint32_t kMaxDisplays=4U,kMaxWidgets=24U,kMaxNotifications=32U;
 inline constexpr uint32_t kMaxApps=32U,kMaxFileTabs=8U,kMaxPathBytes=192U;
 inline constexpr uint32_t kMaxNotificationText=96U,kMaxAppName=40U;
@@ -47,7 +51,9 @@ private: Theme current_;uint32_t revision_;
 struct Display {
     uint32_t id,width,height,refresh_millihz;
     int32_t x,y;
-    uint8_t connected,primary,rotation,reserved;
+    uint8_t connected,primary;
+    uint16_t rotation;
+    uint32_t reserved;
 };
 class DisplayTopology {
 public:
