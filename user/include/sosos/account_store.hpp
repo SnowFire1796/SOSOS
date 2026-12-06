@@ -6,6 +6,9 @@ namespace sosos::identity {
 inline constexpr uint32_t kAccountStoreVersion=1U;
 inline constexpr uint32_t kMaxAccounts=32U;
 inline constexpr uint32_t kVerifierBytes=128U;
+// The Ring 3 verifier has a fixed 24 MiB scratch mapping; persisted PHC costs
+// must never exceed the memory the runtime can actually provide.
+inline constexpr uint32_t kVerifierMaxMemoryKiB=24576U;
 inline constexpr uint32_t kAccountRecordBytes=172U;
 inline constexpr uint32_t kAccountStoreHeaderBytes=16U;
 inline constexpr uint32_t kAccountStoreMaxBytes=kAccountStoreHeaderBytes+
@@ -45,7 +48,7 @@ inline bool valid_verifier_phc(const char* phc) noexcept {
  if(!number(&memory_kib)||i+3U>length||phc[i++]!=','||phc[i++]!='t'||phc[i++]!='='||
     !number(&iterations)||i+3U>length||phc[i++]!=','||phc[i++]!='p'||phc[i++]!='='||
     !number(&lanes)||i>=length||phc[i++]!='$')return false;
- if(memory_kib<8192U||memory_kib>65536U||iterations==0U||iterations>6U||
+ if(memory_kib<8192U||memory_kib>kVerifierMaxMemoryKiB||iterations==0U||iterations>6U||
     lanes==0U||lanes>4U||memory_kib<8U*lanes)return false;
  const uint32_t salt_start=i;
  while(i<length&&phc[i]!='$'){

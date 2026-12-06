@@ -9,6 +9,7 @@
 #include <iostream>
 #include <string>
 #include <termios.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace {
@@ -72,7 +73,8 @@ bool load_database(const char* path,sosos::identity::AccountDatabase& database){
  if(input.gcount()!=static_cast<std::streamsize>(length))return false;
  return sosos::identity::decode(bytes.data(),static_cast<uint32_t>(length),&database);
 }
-bool write_database_atomic(const char* path,const sosos::identity::AccountDatabase& database){
+bool write_database_atomic(const char* path,const sosos::identity::AccountDatabase& database,
+                           bool replace_existing){
  using namespace sosos::identity;
  std::array<uint8_t,kAccountStoreMaxBytes> encoded{};uint32_t written=0U;
  if(!encode(database,encoded.data(),encoded.size(),&written))return false;
@@ -91,14 +93,25 @@ bool write_database_atomic(const char* path,const sosos::identity::AccountDataba
  if(okay&&fsync(fd)!=0)okay=false;
  if(close(fd)!=0)okay=false;
  if(!okay){(void)unlink(temporary.c_str());return false;}
- if(rename(temporary.c_str(),destination.c_str())!=0){
-  (void)unlink(temporary.c_str());return false;
+ if(replace_existing){
+  if(rename(temporary.c_str(),destination.c_str())!=0){
+   (void)unlink(temporary.c_str());return false;
+  }
+ }else{
+  // link() is an atomic no-replace install: a concurrent or pre-existing
+  // database can never be silently overwritten during first provisioning.
+  if(link(temporary.c_str(),destination.c_str())!=0){
+   (void)unlink(temporary.c_str());return false;
+  }
+  if(unlink(temporary.c_str())!=0)return false;
  }
  const size_t slash=destination.find_last_of('/');
  const std::string directory=slash==std::string::npos?".":(slash==0U?"/":destination.substr(0U,slash));
  const int directory_fd=open(directory.c_str(),O_RDONLY|O_DIRECTORY|O_CLOEXEC);
- if(directory_fd>=0){(void)fsync(directory_fd);(void)close(directory_fd);}
- return true;
+ if(directory_fd<0)return false;
+ const bool synced=fsync(directory_fd)==0;
+ const bool closed=close(directory_fd)==0;
+ return synced&&closed;
 }
 int reset_account_password(const char* admin_name,const char* target_name,const char* path){
  using namespace sosos::identity;
@@ -127,7 +140,7 @@ int reset_account_password(const char* admin_name,const char* target_name,const 
  for(uint32_t i=0U;i<phc.size();++i)updated.verifier_phc[i]=phc[i];
  updated.account.locked=0U;
  if(!upsert(&database,updated)){std::cerr<<"Updated account record failed validation.\n";return 8;}
- if(!write_database_atomic(path,database)){
+ if(!write_database_atomic(path,database,true)){
   std::cerr<<"Could not atomically replace the account database.\n";return 9;
  }
  std::cout<<"Password reset for "<<target_name<<" using Argon2id; account lock cleared.\n";
@@ -149,6 +162,11 @@ int main(int argc,char** argv){
  const std::string role_text(argv[2]);
  if(role_text=="admin")role=Role::Administrator;else if(role_text=="guest")role=Role::Guest;
  else if(role_text!="standard"){std::cerr<<"Unknown role.\n";return 2;}
+ struct stat existing{};
+ if(lstat(argv[3],&existing)==0){
+  std::cerr<<"Account database already exists; refusing to overwrite it. Use the authenticated reset command.\n";return 6;
+ }
+ if(errno!=ENOENT){std::cerr<<"Cannot safely inspect the account database path.\n";return 6;}
  std::string password;if(!read_password(password)){wipe(password);std::cerr<<"Password must contain 1–128 bytes.\n";return 2;}
  std::array<char,128U> phc{};
  const bool hashed=make_verifier(password,phc);wipe(password);
@@ -159,7 +177,7 @@ int main(int argc,char** argv){
  for(uint32_t i=0U;argv[1][i]!='\0'&&i<31U;++i)entry.account.username[i]=argv[1][i];
  for(uint32_t i=0U;i<phc.size();++i)entry.verifier_phc[i]=phc[i];
  if(!upsert(&database,entry)){std::cerr<<"Account record validation failed.\n";return 5;}
- if(!write_database_atomic(argv[3],database)){std::cerr<<"Cannot atomically write account database.\n";return 7;}
+ if(!write_database_atomic(argv[3],database,false)){std::cerr<<"Cannot atomically write account database.\n";return 7;}
  std::cout<<"Provisioned "<<argv[1]<<" ("<<role_text<<") using Argon2id v=19, m=24576 KiB, t=3, p=1.\n";
  return 0;
 }
