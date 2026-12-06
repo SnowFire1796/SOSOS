@@ -38,7 +38,7 @@ inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity
  uint32_t start=0U;while(line[start]==' '||line[start]=='\t')++start;
  if(line[start]=='\0'){output[0]='\0';return Error::None;}
  uint32_t end=start;char quote='\0';
- if(line[end]=='\\''||line[end]=='"')quote=line[end++];
+ if(line[end]==39||line[end]=='"')quote=line[end++];
  while(line[end]!='\0'){if(quote!='\0'){if(line[end]==quote)break;}else if(line[end]==' '||line[end]=='\t')break;++end;}
  const uint32_t verb_start=quote!='\0'?start+1U:start;const uint32_t verb_len=end-verb_start;
  if(verb_len==0U||verb_len>16U)return Error::UnknownCommand;
