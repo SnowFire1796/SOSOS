@@ -48,7 +48,9 @@ loaded:
     movl $0, map_count
     xorl %ebx, %ebx
 e820_next:
-    cmpw $256, map_count
+    // 170 records occupy [0x6000, 0x6ff0), below the VBE buffers at 0x7000.
+    // Refuse a larger firmware map rather than allowing E820 to overwrite VBE data.
+    cmpw $170, map_count
     jae e820_error
     movl $0xe820, %eax
     movl $0x534d4150, %edx
@@ -174,6 +176,9 @@ video_ready:
     movl $0x80000001, %eax
     cpuid
     testl $0x00100000, %edx
+    jz cpu_error
+    // NX alone is insufficient: the following far jump requires IA-32e mode.
+    testl $0x20000000, %edx
     jz cpu_error
 
     inb $0x92, %al
@@ -338,7 +343,7 @@ error_halt:
     jmp 1b
 error_msg: .asciz "SOSOS: kernel read failed"
 e820_error_msg: .asciz "SOSOS: E820 map invalid or incomplete"
-cpu_error_msg: .asciz "SOSOS: NX page protection unsupported"
+cpu_error_msg: .asciz "SOSOS: CPU requires long mode and NX"
 boot_drive: .byte 0
 load_segment: .word 0
 sectors_left: .word 0

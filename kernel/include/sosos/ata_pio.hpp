@@ -3,7 +3,7 @@
 #include <stdint.h>
 #include "sosos/block_device.hpp"
 namespace sosos::storage::ata {
-struct Device { bool present;bool flush_supported;uint8_t drive;uint64_t sectors; };
+struct Device { bool present;bool flush_supported;bool flush_ext_supported;bool write_cache_disabled;uint8_t drive;uint64_t sectors; };
 bool identify(uint8_t drive,Device* out) noexcept;
 bool read_sectors(void* context,uint64_t lba,uint32_t count,void* output) noexcept;
 bool write_sectors(void* context,uint64_t lba,uint32_t count,const void* input) noexcept;

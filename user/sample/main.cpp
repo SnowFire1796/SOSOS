@@ -92,7 +92,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  }
  auto* pixel=reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(local_base));
  sosos::render::Surface surface{pixel,static_cast<uint64_t>(pages)*1024ULL,width,height,stride};
- char username[32U]{};
+ char username[32U]{},active_username[32U]{};
  uint8_t password[128U]{};
  uint32_t username_length=0U,password_length=0U,login_request_id=10U;
  bool password_focus=false,login_pending=false,login_success=false,create_mode=false;
@@ -102,6 +102,20 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  const char* login_status="ENTER YOUR CREDENTIALS";
  auto render_login=[&]() noexcept -> bool {
   const char* username_view=username_length==0U?"-":username;
+  const char* desktop_username_view=active_username[0]=='\0'?"-":active_username;
+  if(login_success&&!create_mode){
+   return sosos::render::fill_rect(surface,{0,0,width,height},0xFF111827U)&&
+    sosos::render::fill_rect(surface,{0,0,width,52U},0xFF243247U)&&
+    sosos::render::fill_rect(surface,{0,52U,width,3U},0xFF789BFFU)&&
+    sosos::render::fill_rect(surface,{28,82U,width-56U,150U},0xFF1E293B)&&
+    sosos::render::draw_text(surface,28,18,"SOSOS DESKTOP",0xFFFFFFFFU,2U)&&
+    sosos::render::draw_text(surface,48,104,"WELCOME TO SOSOS",0xFFB9C9E6U,2U)&&
+    sosos::render::draw_text(surface,48,142,"USER:",0xFF899BB9U,1U)&&
+    sosos::render::draw_text(surface,104,142,desktop_username_view,0xFFFFFFFFU,2U)&&
+    sosos::render::draw_text(surface,48,182,"SESSION ACTIVE",0xFF8FE0B2U,1U)&&
+    sosos::render::draw_text(surface,28,height-42U,
+     "/ NEW USER (ADMIN)    L LOCK    Q LOGOUT",0xFFB9C9E6U,1U);
+  }
   if(!sosos::render::fill_rect(surface,{0,0,width,height},0xFF172033U)||
      !sosos::render::fill_rect(surface,{0,0,width,54U},0xFF25334CU)||
      !sosos::render::fill_rect(surface,{0,0,5U,height},0xFF789BFFU)||
@@ -116,7 +130,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   if(!sosos::render::draw_text(surface,44,194,shown==0U?"-":mask,0xFFFFFFFFU,2U)||
      !sosos::render::draw_text(surface,38,254,login_status,login_success?0xFF8FE0B2U:0xFFE3C58DU,1U)||
      !sosos::render::draw_text(surface,38,286,
-      login_success?"L LOCK  Q LOGOUT":(session_locked?"ENTER PASSWORD  Q LOGOUT":"/ CREATE  TAB SWITCH  ENTER SUBMIT  Q EXIT"),
+      login_success?(create_mode?"/ CANCEL  ENTER CREATE USER  Q LOGOUT":"/ NEW USER (ADMIN)  L LOCK  Q LOGOUT"):(session_locked?"ENTER PASSWORD  Q LOGOUT":"TAB SWITCH  ENTER SUBMIT  Q EXIT"),
       0xFF899BB9U,1U))return false;
   return true;
  };
@@ -179,13 +193,15 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        username_length=0U;password_length=0U;
        for(auto& byte:username)byte='\0';for(auto& byte:password)byte=0U;
        login_status="ENTER YOUR CREDENTIALS";
+       for(auto& byte:active_username)byte='\0';
+       diagnostic("SOSOS: PASS: desktop client returned to login screen after logout\n");
       }
      }else login_status="SESSION ACTION FAILED";
      pending_lock=false;pending_logout=false;(void)request_redraw();
     }else if(login_pending){
      if(pending_secret_handle!=0U)(void)sosos::user::shared_revoke(pending_secret_handle);
      pending_secret_handle=0U;login_pending=false;
-     if(result.status==0){login_success=true;session_locked=false;login_status=create_mode?"ACCOUNT CREATED":"LOGIN SUCCESSFUL";}
+     if(result.status==0){login_success=true;session_locked=false;if(create_mode){username_length=0U;for(auto& byte:username)byte='\0';password_focus=false;login_status="ACCOUNT CREATED - ENTER NEXT USER";}else{for(uint32_t i=0U;i<sizeof(active_username);++i)active_username[i]=username[i];login_status="LOGIN SUCCESSFUL";diagnostic("SOSOS: PASS: graphical desktop shell activated\n");}}
      else{login_status=session_locked?"UNLOCK FAILED":(create_mode?"ACCOUNT SETUP FAILED":"LOGIN FAILED");password_length=0U;for(auto& byte:password)byte=0U;}
      (void)request_redraw();
     }
@@ -257,8 +273,8 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        session_pending=true;pending_lock=true;login_status="LOCKING SESSION";(void)request_redraw();
       }else login_status="LOCK REQUEST FAILED";
      }
-     if(!login_success){
-      if(key=='/'&&!session_locked&&!login_pending&&!session_pending&&!password_focus&&username_length==0U&&password_length==0U){create_mode=!create_mode;login_status=create_mode?"CREATE STANDARD ACCOUNT":"ENTER YOUR CREDENTIALS";(void)request_redraw();}
+     if(!login_success||create_mode||key=='/'){
+      if(key=='/'&&login_success&&!session_locked&&!login_pending&&!session_pending){create_mode=!create_mode;password_focus=false;username_length=0U;password_length=0U;for(auto& byte:username)byte='\0';for(auto& byte:password)byte=0U;login_status=create_mode?"CREATE STANDARD ACCOUNT":"ENTER YOUR CREDENTIALS";(void)request_redraw();}
       else if(key==9U&&!session_locked&&!session_pending){password_focus=!password_focus;(void)request_redraw();}
       else if(key==8U){
        if(password_focus&&password_length!=0U)password[--password_length]=0U;
@@ -297,8 +313,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       }else if(key>=32U&&key<=126U&&!session_pending){
        if((password_focus||session_locked)&&password_length<sizeof(password))password[password_length++]=key;
        else if(!session_locked&&!password_focus&&username_length+1U<sizeof(username)){
-        char value=static_cast<char>(key);
-        if(value>='A'&&value<='Z')value=static_cast<char>(value-'A'+'a');
+        const char value=static_cast<char>(key);
         username[username_length++]=value;username[username_length]='\0';
        }
        (void)request_redraw();

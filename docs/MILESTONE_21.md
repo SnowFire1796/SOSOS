@@ -40,15 +40,18 @@ Current hardware input remains PS/2 plus UHCI USB 1.1 boot keyboard/mouse. The I
 ## M21.3 — Accounts, sessions, and graphical login
 - [x] Account record type with role and explicit permission-bitmask policy.
 - [x] Session create/lock/unlock/end state machine with an external credential-verifier boundary.
-- [x] Versioned, bounded persistent account database at `/ACCOUNTS.DB`, stored through the Ring 3 FileSystem service with corruption detection, account uniqueness checks, bounded Argon2id PHC syntax/cost validation (8–64 MiB, 1–6 iterations, 1–4 lanes), and a host-tested external credential-verifier callback boundary.
+- [x] Versioned, bounded persistent account database at `/ACCOUNTS.DB`, stored through the Ring 3 FileSystem service with a non-cryptographic checksum for accidental-corruption detection only, account uniqueness checks, bounded Argon2id PHC syntax/cost validation (8–64 MiB, 1–6 iterations, 1–4 lanes), and a host-tested external credential-verifier callback boundary.
 - [x] Vetted Argon2 reference implementation (20190702, Argon2id v1.3) is vendored under its upstream license; the live Init verifier and account-creation path use caller-owned 24 MiB scratch memory, one lane, constant-time digest comparison, and explicit wiping. The host provisioner uses Argon2id v1.3 (24 MiB, 3 passes, one lane).
 - [x] End-to-end Argon2id verification is integrated into the graphical login service; passwords are never stored in plaintext.
-- [x] Interactive standard-account creation uses a 16-byte salt from a kernel RDRAND-only entropy syscall, Argon2id PHC generation, and a shared-memory FAT32 whole-file replacement transaction. It fails closed when RDRAND is unavailable; older hardware must use the host CSPRNG provisioner.
+- [x] Interactive standard-account creation is exposed from an authenticated administrator session, requires the ManageUsers permission, uses a 16-byte salt from a kernel RDRAND-only entropy syscall, Argon2id PHC generation, and a shared-memory FAT32 whole-file replacement transaction. It fails closed when RDRAND is unavailable; older hardware must use the host CSPRNG provisioner.
+- [x] Fresh images without a supplied `ACCOUNTS.DB` seed the `SOSOSUSR` bootstrap administrator (Argon2id verifier only) and a disabled guest account. Uppercase ASCII usernames are preserved end-to-end.
+- [x] QEMU acceptance authenticates the bootstrap administrator, creates a standard account from the logged-in administrator session, logs out, and authenticates the newly persisted account.
 - [x] Kernel-owned process identities and permission checks enforce LaunchApps/ViewProcesses, supervisor-only raw storage/input/display delegation, per-user filesystem read/write authorization, PID-owned open handles, and sensitive account-database access checks.
-- [x] Graphical login, session creation, password unlock, lock, and logout are integrated. Lock suspends ordinary live tasks for the session UID while retaining the trusted lock-screen controller; logout changes former session processes to the reserved guest identity with zero permissions. Concurrent independent user sessions are not implemented.
+- [x] Graphical login, a basic post-authentication desktop landing surface, session creation, password unlock, lock, and logout are integrated. The landing surface exposes keyboard actions for administrator-only standard-account creation, lock, and logout. Lock suspends ordinary live tasks for the session UID while retaining the trusted lock-screen controller; logout changes former session processes to the reserved guest identity with zero permissions. Concurrent independent user sessions are not implemented.
 - [x] Task suspension during session lock, including preservation/restoration of Ready/Blocked state and wakeups arriving during suspension; trusted lock-screen controller remains schedulable with zero user permissions.
 - [x] Host-side offline password reset authorized by an enabled, unlocked administrator with ManageUsers; Argon2id verification and rehashing, hidden confirmation prompts, CSPRNG salt, atomic database replacement, and clearing the target lock flag.
-- [ ] Concurrent multi-user sessions, recovery when administrator credentials are lost, on-device password reset, and account-administration UI.
+- [ ] Concurrent multi-user sessions, recovery when administrator credentials are lost, on-device password reset, and a full account-administration UI (the current UI supports creation of standard accounts only).
+- [ ] Cryptographic authentication of `/ACCOUNTS.DB`; the current FNV-1a checksum is not tamper-resistant. This remains blocked on a verified-boot trust root and protected signing/authentication key design.
 - [ ] Full interactive desktop shell, cursor management, application launch lifecycle, account recovery, and recovery UI.
 
 
@@ -66,3 +69,15 @@ Embed it in the FAT32 image with `make ACCOUNT_DB=build/ACCOUNTS.DB`. The provis
 
 ## Definition of done
 M21 is complete only after shared-memory capability enforcement, Ring 3 Display Service integration, display/input routing, text/accessibility support, persistent account verification and authorization boundaries, graphical login/session lifecycle, and QEMU screenshot acceptance are implemented and tested. A host-side model test or static welcome screen does not complete the desktop milestone.
+
+
+### Default first-boot administrator
+
+When no `/ACCOUNTS.DB` is supplied in the FAT32 image, Init creates a bootstrap administrator:
+
+- Username: `SOSOSUSR`
+- Role: Administrator (all currently defined permissions)
+
+Only a salted Argon2id v=19 verifier is embedded in the Init image; the plaintext password is not stored. These credentials are intentionally predictable bootstrap credentials and are not suitable for a production deployment. Replace them before exposing the image to untrusted users, preferably by supplying a separately provisioned `ACCOUNTS.DB` using the host account provisioner.
+
+After login, press `/` to enter **New User** mode, enter a username, press Enter to move to the password field, enter the new password, and press Enter again. This creates a Standard account; only an active administrator session with `ManageUsers` can perform this operation. The account is persisted to `/ACCOUNTS.DB` and can log in after logout.
