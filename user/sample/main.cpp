@@ -274,7 +274,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       }else login_status="LOCK REQUEST FAILED";
      }
      if(!login_success||create_mode||key=='/'){
-      if(key=='/'&&login_success&&!session_locked&&!login_pending&&!session_pending){create_mode=!create_mode;password_focus=false;login_status=create_mode?"CREATE STANDARD ACCOUNT":"ENTER YOUR CREDENTIALS";(void)request_redraw();}
+      if(key=='/'&&login_success&&!session_locked&&!login_pending&&!session_pending){create_mode=!create_mode;password_focus=false;username_length=0U;password_length=0U;for(auto& byte:username)byte='\0';for(auto& byte:password)byte=0U;login_status=create_mode?"CREATE STANDARD ACCOUNT":"ENTER YOUR CREDENTIALS";(void)request_redraw();}
       else if(key==9U&&!session_locked&&!session_pending){password_focus=!password_focus;(void)request_redraw();}
       else if(key==8U){
        if(password_focus&&password_length!=0U)password[--password_length]=0U;
