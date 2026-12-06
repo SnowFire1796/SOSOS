@@ -167,7 +167,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  char line[128];uint32_t used=0U;line[0]='\0';
  sosos::terminal::Mode terminal_mode=sosos::terminal::Mode::Unix;
  (void)sosos::user::console_write(sosos::terminal::prompt(terminal_mode,session.cwd),
-  terminal_mode==sosos::terminal::Mode::Unix?10U:11U);
+  10U);
  for(;;){
   char input[16U];uint32_t input_count=0U;
   sosos::input::InputEvent event{};
@@ -205,7 +205,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     used=0U;line[0]='\0';
     const char* next_prompt=sosos::terminal::prompt(terminal_mode,session.cwd);
     (void)sosos::user::console_write(next_prompt,
-     terminal_mode==sosos::terminal::Mode::Unix?10U:11U);
+     10U);
    }else if(c==8||c==127){
     if(used!=0U){--used;line[used]='\0';(void)sosos::user::console_write("\b \b",3U);}
    }else if(c>=32&&c<127&&used<sizeof(line)-1U){
