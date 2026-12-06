@@ -122,7 +122,6 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  if(!registry->register_service(service_id,pid,manager_endpoint)||
     !registry->set_state(service_id,pid,sosos::services::RegistryState::Running)){
   (void)registry->unregister_service(service_id,pid);
-  (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service registry insert\n");return false;
  }
