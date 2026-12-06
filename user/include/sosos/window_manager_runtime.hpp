@@ -1,0 +1,234 @@
+#ifndef SOSOS_WINDOW_MANAGER_RUNTIME_HPP
+#define SOSOS_WINDOW_MANAGER_RUNTIME_HPP
+
+#include "sosos/window_manager.hpp"
+#include "sosos/input_protocol.hpp"
+#include <stdint.h>
+
+namespace sosos::wm {
+
+struct WindowInputEvent {
+    Handle window;
+    int32_t pointer_x;
+    int32_t pointer_y;
+    sosos::input::InputEvent event;
+};
+
+struct Backend {
+    void* context;
+    bool (*apply_window)(void*, const Window&, bool) noexcept;
+    bool (*remove_window)(void*, uint32_t, uint32_t) noexcept;
+    bool (*deliver_input)(void*, uint32_t, const WindowInputEvent&) noexcept;
+    bool (*request_close)(void*, uint32_t, Handle) noexcept;
+};
+
+class Runtime {
+public:
+    constexpr Runtime() noexcept
+        : manager_{}, backend_{}, client_capture_{}, chrome_capture_{},
+          pointer_x_(0), pointer_y_(0), buttons_(0U), initialized_(false) {}
+
+    bool initialize(uint32_t width, uint32_t height, Backend backend) noexcept {
+        if (backend.context == nullptr || backend.apply_window == nullptr ||
+            backend.remove_window == nullptr || backend.deliver_input == nullptr ||
+            backend.request_close == nullptr || !manager_.initialize(width, height))
+            return false;
+        backend_ = backend;
+        client_capture_ = {};
+        chrome_capture_ = {};
+        pointer_x_ = 0;
+        pointer_y_ = 0;
+        buttons_ = 0U;
+        initialized_ = true;
+        return true;
+    }
+
+    bool create_window(uint32_t owner_pid, uint32_t surface_id, Rect bounds,
+                       uint32_t min_width, uint32_t min_height, uint32_t flags,
+                       const char* title, Handle* output) noexcept {
+        if (!initialized_ || !manager_.create(owner_pid, surface_id, bounds,
+                min_width, min_height, flags, title, output)) return false;
+        if (sync_all()) return true;
+        (void)backend_.remove_window(backend_.context, owner_pid, surface_id);
+        (void)manager_.destroy(owner_pid, *output);
+        *output = {};
+        (void)sync_all();
+        return false;
+    }
+
+    bool destroy_window(uint32_t owner_pid, Handle handle) noexcept {
+        const Window* window = manager_.get(handle);
+        if (!initialized_ || window == nullptr || window->owner_pid != owner_pid)
+            return false;
+        const uint32_t surface_id = window->surface_id;
+        if (!backend_.remove_window(backend_.context, owner_pid, surface_id))
+            return false;
+        if (!manager_.destroy(owner_pid, handle)) return false;
+        clear_capture(handle);
+        return sync_all();
+    }
+
+    bool process_exit(uint32_t owner_pid) noexcept {
+        if (!initialized_ || owner_pid == 0U) return false;
+        bool found = false;
+        bool removed = true;
+        for (uint32_t i = 0U; i < kMaxWindows; ++i) {
+            const Window* window = manager_.at(i);
+            if (window == nullptr || window->owner_pid != owner_pid) continue;
+            found = true;
+            if (!backend_.remove_window(backend_.context, owner_pid,
+                                        window->surface_id)) removed = false;
+        }
+        if (!found || !manager_.revoke_owner(owner_pid)) return false;
+        client_capture_ = {};
+        chrome_capture_ = {};
+        buttons_ = 0U;
+        return sync_all() && removed;
+    }
+
+    bool resize_display(uint32_t width, uint32_t height) noexcept {
+        return initialized_ && manager_.resize_display(width, height) && sync_all();
+    }
+
+    bool focus(Handle handle) noexcept {
+        return initialized_ && manager_.focus(handle) && sync_all();
+    }
+
+    bool set_title(uint32_t owner_pid, Handle handle, const char* title) noexcept {
+        return initialized_ && manager_.set_title(owner_pid, handle, title) &&
+               sync_one(handle);
+    }
+
+    bool handle_input(const sosos::input::InputEvent& event) noexcept {
+        if (!initialized_ || !sosos::input::valid(event)) return false;
+        if (event.type == sosos::input::EventType::Key) return dispatch_key(event);
+        if (event.type == sosos::input::EventType::Mouse) return dispatch_mouse(event);
+        return false;
+    }
+
+    const Manager& manager() const noexcept { return manager_; }
+    int32_t pointer_x() const noexcept { return pointer_x_; }
+    int32_t pointer_y() const noexcept { return pointer_y_; }
+
+private:
+    Manager manager_;
+    Backend backend_;
+    Handle client_capture_;
+    Handle chrome_capture_;
+    int32_t pointer_x_;
+    int32_t pointer_y_;
+    uint8_t buttons_;
+    bool initialized_;
+
+    bool sync_one(Handle handle) noexcept {
+        const Window* window = manager_.get(handle);
+        if (window == nullptr) return false;
+        const Handle focused = manager_.focused();
+        const bool is_focused = focused.slot == handle.slot &&
+                                focused.generation == handle.generation;
+        return backend_.apply_window(backend_.context, *window, is_focused);
+    }
+
+    bool sync_all() noexcept {
+        bool ok = true;
+        for (uint32_t i = 0U; i < kMaxWindows; ++i) {
+            const Window* window = manager_.at(i);
+            if (window == nullptr) continue;
+            const Handle handle{static_cast<uint16_t>(i), 0U, window->generation};
+            if (!sync_one(handle)) ok = false;
+        }
+        return ok;
+    }
+
+    void clear_capture(Handle handle) noexcept {
+        if (client_capture_.slot == handle.slot &&
+            client_capture_.generation == handle.generation) client_capture_ = {};
+        if (chrome_capture_.slot == handle.slot &&
+            chrome_capture_.generation == handle.generation) chrome_capture_ = {};
+    }
+
+    bool dispatch_to(Handle handle, const sosos::input::InputEvent& event) noexcept {
+        const Window* window = manager_.get(handle);
+        if (window == nullptr) return false;
+        const WindowInputEvent routed{handle, pointer_x_, pointer_y_, event};
+        return backend_.deliver_input(backend_.context, window->owner_pid, routed);
+    }
+
+    bool dispatch_key(const sosos::input::InputEvent& event) noexcept {
+        const Handle focused = manager_.focused();
+        return manager_.get(focused) != nullptr && dispatch_to(focused, event);
+    }
+
+    bool dispatch_mouse(const sosos::input::InputEvent& event) noexcept {
+        const int64_t next_x = static_cast<int64_t>(pointer_x_) + event.delta_x;
+        const int64_t next_y = static_cast<int64_t>(pointer_y_) + event.delta_y;
+        const int32_t max_x = static_cast<int32_t>(manager_.display_width() - 1U);
+        const int32_t max_y = static_cast<int32_t>(manager_.display_height() - 1U);
+        pointer_x_ = clamp_pointer(next_x, max_x);
+        pointer_y_ = clamp_pointer(next_y, max_y);
+        const uint8_t pressed = static_cast<uint8_t>(event.buttons &
+                                      static_cast<uint8_t>(~buttons_));
+        buttons_ = event.buttons;
+
+        if (manager_.get(client_capture_) != nullptr) {
+            const bool delivered = dispatch_to(client_capture_, event);
+            if (buttons_ == 0U) client_capture_ = {};
+            return delivered;
+        }
+
+        if (manager_.get(chrome_capture_) != nullptr) {
+            const Window* before = manager_.get(chrome_capture_);
+            const bool moved = manager_.pointer_move(pointer_x_, pointer_y_);
+            const bool synchronized = moved && sync_one(chrome_capture_);
+            if (buttons_ == 0U) {
+                (void)manager_.pointer_up();
+                chrome_capture_ = {};
+            }
+            (void)before;
+            return moved && synchronized;
+        }
+
+        if (pressed != 0U) {
+            Handle hit{};
+            const HitRegion region = manager_.hit_test(pointer_x_, pointer_y_, &hit);
+            if (region == HitRegion::None) return false;
+            if (region == HitRegion::Client) {
+                if (!manager_.focus(hit) || !sync_all()) return false;
+                client_capture_ = hit;
+                const bool delivered = dispatch_to(hit, event);
+                if (buttons_ == 0U) client_capture_ = {};
+                return delivered;
+            }
+            const Window* window = manager_.get(hit);
+            if (window == nullptr || !manager_.pointer_down(pointer_x_, pointer_y_))
+                return false;
+            const bool movable_title = region == HitRegion::TitleBar &&
+                                       (window->flags & Movable) != 0U;
+            const bool resizable_edge =
+                static_cast<uint8_t>(region) >= static_cast<uint8_t>(HitRegion::ResizeLeft) &&
+                static_cast<uint8_t>(region) <= static_cast<uint8_t>(HitRegion::ResizeBottomRight) &&
+                (window->flags & Resizable) != 0U;
+            if (movable_title || resizable_edge) chrome_capture_ = hit;
+            const bool synchronized = sync_all();
+            if (manager_.take_close_request(hit))
+                return backend_.request_close(backend_.context, window->owner_pid, hit) &&
+                       synchronized;
+            return synchronized;
+        }
+
+        Handle hit{};
+        const HitRegion region = manager_.hit_test(pointer_x_, pointer_y_, &hit);
+        if (region == HitRegion::Client) return dispatch_to(hit, event);
+        return false;
+    }
+
+    static int32_t clamp_pointer(int64_t value, int32_t maximum) noexcept {
+        if (value < 0) return 0;
+        if (value > maximum) return maximum;
+        return static_cast<int32_t>(value);
+    }
+};
+
+} // namespace sosos::wm
+
+#endif

@@ -44,6 +44,8 @@ Shared-memory pixel buffers remain the data plane. IPC carries bounded control m
 
 ### M22-B — Compositor and input integration
 
+- A host-testable Window Manager runtime coordinates policy with compositor/input backends through explicit callbacks. It routes keyboard input to the focused window, captures pointer input during client interaction and window dragging, synchronizes focus/geometry, forwards close requests, and cleans up all windows on owner exit. This is the integration seam; the production IPC backend and service wiring remain subsequent work.
+
 - Make the Window Manager the sole authority for window geometry, stacking, and focus.
 - Route pointer down/move/up with capture to the active window.
 - Route keyboard input only to the focused application.
@@ -103,7 +105,7 @@ M22 is not complete until a clean CI build and QEMU run demonstrate all of the f
 
 ## Current implementation checkpoint
 
-M22-A has an initial policy-only implementation in `user/include/sosos/window_manager.hpp` and host tests in `tests/test_window_manager.cpp`. It is not yet connected to Display or Input IPC. The current desktop-client remains the existing login/session demo until M22-B and M22-C are integrated and validated.
+M22-A has a bounded policy core in `user/include/sosos/window_manager.hpp` and host tests in `tests/test_window_manager.cpp`. The first M22-B orchestration layer is in `user/include/sosos/window_manager_runtime.hpp` with fake-backend tests in `tests/test_window_manager_runtime.cpp`; it is not yet connected to production Display or Input IPC. The current desktop-client remains the existing login/session demo until M22-B and M22-C are integrated and validated.
 
 ## Explicit non-claims
 

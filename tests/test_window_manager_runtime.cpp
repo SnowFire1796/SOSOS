@@ -1,0 +1,113 @@
+#include "sosos/window_manager_runtime.hpp"
+#include <stdint.h>
+
+namespace {
+struct State {
+    uint32_t applied;
+    uint32_t removed;
+    uint32_t delivered;
+    uint32_t close_requests;
+    uint32_t last_owner;
+    sosos::wm::Handle last_window;
+    sosos::wm::Rect last_bounds;
+    bool last_focused;
+    bool fail_apply;
+};
+
+bool apply_window(void* context, const sosos::wm::Window& window,
+                  bool focused) noexcept {
+    auto& state = *static_cast<State*>(context);
+    if (state.fail_apply) return false;
+    ++state.applied;
+    state.last_owner = window.owner_pid;
+    state.last_window = {0U, 0U, window.generation};
+    state.last_bounds = window.bounds;
+    state.last_focused = focused;
+    return true;
+}
+bool remove_window(void* context, uint32_t owner, uint32_t) noexcept {
+    auto& state = *static_cast<State*>(context);
+    ++state.removed;
+    state.last_owner = owner;
+    return true;
+}
+bool deliver_input(void* context, uint32_t owner,
+                   const sosos::wm::WindowInputEvent& event) noexcept {
+    auto& state = *static_cast<State*>(context);
+    ++state.delivered;
+    state.last_owner = owner;
+    state.last_window = event.window;
+    return true;
+}
+bool request_close(void* context, uint32_t owner,
+                   sosos::wm::Handle handle) noexcept {
+    auto& state = *static_cast<State*>(context);
+    ++state.close_requests;
+    state.last_owner = owner;
+    state.last_window = handle;
+    return true;
+}
+sosos::input::InputEvent mouse(uint8_t buttons, int16_t dx, int16_t dy) {
+    return {sosos::input::kEventVersion, sosos::input::EventType::Mouse,
+            0U, buttons, 0U, dx, dy};
+}
+sosos::input::InputEvent key(uint8_t ascii) {
+    return {sosos::input::kEventVersion, sosos::input::EventType::Key,
+            ascii, 0U, 0U, 0, 0};
+}
+}
+
+int main() {
+    using namespace sosos::wm;
+    State state{};
+    Runtime runtime;
+    Backend backend{&state, apply_window, remove_window, deliver_input, request_close};
+    if (!runtime.initialize(800U, 600U, backend)) return 1;
+
+    Handle first{}, second{};
+    if (!runtime.create_window(10U, 101U, {10, 10, 300U, 200U},
+                               120U, 80U, kCreationFlags, "Terminal", &first)) return 2;
+    if (!runtime.create_window(20U, 202U, {100, 80, 300U, 200U},
+                               120U, 80U, kCreationFlags, "Editor", &second)) return 3;
+    if (runtime.manager().focused().generation != second.generation) return 4;
+
+    if (!runtime.handle_input(mouse(1U, 150, 90))) return 5;
+    if (!runtime.handle_input(mouse(1U, 30, 20))) return 6;
+    if (!runtime.handle_input(mouse(0U, 0, 0))) return 7;
+    const Window* moved = runtime.manager().get(second);
+    if (moved == nullptr || moved->bounds.x != 130 || moved->bounds.y != 100) return 8;
+
+    if (!runtime.handle_input(mouse(1U, -120, -40))) return 9;
+    if (state.last_owner != 10U || state.delivered == 0U) return 10;
+    if (!runtime.handle_input(key('x'))) return 11;
+    if (state.last_owner != 10U || state.delivered < 2U) return 12;
+    if (!runtime.handle_input(mouse(0U, 0, 0))) return 13;
+
+    if (!runtime.set_title(10U, first, "ویرایشگر")) return 14;
+    if (runtime.set_title(99U, first, "Spoof")) return 15;
+    if (!runtime.resize_display(1024U, 768U)) return 16;
+
+    if (!runtime.process_exit(10U)) return 17;
+    if (runtime.manager().get(first) != nullptr || runtime.manager().get(second) == nullptr ||
+        state.removed != 1U) return 18;
+
+    if (!runtime.handle_input(mouse(1U, 400, 110))) return 19;
+    if (state.close_requests != 1U || state.last_owner != 20U) return 20;
+
+    if (!runtime.destroy_window(20U, second)) return 21;
+    if (runtime.manager().get(second) != nullptr || state.removed != 2U) return 22;
+    if (runtime.process_exit(20U)) return 23;
+
+    State failing{};
+    failing.fail_apply = true;
+    Runtime rejected;
+    Backend bad_backend{&failing, apply_window, remove_window, deliver_input, request_close};
+    if (!rejected.initialize(800U, 600U, bad_backend)) return 24;
+    Handle rejected_handle{};
+    if (rejected.create_window(30U, 303U, {10, 10, 200U, 120U},
+                               100U, 80U, kCreationFlags, "Rollback", &rejected_handle))
+        return 25;
+    if (rejected.manager().get(rejected_handle) != nullptr || failing.removed != 1U)
+        return 26;
+    return 0;
+}
