@@ -43,7 +43,18 @@ int main() {
     if (manager.resize(11U, second, 40U, 40U)) return 16;
     if (manager.resize(11U, second, 900U, 250U)) return 17;
 
-    if (!manager.pointer_down(180, 112)) return 18;
+    if (!manager.pointer_down(550, 144)) return 18;
+    second_window = manager.get(second);
+    if (second_window == nullptr || (second_window->flags & Minimized) == 0U) return 19;
+    if (!manager.restore(11U, second)) return 20;
+    if (!manager.pointer_down(570, 144)) return 21;
+    second_window = manager.get(second);
+    if (second_window == nullptr || (second_window->flags & Maximized) == 0U) return 22;
+    if (!manager.pointer_down(762, 14)) return 23;
+    second_window = manager.get(second);
+    if (second_window == nullptr || (second_window->flags & Maximized) != 0U) return 24;
+
+    if (!manager.pointer_down(180, 112)) return 25;
     if (!manager.pointer_move(220, 142)) return 19;
     if (!manager.pointer_up()) return 20;
     second_window = manager.get(second);
