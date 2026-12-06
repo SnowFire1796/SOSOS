@@ -1,6 +1,7 @@
 #include "sosos/runtime.hpp"
 #include "sosos/desktop_protocol.hpp"
 #include "sosos/software_renderer.hpp"
+#include "sosos/desktop_shell_view.hpp"
 #include "sosos/input_protocol.hpp"
 #include "sosos/input_router.hpp"
 #include "sosos/vmm_paging.hpp"
@@ -100,21 +101,40 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  bool keyboard_event_logged=false;
  uint64_t pending_secret_handle=0U;
  const char* login_status="ENTER YOUR CREDENTIALS";
+ sosos::desktop_env::ThemeState desktop_theme;
+ sosos::desktop_env::DesktopState desktop_state;
+ sosos::desktop_env::AppCatalog desktop_apps;
+ sosos::desktop_env::WidgetLayout desktop_widgets;
+ sosos::desktop_env::NotificationCenter desktop_notifications;
+ sosos::desktop_env::QuickSettings desktop_quick_settings;
+ sosos::desktop_env::ShellViewState shell_view{1U,0U,0U,0U,{0U,0U,0U}};
+ bool desktop_state_ready=desktop_state.initialize()&&
+  desktop_apps.add(1U,"Terminal")&&desktop_apps.add(2U,"File Manager")&&
+  desktop_apps.add(3U,"Settings")&&desktop_apps.add(4U,"Task Manager")&&
+  desktop_apps.add(5U,"Text Editor")&&desktop_state.add_pinned_app(1U)&&
+  desktop_state.add_pinned_app(2U)&&desktop_state.add_pinned_app(3U);
+ uint32_t desktop_widget_id=0U;
+ desktop_state_ready=desktop_state_ready&&
+  desktop_widgets.add(sosos::desktop_env::WidgetKind::Clock,18,64,150U,58U,1U,&desktop_widget_id)&&
+  desktop_widgets.add(sosos::desktop_env::WidgetKind::Cpu,18,132,150U,58U,1U,&desktop_widget_id)&&
+  desktop_widgets.add(sosos::desktop_env::WidgetKind::Memory,18,200,150U,58U,1U,&desktop_widget_id);
+ uint32_t welcome_notification=0U;
+ desktop_state_ready=desktop_state_ready&&desktop_notifications.push(1U,0U,
+  sosos::desktop_env::NotificationPriority::Normal,false,"Welcome to SOSOS",
+  "Your desktop session is ready",&welcome_notification);
+ if(!desktop_state_ready)return desktop_failure("desktop shell model initialization",30);
  auto render_login=[&]() noexcept -> bool {
   const char* username_view=username_length==0U?"-":username;
   const char* desktop_username_view=active_username[0]=='\0'?"-":active_username;
   if(login_success&&!create_mode){
-   return sosos::render::fill_rect(surface,{0,0,width,height},0xFF111827U)&&
-    sosos::render::fill_rect(surface,{0,0,width,52U},0xFF243247U)&&
-    sosos::render::fill_rect(surface,{0,52U,width,3U},0xFF789BFFU)&&
-    sosos::render::fill_rect(surface,{28,82U,width-56U,150U},0xFF1E293B)&&
-    sosos::render::draw_text(surface,28,18,"SOSOS DESKTOP",0xFFFFFFFFU,2U)&&
-    sosos::render::draw_text(surface,48,104,"WELCOME TO SOSOS",0xFFB9C9E6U,2U)&&
-    sosos::render::draw_text(surface,48,142,"USER:",0xFF899BB9U,1U)&&
-    sosos::render::draw_text(surface,104,142,desktop_username_view,0xFFFFFFFFU,2U)&&
-    sosos::render::draw_text(surface,48,182,"SESSION ACTIVE",0xFF8FE0B2U,1U)&&
-    sosos::render::draw_text(surface,28,height-42U,
-     "/ NEW USER (ADMIN)    L LOCK    Q LOGOUT",0xFFB9C9E6U,1U);
+   if(!sosos::desktop_env::render_desktop_shell(surface,desktop_theme.current(),
+       desktop_state,shell_view,desktop_apps,desktop_widgets,
+       desktop_notifications,desktop_quick_settings))return false;
+   (void)sosos::render::draw_text(surface,12,static_cast<int32_t>(height)-18,
+       desktop_username_view,desktop_theme.current().colors.muted_text,1U);
+   return sosos::render::draw_text(surface,static_cast<int32_t>(width)-190,
+       static_cast<int32_t>(height)-18,"L LOCK  Q LOGOUT  / APPS",
+       desktop_theme.current().colors.muted_text,1U);
   }
   if(!sosos::render::fill_rect(surface,{0,0,width,height},0xFF172033U)||
      !sosos::render::fill_rect(surface,{0,0,width,54U},0xFF25334CU)||
@@ -220,6 +240,19 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       diagnostic(login_success?"logged-in ": "logged-out ");
       diagnostic(session_locked?"locked ": "unlocked ");
       diagnostic(session_pending?"session-pending\n":"no-session-pending\n");
+     }
+     if(login_success&&!create_mode&&!session_locked&&!session_pending){
+      bool shell_changed=false;
+      if(key=='/' ){shell_view.launcher_open=static_cast<uint8_t>(shell_view.launcher_open==0U);shell_changed=true;}
+      else if(key=='s'||key=='S'){shell_view.quick_settings_open=static_cast<uint8_t>(shell_view.quick_settings_open==0U);shell_changed=true;}
+      else if(key=='n'||key=='N'){shell_view.notifications_open=static_cast<uint8_t>(shell_view.notifications_open==0U);shell_changed=true;}
+      else if(key>='1'&&key<='8'){shell_changed=desktop_state.switch_workspace(static_cast<uint32_t>(key-'1'));}
+      else if(key=='d'||key=='D'){
+       const sosos::desktop_env::Theme next=desktop_theme.current().dark!=0U?
+        sosos::desktop_env::default_light_theme():sosos::desktop_env::default_dark_theme();
+       shell_changed=desktop_theme.apply(next);
+      }
+      if(shell_changed)(void)request_redraw();
      }
      if((key=='q'||key=='Q')&&(login_success||session_locked)&&!session_pending){
       const sosos::desktop::SessionControlPayload payload{static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
