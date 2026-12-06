@@ -102,6 +102,19 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  const char* login_status="ENTER YOUR CREDENTIALS";
  auto render_login=[&]() noexcept -> bool {
   const char* username_view=username_length==0U?"-":username;
+  if(login_success&&!create_mode){
+   return sosos::render::fill_rect(surface,{0,0,width,height},0xFF111827U)&&
+    sosos::render::fill_rect(surface,{0,0,width,52U},0xFF243247U)&&
+    sosos::render::fill_rect(surface,{0,52U,width,3U},0xFF789BFFU)&&
+    sosos::render::fill_rect(surface,{28,82U,width-56U,150U},0xFF1E293B)&&
+    sosos::render::draw_text(surface,28,18,"SOSOS DESKTOP",0xFFFFFFFFU,2U)&&
+    sosos::render::draw_text(surface,48,104,"WELCOME TO SOSOS",0xFFB9C9E6U,2U)&&
+    sosos::render::draw_text(surface,48,142,"USER:",0xFF899BB9U,1U)&&
+    sosos::render::draw_text(surface,104,142,username_view,0xFFFFFFFFU,2U)&&
+    sosos::render::draw_text(surface,48,182,"SESSION ACTIVE",0xFF8FE0B2U,1U)&&
+    sosos::render::draw_text(surface,28,height-42U,
+     "/ NEW USER (ADMIN)    L LOCK    Q LOGOUT",0xFFB9C9E6U,1U);
+  }
   if(!sosos::render::fill_rect(surface,{0,0,width,height},0xFF172033U)||
      !sosos::render::fill_rect(surface,{0,0,width,54U},0xFF25334CU)||
      !sosos::render::fill_rect(surface,{0,0,5U,height},0xFF789BFFU)||
@@ -185,7 +198,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
     }else if(login_pending){
      if(pending_secret_handle!=0U)(void)sosos::user::shared_revoke(pending_secret_handle);
      pending_secret_handle=0U;login_pending=false;
-     if(result.status==0){login_success=true;session_locked=false;if(create_mode){username_length=0U;for(auto& byte:username)byte='\0';password_focus=false;login_status="ACCOUNT CREATED - ENTER NEXT USER";}else login_status="LOGIN SUCCESSFUL";}
+     if(result.status==0){login_success=true;session_locked=false;if(create_mode){username_length=0U;for(auto& byte:username)byte='\0';password_focus=false;login_status="ACCOUNT CREATED - ENTER NEXT USER";}else{login_status="LOGIN SUCCESSFUL";diagnostic("SOSOS: PASS: graphical desktop shell activated\n");}}
      else{login_status=session_locked?"UNLOCK FAILED":(create_mode?"ACCOUNT SETUP FAILED":"LOGIN FAILED");password_length=0U;for(auto& byte:password)byte=0U;}
      (void)request_redraw();
     }
@@ -257,7 +270,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        session_pending=true;pending_lock=true;login_status="LOCKING SESSION";(void)request_redraw();
       }else login_status="LOCK REQUEST FAILED";
      }
-     if(!login_success||create_mode){
+     if(!login_success||create_mode||key=='/'){
       if(key=='/'&&login_success&&!session_locked&&!login_pending&&!session_pending){create_mode=!create_mode;password_focus=false;login_status=create_mode?"CREATE STANDARD ACCOUNT":"ENTER YOUR CREDENTIALS";(void)request_redraw();}
       else if(key==9U&&!session_locked&&!session_pending){password_focus=!password_focus;(void)request_redraw();}
       else if(key==8U){
