@@ -79,10 +79,16 @@ public:
             if (!backend_.remove_window(backend_.context, owner_pid,
                                         window->surface_id)) removed = false;
         }
+        const Window* client_window = manager_.get(client_capture_);
+        const bool release_client_capture =
+            client_window != nullptr && client_window->owner_pid == owner_pid;
+        const Window* chrome_window = manager_.get(chrome_capture_);
+        const bool release_chrome_capture =
+            chrome_window != nullptr && chrome_window->owner_pid == owner_pid;
         if (!found || !manager_.revoke_owner(owner_pid)) return false;
-        client_capture_ = {};
-        chrome_capture_ = {};
-        buttons_ = 0U;
+        if (release_client_capture) client_capture_ = {};
+        if (release_chrome_capture) chrome_capture_ = {};
+        if (release_client_capture || release_chrome_capture) buttons_ = 0U;
         return sync_all() && removed;
     }
 

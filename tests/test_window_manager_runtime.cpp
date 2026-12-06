@@ -69,6 +69,9 @@ int main() {
                                120U, 80U, kCreationFlags, "Terminal", &first)) return 2;
     if (!runtime.create_window(20U, 202U, {100, 80, 300U, 200U},
                                120U, 80U, kCreationFlags, "Editor", &second)) return 3;
+    Handle third{};
+    if (!runtime.create_window(30U, 303U, {500, 300, 200U, 120U},
+                               100U, 80U, kCreationFlags, "Monitor", &third)) return 4;
     if (runtime.manager().focused().generation != second.generation) return 4;
 
     if (!runtime.handle_input(mouse(1U, 150, 90))) return 5;
@@ -86,11 +89,13 @@ int main() {
 
     if (!runtime.handle_input(mouse(1U, -389, -244))) return 13;
     if (state.last_owner != 10U || state.delivered == 0U) return 14;
-    if (!runtime.handle_input(mouse(1U, 730, 520))) return 15;
-    if (state.last_owner != 10U || state.delivered < 2U) return 16;
-    if (!runtime.handle_input(mouse(0U, 0, 0))) return 17;
-    if (!runtime.handle_input(key('x'))) return 18;
-    if (state.last_owner != 10U || state.delivered < 3U) return 19;
+    if (!runtime.process_exit(30U)) return 15;
+    if (runtime.manager().get(third) != nullptr || state.removed != 1U) return 16;
+    if (!runtime.handle_input(mouse(1U, 730, 520))) return 17;
+    if (state.last_owner != 10U || state.delivered < 2U) return 18;
+    if (!runtime.handle_input(mouse(0U, 0, 0))) return 19;
+    if (!runtime.handle_input(key('x'))) return 20;
+    if (state.last_owner != 10U || state.delivered < 3U) return 21;
 
     if (!runtime.set_title(10U, first, "ویرایشگر")) return 20;
     if (runtime.set_title(99U, first, "Spoof")) return 21;
@@ -98,13 +103,13 @@ int main() {
 
     if (!runtime.process_exit(10U)) return 23;
     if (runtime.manager().get(first) != nullptr || runtime.manager().get(second) == nullptr ||
-        state.removed != 1U) return 24;
+        state.removed != 2U) return 24;
 
     if (!runtime.handle_input(mouse(1U, -360, -476))) return 25;
     if (state.close_requests != 1U || state.last_owner != 20U) return 26;
 
     if (!runtime.destroy_window(20U, second)) return 27;
-    if (runtime.manager().get(second) != nullptr || state.removed != 2U) return 28;
+    if (runtime.manager().get(second) != nullptr || state.removed != 3U) return 28;
     if (runtime.process_exit(20U)) return 29;
 
     State failing{};
