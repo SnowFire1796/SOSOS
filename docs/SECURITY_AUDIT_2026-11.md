@@ -117,7 +117,7 @@ The same review found test/tooling issues and corrected them:
 
 ### Validation at this review snapshot
 
-- GitHub Actions run `47637671960` completed successfully for commit `1a22321dd8cd1caf0d5145d3a6bc65b4b5b931c3`.
+- GitHub Actions run `47639672716` completed successfully for commit `ceb340539fded829518eddf382b8376f96c4310b`.
 - Static image checks and 14 Python unit tests passed.
 - QEMU TCG BIOS boot, USB HID keyboard input, USB mouse motion/click focus, dynamic Ring 3 keyboard delivery, desktop detach, shared-memory revocation, suspended/running child termination, launch-suspended orphan cleanup, and child reaping passed.
 - QEMU framebuffer screenshot validation passed at 800×600.
