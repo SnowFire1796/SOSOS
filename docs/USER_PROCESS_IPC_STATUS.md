@@ -10,7 +10,7 @@
 - Process-owned code, data, stack, and optional private page frames.
 - CR3/TSS.RSP0 switching between preemptively scheduled Ring 3 processes.
 - Per-task guarded kernel stacks; process-spawn stack allocation occurs through the shared kernel root and synchronizes kernel mappings into process roots.
-- User syscalls: Exit, Yield, ConsoleWrite, IpcSend, IpcReceive, WaitProcess, IpcTransfer, ReapProcess, ProcessSpawn, ProcessSpawnSosSuspended, ProcessResume, IpcSendTimed, IpcReceiveTimed, and IpcCancel.
+- User syscalls: Exit, Yield, ConsoleWrite, IpcSend, IpcReceive, WaitProcess, IpcTransfer, ReapProcess, ProcessSpawn, ProcessSpawnSos, ProcessSpawnSosSuspended, ProcessResume, IpcSendTimed, IpcReceiveTimed, and IpcCancel.
 - Parent-checked child wait/reap and bounded user-image ProcessSpawn (maximum one 4 KiB page).
 - Generation-tagged process and endpoint handles.
 - Atomic capability handoff for services and dynamic applications: launch-suspended child creation, parent-side endpoint/resource delegation, and parent-authorized resume.
