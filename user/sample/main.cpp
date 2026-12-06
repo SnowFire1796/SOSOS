@@ -20,6 +20,12 @@ uint64_t parse_decimal(const char* text) noexcept {
 void diagnostic(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;(void)sosos::user::console_write(text,length);
 }
+int64_t desktop_failure(const char* stage,int64_t code) noexcept {
+ diagnostic("SOSOS: FAIL: desktop-client stage: ");
+ diagnostic(stage);
+ diagnostic("\n");
+ return code;
+}
 bool receive_display_reply(uint64_t endpoint,uint32_t request_id,sosos::desktop::DisplayReply* output) noexcept {
  for(uint32_t attempt=0U;attempt<100000U;++attempt){
   sosos::desktop::DisplayReply reply{};
@@ -43,39 +49,39 @@ bool receive_input_reply(uint64_t endpoint,uint32_t request_id,sosos::desktop::I
  return false;
 }
 int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
- if(argc<8U)return 10;
+ if(argc<8U)return desktop_failure("argument count",10);
  const uint32_t display_pid=static_cast<uint32_t>(parse_decimal(argv[1]));
  const uint32_t input_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t display_requests=parse_decimal(argv[3]),input_control=parse_decimal(argv[4]),manager=parse_decimal(argv[5]);
  const uint64_t login_endpoint=parse_decimal(argv[6]);
  const uint64_t init_pid_value=parse_decimal(argv[7]);
- if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U||login_endpoint==0U||init_pid_value==0U||init_pid_value>UINT32_MAX)return 11;
+ if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U||login_endpoint==0U||init_pid_value==0U||init_pid_value>UINT32_MAX)return desktop_failure("invalid startup arguments",11);
  const uint32_t init_pid=static_cast<uint32_t>(init_pid_value);
  const auto self=sosos::user::process_self_id();
- if(!self.ok()||self.value<=0||self.value>UINT32_MAX)return 12;
+ if(!self.ok()||self.value<=0||self.value>UINT32_MAX)return desktop_failure("process self-ID",12);
  const uint32_t client_id=static_cast<uint32_t>(self.value);
  constexpr uint32_t width=520U,height=320U,stride=520U;
  constexpr int32_t x=140,y=110;
  constexpr uint64_t local_base=64ULL*1024ULL*1024ULL*1024ULL+96ULL*1024ULL*1024ULL;
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
  const auto response=sosos::user::endpoint_create();
- if(!response.ok())return 13;
+ if(!response.ok())return desktop_failure("response endpoint creation",13);
  const uint64_t response_endpoint=static_cast<uint64_t>(response.value);
  const uint64_t event_endpoint=response_endpoint;
- if(!sosos::user::ipc_transfer(response_endpoint,display_pid,1U).ok()||
-    !sosos::user::ipc_transfer(response_endpoint,input_pid,1U).ok())return 14;
+ if(!sosos::user::ipc_transfer(response_endpoint,display_pid,1U).ok())return desktop_failure("response endpoint grant to Display",14);
+ if(!sosos::user::ipc_transfer(response_endpoint,input_pid,1U).ok())return desktop_failure("response endpoint grant to Input",14);
  sosos::desktop::DisplayReserve reserve{
   {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
    static_cast<uint16_t>(sosos::desktop::DisplayOperation::Reserve),1U,
    static_cast<uint32_t>(sizeof(sosos::desktop::DisplayReserve)-sizeof(sosos::service::MessageHeader)),0},
   response_endpoint,width,height,stride,x,y,20U};
- if(!sosos::user::ipc_send(display_requests,&reserve,static_cast<uint32_t>(sizeof(reserve))).ok())return 15;
+ if(!sosos::user::ipc_send(display_requests,&reserve,static_cast<uint32_t>(sizeof(reserve))).ok())return desktop_failure("send Display Reserve",15);
  sosos::desktop::DisplayReply reserve_reply{};
  if(!receive_display_reply(response_endpoint,1U,&reserve_reply)||reserve_reply.status!=0||
-    reserve_reply.slot>=sosos::desktop::kMaxClients||reserve_reply.mapping_base==0U)return 16;
+    reserve_reply.slot>=sosos::desktop::kMaxClients||reserve_reply.mapping_base==0U)return desktop_failure("Display Reserve reply/validation",16);
  const uint32_t pages=static_cast<uint32_t>((static_cast<uint64_t>(stride)*height*4U+4095U)/4096U);
  const auto object=sosos::user::shared_create(pages);
- if(!object.ok()||object.value==0)return 17;
+ if(!object.ok()||object.value==0)return desktop_failure("shared surface allocation",17);
  const uint64_t shared_handle=static_cast<uint64_t>(object.value);
  if(!sosos::user::shared_map(shared_handle,0U,local_base,permissions).ok()){
   (void)sosos::user::shared_revoke(shared_handle);return 18;
@@ -131,23 +137,23 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
    static_cast<uint16_t>(sosos::desktop::DisplayOperation::Attach),2U,
    static_cast<uint32_t>(sizeof(sosos::desktop::DisplayAttach)-sizeof(sosos::service::MessageHeader)),0},
   response_endpoint,reserve_reply.slot,width,height,stride,shared_handle,reserve_reply.mapping_base};
- if(!sosos::user::ipc_send(display_requests,&attach,static_cast<uint32_t>(sizeof(attach))).ok())return 20;
+ if(!sosos::user::ipc_send(display_requests,&attach,static_cast<uint32_t>(sizeof(attach))).ok())return desktop_failure("send Display Attach",20);
  sosos::desktop::DisplayReply attach_reply{};
- if(!receive_display_reply(response_endpoint,2U,&attach_reply)||attach_reply.status!=0)return 21;
+ if(!receive_display_reply(response_endpoint,2U,&attach_reply)||attach_reply.status!=0)return desktop_failure("Display Attach acknowledgement",21);
  sosos::desktop::InputRegister input{
   {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Input),
    static_cast<uint16_t>(sosos::desktop::InputOperation::Register),3U,
    static_cast<uint32_t>(sizeof(sosos::desktop::InputRegister)-sizeof(sosos::service::MessageHeader)),0},
   response_endpoint,event_endpoint,x,y,width,height,20U};
- if(!sosos::user::ipc_send(input_control,&input,static_cast<uint32_t>(sizeof(input))).ok())return 22;
+ if(!sosos::user::ipc_send(input_control,&input,static_cast<uint32_t>(sizeof(input))).ok())return desktop_failure("send Input Register",22);
  sosos::desktop::InputReply input_reply{};
  if(!receive_input_reply(response_endpoint,3U,&input_reply)||input_reply.status!=0||
-    input_reply.client_id!=client_id)return 23;
+    input_reply.client_id!=client_id)return desktop_failure("Input Register acknowledgement",23);
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::Shell),
   static_cast<uint16_t>(sosos::service::Operation::Hello),0xD35U,0U,0};
- if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())return 24;
- if(!sosos::user::ipc_transfer(response_endpoint,init_pid,1U).ok())return 24;
+ if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())return desktop_failure("send Init Hello",24);
+ if(!sosos::user::ipc_transfer(response_endpoint,init_pid,1U).ok())return desktop_failure("grant response endpoint to Init",24);
  diagnostic("SOSOS: PASS: dynamic application registered shared surface with Display and Input services\n");
  for(;;){
   alignas(8) uint8_t packet[64U]{};
