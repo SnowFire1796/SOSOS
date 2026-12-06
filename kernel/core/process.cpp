@@ -20,7 +20,7 @@ struct InterruptGuard {
 }
 constexpr uint32_t kNoCurrentProcess=UINT32_MAX;
 struct ProcessSlot {
- bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool display_access; bool cleanup_pending; bool session_suspended; bool session_control; bool launch_suspended; ProcessIdentity identity;
+ bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool display_access; bool cleanup_pending; bool session_suspended; bool session_control; bool launch_suspended; bool orphaned; ProcessIdentity identity;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
  uint64_t thread_handle;
  uint64_t entry_point;
@@ -78,7 +78,7 @@ void orphan_children_on_exit(uint32_t parent_pid) noexcept {
  for(uint32_t i=0U;i<process_capacity;++i){
   ProcessSlot& child=processes[i];
   if(!child.used||child.parent_pid!=parent_pid)continue;
-  child.parent_pid=0U;
+  child.parent_pid=0U;child.orphaned=true;
   if(child.exited&&child.thread_finished){
    child.cleanup_pending=true;
    continue;
@@ -112,7 +112,7 @@ void process_task_finish(ProcessSlot& process) noexcept {
  (void)address_space_shared_cleanup_process(process.process_id);
  if(process.thread_handle!=0U)(void)thread_terminate(process.thread_handle);
  process.thread_finished=true;
- if(process.parent_pid==0U&&process.process_id!=supervisor_pid)
+ if(process.orphaned&&process.parent_pid==0U)
   process.cleanup_pending=true;
  for(uint32_t i=0U;i<4U;++i){
   const uint32_t waiter=process.waiters[i];
@@ -264,7 +264,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  }
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=new_process_id;
- process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.session_control=false;process.launch_suspended=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.session_control=false;process.launch_suspended=false;process.orphaned=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -365,7 +365,7 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  process.address_space=space;process.exit_code=-1;process.thread_handle=0U;
  process.entry_point=kSosTextBase+header.entry_offset;
  process.user_stack_pointer=initial_rsp;process.thread_finished=false;
- process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.launch_suspended=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};process.parent_pid=0U;
+ process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.launch_suspended=false;process.orphaned=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};process.parent_pid=0U;
  for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -386,7 +386,7 @@ bool process_destroy(ProcessHandle handle) noexcept {
  for(uint32_t child=0U;child<process_capacity;++child){
   ProcessSlot& orphan=processes[child];
   if(!orphan.used||orphan.parent_pid!=process->process_id)continue;
-  orphan.parent_pid=0U;
+  orphan.parent_pid=0U;orphan.orphaned=true;
   if(orphan.exited&&orphan.thread_finished)orphan.cleanup_pending=true;
   else if(orphan.launch_suspended||orphan.session_suspended){
    if(orphan.thread_handle==0U||thread_terminate(orphan.thread_handle)){
@@ -398,7 +398,7 @@ bool process_destroy(ProcessHandle handle) noexcept {
   }
  }
  if(process->process_id==supervisor_pid)supervisor_pid=0U;
- process->used=false; process->cleanup_pending=false; process->display_access=false; process->launch_suspended=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
+ process->used=false; process->cleanup_pending=false; process->display_access=false; process->launch_suspended=false; process->orphaned=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
  if(process->generation==0U) process->generation=1U;
  return true;
 }
