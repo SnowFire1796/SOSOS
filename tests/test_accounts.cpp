@@ -13,7 +13,7 @@ int main(){using namespace sosos::identity;
   default_permissions(Role::Administrator),{'S','O','S','O','S','U','S','R',0}};
  if(!valid_account(uppercase)||!valid_username("SOSOSUSR")||
     find_by_username(&uppercase,1U,"SOSOSUSR")!=&uppercase)return 4;
- invalid=user;invalid.permissions|=(1U<<20U);if(valid_account(invalid))return 5;
+ AccountRecord invalid=user;invalid.permissions|=(1U<<20U);if(valid_account(invalid))return 5;
  user.locked=1U;if(has_permission(user,Permission::ReadFiles))return 6;user.locked=0U;
  Session session{};
  if(begin_session(&session,user,9001U,false,10U))return 7;
