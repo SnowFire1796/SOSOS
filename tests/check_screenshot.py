@@ -60,13 +60,19 @@ def main():
     accent = pixel(width, pixels, 1, 1)
     background = pixel(width, pixels, 10, 50)
     client_surface = pixel(width, pixels, 150, 120)
+    notification_corner = pixel(width, pixels, 152, 122)
+    quick_settings_corner = pixel(width, pixels, 470, 122)
     if not close(accent, (116, 151, 255)):
         raise SystemExit(f"FAIL: desktop accent stripe pixel mismatch: {accent}")
     if not close(background, (20, 25, 38)):
         raise SystemExit(f"FAIL: desktop background pixel mismatch: {background}")
     if not close(client_surface, (17, 24, 39)):
         raise SystemExit(f"FAIL: dynamic Ring 3 desktop shell surface pixel mismatch: {client_surface}")
-    print(f"PASS: QEMU framebuffer screenshot {width}x{height}; desktop, dynamic client shell surface, and background pixels verified")
+    if not close(notification_corner, (17, 24, 39)):
+        raise SystemExit(f"FAIL: notification overlay remained open in clean desktop screenshot: {notification_corner}")
+    if not close(quick_settings_corner, (17, 24, 39)):
+        raise SystemExit(f"FAIL: Quick Settings overlay remained open in clean desktop screenshot: {quick_settings_corner}")
+    print(f"PASS: QEMU framebuffer screenshot {width}x{height}; desktop surface, clean overlays, and background pixels verified")
 
 
 if __name__ == "__main__":
