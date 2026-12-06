@@ -76,7 +76,6 @@ M21 is complete only after shared-memory capability enforcement, Ring 3 Display 
 When no `/ACCOUNTS.DB` is supplied in the FAT32 image, Init creates a bootstrap administrator:
 
 - Username: `SOSOSUSR`
-- Password: `6661181796`
 - Role: Administrator (all currently defined permissions)
 
 Only a salted Argon2id v=19 verifier is embedded in the Init image; the plaintext password is not stored. These credentials are intentionally predictable bootstrap credentials and are not suitable for a production deployment. Replace them before exposing the image to untrusted users, preferably by supplying a separately provisioned `ACCOUNTS.DB` using the host account provisioner.
