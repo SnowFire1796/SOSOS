@@ -258,7 +258,8 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        shell_changed=desktop_theme.apply(next);
       }else if(key=='u'||key=='U'){
        create_mode=true;password_focus=false;username_length=0U;password_length=0U;
-       for(auto& byte:username)byte='\0';for(auto& byte:password)byte=0U;
+       for(auto& byte:username)byte='\0';
+       for(auto& byte:password)byte=0U;
        login_status="CREATE STANDARD ACCOUNT";shell_changed=true;shell_command_handled=true;
       }
       if(shell_changed)(void)request_redraw();
@@ -315,7 +316,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        session_pending=true;pending_lock=true;login_status="LOCKING SESSION";(void)request_redraw();
       }else login_status="LOCK REQUEST FAILED";
      }
-     if(!login_success||create_mode||key=='/'){
+     if((!login_success||create_mode)&&!shell_command_handled){
       if(key=='/'&&login_success&&!session_locked&&!login_pending&&!session_pending){create_mode=!create_mode;password_focus=false;username_length=0U;password_length=0U;for(auto& byte:username)byte='\0';for(auto& byte:password)byte=0U;login_status=create_mode?"CREATE STANDARD ACCOUNT":"ENTER YOUR CREDENTIALS";(void)request_redraw();}
       else if(key==9U&&!session_locked&&!session_pending){password_focus=!password_focus;(void)request_redraw();}
       else if(key==8U){

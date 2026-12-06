@@ -107,8 +107,15 @@ public:
     bool move(uint32_t id,int32_t x,int32_t y)noexcept{Widget* w=find(id);if(w==nullptr||x<0||y<0)return false;w->x=x;w->y=y;return true;}
     bool resize(uint32_t id,uint16_t w,uint16_t h)noexcept{Widget* p=find(id);if(p==nullptr||w<32U||h<24U||w>2048U||h>2048U)return false;p->width=w;p->height=h;return true;}
     bool set_visible(uint32_t id,bool v)noexcept{Widget* p=find(id);if(p==nullptr)return false;p->visible=v?1U:0U;return true;}
-    bool remove(uint32_t id)noexcept{for(uint32_t i=0U;i<count_;++i)if(widgets_[i].id==id){
-        for(uint32_t j=i;j+1U<count_;++j)widgets_[j]=widgets_[j+1U];widgets_[--count_]={};return true;}return false;}
+    bool remove(uint32_t id)noexcept{
+        for(uint32_t i=0U;i<count_;++i){
+            if(widgets_[i].id!=id)continue;
+            for(uint32_t j=i;j+1U<count_;++j)widgets_[j]=widgets_[j+1U];
+            widgets_[--count_]={};
+            return true;
+        }
+        return false;
+    }
     uint32_t count()const noexcept{return count_;}
     const Widget* at(uint32_t i)const noexcept{return i<count_?&widgets_[i]:nullptr;}
 private:
