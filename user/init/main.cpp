@@ -110,7 +110,6 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   const auto child_status=sosos::user::process_status(static_cast<uint64_t>(child.value),&child_exit);
   write_status("SOSOS: FAIL: service Hello handshake; status=");
   write_number(child_status.value);write_status("exit=");write_number(child_exit);
-  (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
  }
