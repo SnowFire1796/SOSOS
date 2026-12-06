@@ -199,6 +199,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       keyboard_event_logged=true;
      }
      const uint8_t key=event.event.ascii;
+     if(key=='q'||key=='Q')diagnostic("SOSOS: DEBUG: desktop client received q key\n");
      if((key=='q'||key=='Q')&&(login_success||session_locked)&&!session_pending){
       const sosos::desktop::SessionControlPayload payload{static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
       const sosos::service::MessageHeader header_request{
@@ -215,19 +216,21 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
         static_cast<uint16_t>(sosos::desktop::InputOperation::Unregister),4U,
         static_cast<uint32_t>(sizeof(sosos::desktop::InputUnregister)-sizeof(sosos::service::MessageHeader)),0},
        response_endpoint};
-      if(!sosos::user::ipc_send(input_control,&unregister,static_cast<uint32_t>(sizeof(unregister))).ok())return 25;
+      if(!sosos::user::ipc_send(input_control,&unregister,static_cast<uint32_t>(sizeof(unregister))).ok())return desktop_failure("send Input Unregister",25);
       sosos::desktop::InputReply input_ack{};
-      if(!receive_input_reply(response_endpoint,4U,&input_ack)||input_ack.status!=0)return 26;
+      if(!receive_input_reply(response_endpoint,4U,&input_ack)||input_ack.status!=0)return desktop_failure("Input Unregister acknowledgement",26);
       sosos::desktop::DisplayControl detach{
        {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
         static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach),5U,
         static_cast<uint32_t>(sizeof(sosos::desktop::DisplayControl)-sizeof(sosos::service::MessageHeader)),0},
        response_endpoint,reserve_reply.slot,0,0,0U};
-      if(!sosos::user::ipc_send(display_requests,&detach,static_cast<uint32_t>(sizeof(detach))).ok())return 27;
+      if(!sosos::user::ipc_send(display_requests,&detach,static_cast<uint32_t>(sizeof(detach))).ok())return desktop_failure("send Display Detach",27);
       sosos::desktop::DisplayReply display_ack{};
-      if(!receive_display_reply(response_endpoint,5U,&display_ack)||display_ack.status!=0)return 28;
-      if(pending_secret_handle!=0U)(void)sosos::user::shared_revoke(pending_secret_handle);
-      (void)sosos::user::shared_revoke(shared_handle);
+      if(!receive_display_reply(response_endpoint,5U,&display_ack)||display_ack.status!=0)return desktop_failure("Display Detach acknowledgement",28);
+      if(pending_secret_handle!=0U&&!sosos::user::shared_revoke(pending_secret_handle).ok())
+       return desktop_failure("revoke pending login secret",29);
+      if(!sosos::user::shared_revoke(shared_handle).ok())
+       return desktop_failure("revoke detached desktop surface",29);
       diagnostic("SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory\n");
       return 0;
      }
