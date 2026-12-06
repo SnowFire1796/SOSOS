@@ -7,6 +7,8 @@ inline constexpr uint32_t kProtocolVersion=1U;
 inline constexpr uint32_t kMaxClients=32U;
 inline constexpr uint32_t kSurfaceStrideBytes=16U*1024U*1024U;
 inline constexpr uint64_t kClientSurfaceBase=64ULL*1024ULL*1024ULL*1024ULL+128ULL*1024ULL*1024ULL;
+inline constexpr uint64_t kClientSurfaceRegionBytes=static_cast<uint64_t>(kMaxClients)*kSurfaceStrideBytes;
+inline constexpr uint64_t kFontCacheBase=kClientSurfaceBase+kClientSurfaceRegionBytes;
 enum class DisplayOperation:uint16_t { Reserve=48U,Attach=49U,Detach=50U,Damage=51U,Move=52U };
 enum class InputOperation:uint16_t { Register=64U,Unregister=65U };
 struct DisplayReserve {
@@ -48,8 +50,10 @@ constexpr bool valid_header(const service::MessageHeader& h,uint16_t service_id,
         h.operation==operation&&h.payload_bytes==payload_bytes;
 }
 constexpr uint64_t surface_base(uint32_t slot) noexcept {
- return kClientSurfaceBase+static_cast<uint64_t>(slot)*kSurfaceStrideBytes;
+ return slot<kMaxClients?kClientSurfaceBase+static_cast<uint64_t>(slot)*kSurfaceStrideBytes:0U;
 }
+static_assert(kFontCacheBase>=kClientSurfaceBase+kClientSurfaceRegionBytes);
+static_assert((kFontCacheBase&4095ULL)==0U);
 static_assert(sizeof(DisplayReserve)<=64U);
 static_assert(sizeof(DisplayAttach)<=64U);
 static_assert(sizeof(DisplayControl)<=64U);
