@@ -84,7 +84,14 @@ time.sleep(0.2)
 command("input-send-event", {"events": [
     {"type": "btn", "data": {"down": False, "button": "left"}},
 ]})
-time.sleep(0.2)
+deadline = time.monotonic() + 8.0
+while time.monotonic() < deadline:
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        if "SOSOS: PASS: Input Service focused the dynamic Ring 3 client" in stream.read():
+            break
+    time.sleep(0.05)
+else:
+    raise SystemExit("FAIL: mouse click did not focus the registered application")
 command("send-key", {"keys": [{"type": "qcode", "data": "z"}], "hold-time": 400})
 deadline = time.monotonic() + 12.0
 while time.monotonic() < deadline:
