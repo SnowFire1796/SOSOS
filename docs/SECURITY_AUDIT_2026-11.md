@@ -98,3 +98,27 @@ The later M21 branch adds Ring 3 Display/Input/Font services, native SOS image l
 ### Remaining release blockers
 
 The project remains single-core and fixed-capacity. It has no SMP locks/TLB shootdown, memory/CPU quotas, signed executable chain, Secure Boot, robust FAT32 power-loss transactions, failed-login throttling, account recovery/reset, full Unicode UAX #9 data/conformance, full OpenType Arabic shaping, a general-purpose Unicode font stack, or screen-reader integration. Shared-memory pins protect lifetime but are not a general-purpose lock for mutable shared buffers. A formal security certification is not claimed.
+
+
+## Root-cause and integration follow-up — 2026-12-06
+
+A repository-wide integration review of the M21 code found that the first dynamic desktop-client failure was not an isolated Display protocol defect. Two lifecycle/scheduling contracts were incomplete:
+
+- **Child capability handoff race (High):** ProcessSpawnSos made a child runnable before Init had transferred its IPC endpoints and supervisor-controlled resource capabilities. The new ProcessSpawnSosSuspended/ProcessResume pair keeps the child non-runnable through capability installation. Services, the dynamic desktop client, and the shared-memory capability test now use this ordering.
+- **Yield semantics (High):** the Yield syscall previously returned success without scheduling another task. Polling IPC clients could exhaust their retry loops before a woken service received CPU time; heavy QEMU interrupt tracing only changed timing and masked the race. Yield now saves the current interrupt frame and performs a cooperative scheduler handoff without advancing PIT timeout ticks. The dynamic desktop attach/registration path is covered by the QMP integration test.
+
+The same review found test/tooling issues and corrected them:
+
+- Routine QEMU acceptance previously recorded every interrupt, producing a 1.38 GiB raw debug log in one successful run. Normal mode now records only guest errors and CPU resets; full interrupt tracing is opt-in via `QEMU_DEBUG=1`. The QEMU watchdog and initial boot wait were extended for slower TCG hosts.
+- The ELF-to-`.sos` packer previously expanded virtual-address gaps before applying segment-size limits. A hostile ELF could therefore cause unbounded host-memory allocation. Section ranges, 64-bit address overflow, section-name encoding/type, and per-segment output bounds are now validated before allocation, with regression tests.
+- The FAT32 image builder now rejects non-ASCII and case-folded duplicate 8.3 names, bounds image geometry to the supported image size, uses integer-only FAT sizing, and accepts the final valid cluster at the volume boundary. Regression tests cover the new input checks.
+
+### Validation at this review snapshot
+
+- GitHub Actions run `47637671960` completed successfully for commit `1a22321dd8cd1caf0d5145d3a6bc65b4b5b931c3`.
+- Static image checks and 14 Python unit tests passed.
+- QEMU TCG BIOS boot, USB HID keyboard input, USB mouse motion/click focus, dynamic Ring 3 keyboard delivery, desktop detach, shared-memory revocation, and child reaping passed.
+- QEMU framebuffer screenshot validation passed at 800×600.
+- Normal `qemu-debug.log` size was 2.7 KiB rather than the previous 1.38 GiB.
+
+This validates the CI QEMU configuration, not the user's local hardware, UEFI, SMP, or production security. Account-database authenticity, secure boot/signature trust, login throttling, and power-loss-safe FAT32 transactions remain explicit release blockers; they cannot be honestly marked complete without a protected trust anchor, policy design, and crash-consistency work.
