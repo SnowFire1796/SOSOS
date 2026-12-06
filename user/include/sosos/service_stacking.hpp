@@ -20,7 +20,9 @@ public:
             if (entry.active == 0U) { free_entry = &entry; break; }
         }
         if (free_entry == nullptr) return false;
-        if (next_order_ > UINT32_MAX && !compact()) return false;
+        // Exhaustion fails closed. Renumbering here would require every
+        // service backend to atomically update its corresponding live z-order.
+        if (next_order_ > UINT32_MAX) return false;
         const uint32_t order = static_cast<uint32_t>(next_order_++);
         *free_entry = {key, order, 1U, {0U, 0U, 0U}};
         *order_out = order;
@@ -56,24 +58,6 @@ private:
         return nullptr;
     }
 
-    bool compact() noexcept {
-        uint32_t ordered[Capacity]{};
-        uint32_t count = 0U;
-        for (uint32_t i = 0U; i < Capacity; ++i)
-            if (entries_[i].active != 0U) ordered[count++] = i;
-        for (uint32_t i = 1U; i < count; ++i) {
-            const uint32_t key = ordered[i];
-            uint32_t j = i;
-            while (j > 0U && entries_[ordered[j - 1U]].order > entries_[key].order) {
-                ordered[j] = ordered[j - 1U];
-                --j;
-            }
-            ordered[j] = key;
-        }
-        for (uint32_t i = 0U; i < count; ++i) entries_[ordered[i]].order = i + 1U;
-        next_order_ = static_cast<uint64_t>(count) + 1ULL;
-        return next_order_ <= UINT32_MAX;
-    }
 };
 
 } // namespace sosos::service
