@@ -79,6 +79,10 @@
 | 41 | DisplayPresentRect | RDI=full ARGB source buffer, RSI=x, RDX=y, R10=rectangle width, R8=height, R9=full-surface stride; requires Display authority and copies only the validated rectangle |
 | 42 | EntropyGet | RDI=writable output, RSI=length (1–64); requires ManageUsers and returns hardware RDRAND bytes only; unsupported CPUs fail closed |
 | 43 | IdentitySetUser | RDI=user ID, RSI=ProcessIdentity pointer; Init updates the identity of every live process belonging to that user, used for session lock and logout |
+| 44 | SharedPin | RDI=shared handle; pins the caller's existing mapping while it is in use |
+| 45 | SharedUnpin | RDI=shared handle; releases a pin held by the caller |
+| 46 | ProcessSpawnSosSuspended | Same image/argv/envp arguments as ProcessSpawnSos; creates a direct child in Suspended state so the parent can install capabilities before execution |
+| 47 | ProcessResume | RDI=direct-child handle; one-shot parent-authorized transition from launch-suspended to runnable after capability setup |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled. Other syscalls may return subsystem-specific errors.
 
