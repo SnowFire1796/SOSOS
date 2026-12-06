@@ -106,6 +106,7 @@ The project remains single-core and fixed-capacity. It has no SMP locks/TLB shoo
 A repository-wide integration review of the M21 code found that the first dynamic desktop-client failure was not an isolated Display protocol defect. Two lifecycle/scheduling contracts were incomplete:
 
 - **Child capability handoff race (High):** ProcessSpawnSos made a child runnable before Init had transferred its IPC endpoints and supervisor-controlled resource capabilities. The new ProcessSpawnSosSuspended/ProcessResume pair keeps the child non-runnable through capability installation. Services, the dynamic desktop client, and the shared-memory capability test now use this ordering.
+- **Child lifecycle cleanup:** Init can now terminate a failed or stuck direct child through the parent-only ProcessTerminate syscall. Parent exit reparents live children, terminates children that were never launched or are session-suspended, and schedules orphan cleanup through the kernel reaper; QEMU exercises both suspended and running child termination plus a launch-suspended orphan.
 - **Yield semantics (High):** the Yield syscall previously returned success without scheduling another task. Polling IPC clients could exhaust their retry loops before a woken service received CPU time; heavy QEMU interrupt tracing only changed timing and masked the race. Yield now saves the current interrupt frame and performs a cooperative scheduler handoff without advancing PIT timeout ticks. The dynamic desktop attach/registration path is covered by the QMP integration test.
 
 The same review found test/tooling issues and corrected them:
@@ -118,7 +119,7 @@ The same review found test/tooling issues and corrected them:
 
 - GitHub Actions run `47637671960` completed successfully for commit `1a22321dd8cd1caf0d5145d3a6bc65b4b5b931c3`.
 - Static image checks and 14 Python unit tests passed.
-- QEMU TCG BIOS boot, USB HID keyboard input, USB mouse motion/click focus, dynamic Ring 3 keyboard delivery, desktop detach, shared-memory revocation, and child reaping passed.
+- QEMU TCG BIOS boot, USB HID keyboard input, USB mouse motion/click focus, dynamic Ring 3 keyboard delivery, desktop detach, shared-memory revocation, suspended/running child termination, launch-suspended orphan cleanup, and child reaping passed.
 - QEMU framebuffer screenshot validation passed at 800×600.
 - Normal `qemu-debug.log` size was 2.7 KiB rather than the previous 1.38 GiB.
 
