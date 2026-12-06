@@ -160,7 +160,14 @@ bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager
  }
  if(!hello_received){
   int64_t exit_code=0;const auto status=sosos::user::process_status(static_cast<uint64_t>(child.value),&exit_code);
-  if(status.ok()&&status.value==1){(void)sosos::user::wait_process(static_cast<uint64_t>(child.value));(void)sosos::user::reap_process(static_cast<uint64_t>(child.value));}
+  write_status("SOSOS: DEBUG: desktop client startup process status: ");write_number(status.value);
+  if(status.ok()&&status.value==1){
+   write_status("SOSOS: DEBUG: desktop client startup exit code: ");write_number(exit_code);
+   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
+   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
+  }else{
+   write_status("SOSOS: DEBUG: desktop client did not exit before the Hello deadline\n");
+  }
   return false;
  }
  if(!sosos::user::ipc_revoke(manager,pid).ok())return false;
