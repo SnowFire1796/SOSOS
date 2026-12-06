@@ -315,7 +315,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    }
    slot.attached=true;slot.pages=shared.page_count;slot.shared_handle=request.shared_handle;slot.surface=handle;
    if(!redraw()){
-    (void)server.destroy(sender,handle);slot={};(void)redraw();
+    (void)server.destroy(sender,handle);(void)stacking.release(request.slot+1U);slot={};(void)redraw();
     (void)reply(request.response_endpoint,header->operation,header->request_id,-4,request.slot,0U);continue;
    }
    (void)reply(request.response_endpoint,header->operation,header->request_id,0,request.slot,slot.mapping_base);
