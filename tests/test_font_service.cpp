@@ -62,6 +62,15 @@ int main(){using namespace sosos::text;
  if(!leases.release(7U,12U,3U))return 23;
  if(!leases.acquire(7U,13U,1U)||!leases.acquire(7U,14U,2U)||
     leases.acquire(7U,15U,3U))return 22;
+ sosos::font::LeaseTable<4U> crashed_client{};
+ if(!crashed_client.acquire(41U,1U,2U)||!crashed_client.acquire(41U,2U,2U)||
+    !crashed_client.acquire(41U,3U,7U)||!crashed_client.acquire(42U,4U,9U))return 24;
+ uint16_t recovered_slots[4U]{};uint32_t recovered_count=0U;
+ if(crashed_client.release_owner(41U,recovered_slots,1U,&recovered_count))return 25;
+ if(!crashed_client.release_owner(41U,recovered_slots,4U,&recovered_count)||recovered_count!=3U||
+    recovered_slots[0]!=2U||recovered_slots[1]!=2U||recovered_slots[2]!=7U)return 26;
+ if(!crashed_client.release(42U,4U,9U)||!crashed_client.release_owner(41U,recovered_slots,4U,&recovered_count)||
+    recovered_count!=0U)return 27;
  request.codepoint=32U;if(sosos::font::valid_release(request))return 14;
  request.header.operation=static_cast<uint16_t>(sosos::font::Operation::Lookup);
  request.response_endpoint=1U;request.codepoint=0xD800U;
