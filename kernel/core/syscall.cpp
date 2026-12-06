@@ -133,6 +133,10 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         frame->rax=(process_is_child(frame->rdi,pid)&&process_resume(frame->rdi,pid))
             ?0U:static_cast<uint64_t>(kErrorDenied);
         return frame;
+    case user_abi::Syscall::ProcessTerminate:
+        frame->rax=(process_terminate_child(frame->rdi,pid,static_cast<int64_t>(frame->rsi)))
+            ?0U:static_cast<uint64_t>(kErrorDenied);
+        return frame;
     case user_abi::Syscall::ReapProcess: {
         int64_t exit_code=0;
         if(!process_reap(frame->rdi,pid,&exit_code)){
