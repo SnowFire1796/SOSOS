@@ -7,10 +7,10 @@ inline constexpr uint16_t kVersion = 1U;
 inline constexpr uint16_t kMachineX86_64 = 0x003EU;
 inline constexpr uint32_t kAbiVersion = 1U;
 inline constexpr uint64_t kPageSize = 4096ULL;
-inline constexpr uint32_t kMaxImageBytes = 65536U;
+inline constexpr uint32_t kMaxImageBytes = 262144U;
 inline constexpr uint32_t kMaxTextBytes = 16U * 4096U;
-inline constexpr uint32_t kMaxRodataBytes = 12U * 4096U;
-inline constexpr uint32_t kMaxDataAndBssBytes = 8U * 4096U;
+inline constexpr uint32_t kMaxRodataBytes = 32U * 4096U;
+inline constexpr uint32_t kMaxDataAndBssBytes = 16U * 4096U;
 inline constexpr uint16_t kMinStackPages = 1U;
 inline constexpr uint16_t kMaxStackPages = 12U;
 

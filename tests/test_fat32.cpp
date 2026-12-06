@@ -3,7 +3,12 @@
 #include <cstdint>
 static constexpr uint32_t kSectors=70000U;
 static uint8_t disk[kSectors*512U];
-static bool read_disk(void*,uint64_t lba,uint32_t count,void* out) noexcept {if(lba>=kSectors||count>kSectors-lba)return false;auto* d=static_cast<uint8_t*>(out);for(uint32_t i=0;i<count*512U;++i)d[i]=disk[lba*512U+i];return true;}
+static bool fail_next_read=false;static uint64_t fail_read_lba=UINT64_MAX;
+static bool read_disk(void*,uint64_t lba,uint32_t count,void* out) noexcept {
+ if(lba>=kSectors||count>kSectors-lba)return false;
+ if(fail_next_read&&fail_read_lba>=lba&&fail_read_lba<lba+count){fail_next_read=false;return false;}
+ auto* d=static_cast<uint8_t*>(out);for(uint32_t i=0;i<count*512U;++i)d[i]=disk[lba*512U+i];return true;
+}
 static uint32_t flush_count=0U;
 static bool flush_disk(void*) noexcept {++flush_count;return true;}
 static bool write_disk(void*,uint64_t lba,uint32_t count,const void* in) noexcept {if(lba>=kSectors||count>kSectors-lba)return false;const auto* s=static_cast<const uint8_t*>(in);for(uint32_t i=0;i<count*512U;++i)disk[lba*512U+i]=s[i];return true;}
@@ -64,7 +69,16 @@ int main(){
  assert(!volume.list_directory("/SUBDIR/INNER",1U,&entry));
  assert(!volume.remove_directory("/SUBDIR/INNER"));
  assert(volume.remove_file("/SUBDIR/INNER/NEW.TXT"));
+ assert(volume.stat_path("/SUBDIR/INNER",&stat)&&stat.first_cluster>=2U);
+ fail_read_lba=1232U+(stat.first_cluster-2U);fail_next_read=true;
+ assert(!volume.remove_directory("/SUBDIR/INNER"));
  assert(volume.remove_directory("/SUBDIR/INNER"));
  assert(!volume.list_directory("/SUBDIR/INNER",0U,&entry));
+ fail_read_lba=root_lba;fail_next_read=true;
+ assert(!volume.create_file("/FAIL.TXT"));
+ assert(!volume.stat_path("/FAIL.TXT",&stat));
+ fail_read_lba=root_lba;fail_next_read=true;
+ assert(!volume.create_directory("/FAILDIR"));
+ assert(!volume.stat_path("/FAILDIR",&stat));
  return 0;
 }

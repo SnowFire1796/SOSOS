@@ -1,8 +1,10 @@
 #include "sosos/address_space.hpp"
+#include "sosos/process.hpp"
 #include "sosos/kernel.hpp"
 #include "sosos/user_abi.hpp"
 #include "sosos/vmm_paging.hpp"
 #include "sosos/resource_ownership.hpp"
+#include "sosos/shared_memory_policy.hpp"
 
 namespace sosos {
 namespace {
@@ -24,7 +26,35 @@ constexpr uint64_t kPresent = vmm::kPresent;
 constexpr uint64_t kWritable = vmm::kWritable;
 constexpr uint64_t kUser = vmm::kUser;
 constexpr uint64_t kNoExecute = vmm::kNoExecute;
-struct MappingRecord { uint64_t virtual_address; uint64_t physical_address; };
+struct MappingRecord { uint64_t virtual_address; uint64_t physical_address; uint64_t shared_handle; };
+constexpr uint32_t kSharedSlots = 16U;
+constexpr uint32_t kSharedMaxPages = 16384U;
+constexpr uint32_t kSharedTotalPageQuota = 32768U;
+struct SharedSlot {
+    bool used;
+    uint32_t generation;
+    uint32_t owner_pid;
+    uint32_t page_count;
+    uint32_t grant_count;
+    uint32_t grant_pids[8U];
+    uint32_t pin_total;
+    uint32_t pin_pids[8U];
+    uint32_t pin_counts[8U];
+    uint64_t* frames;
+};
+SharedSlot shared_slots[kSharedSlots]{};
+uint64_t encode_shared(uint32_t index, uint32_t generation) noexcept {
+    return (static_cast<uint64_t>(generation) << 32U) | (static_cast<uint64_t>(index) + 1U);
+}
+bool decode_shared(uint64_t handle, uint32_t* index, SharedSlot** slot) noexcept {
+    const uint32_t encoded = static_cast<uint32_t>(handle);
+    const uint32_t generation = static_cast<uint32_t>(handle >> 32U);
+    if (handle == 0U || encoded == 0U || encoded > kSharedSlots || generation == 0U ||
+        index == nullptr || slot == nullptr) return false;
+    const uint32_t i = encoded - 1U;
+    if (!shared_slots[i].used || shared_slots[i].generation != generation) return false;
+    *index = i; *slot = &shared_slots[i]; return true;
+}
 struct SpaceSlot {
     bool used;
     bool destroying;
@@ -306,6 +336,16 @@ bool validate_space_ownership(SpaceSlot& space) noexcept {
                     space.mappings[i].virtual_address != virtual_address) return false;
             }
             if (record == UINT32_MAX) return false;
+            if (space.mappings[record].shared_handle != 0U) {
+                uint32_t shared_index = 0U;
+                SharedSlot* shared = nullptr;
+                if (!decode_shared(space.mappings[record].shared_handle,
+                                   &shared_index, &shared)) return false;
+                bool frame_owned = false;
+                for (uint32_t page = 0U; page < shared->page_count; ++page)
+                    if (shared->frames[page] == physical) { frame_owned = true; break; }
+                if (!frame_owned) return false;
+            }
             ++leaf_count;
         }
     }
@@ -452,11 +492,15 @@ bool address_space_destroy(AddressSpaceHandle handle) noexcept {
     const bool enabled = interrupts_disable();
     slot->destroying = true;
 
-    // Each successful leaf release is committed to the ownership ledger.
-    // A later failure leaves a valid, retryable partial teardown state.
-    for (uint32_t i = 0U; i < slot->mapping_count; ++i) {
-        MappingRecord& mapping = slot->mappings[i];
-        if (mapping.physical_address == 0U) continue;
+    // Commit each successful unmap to the ownership ledger immediately.
+    // This makes a partially completed teardown safe to retry: no retry can
+    // encounter a PTE that was already cleared by an earlier attempt.
+    for (uint32_t i = 0U; i < slot->mapping_count;) {
+        MappingRecord mapping = slot->mappings[i];
+        if (mapping.physical_address == 0U) {
+            interrupts_restore(enabled);
+            return false;
+        }
         uint64_t* leaf = nullptr;
         if (!walk_leaf(*slot, mapping.virtual_address, false, &leaf) ||
             leaf == nullptr || (*leaf & kPresent) == 0U ||
@@ -466,12 +510,17 @@ bool address_space_destroy(AddressSpaceHandle handle) noexcept {
         }
         const uint64_t old_entry = *leaf;
         *leaf = 0U;
-        if (!resource_detail::release_owned(mapping.physical_address,
+        if (mapping.shared_handle == 0U &&
+            !resource_detail::release_owned(mapping.physical_address,
                 [](uint64_t frame) noexcept { return pmm_free_page(frame); })) {
             *leaf = old_entry;
             interrupts_restore(enabled);
             return false;
         }
+
+        for (uint32_t next = i + 1U; next < slot->mapping_count; ++next)
+            slot->mappings[next - 1U] = slot->mappings[next];
+        --slot->mapping_count;
     }
 
     if (!free_space_tables(*slot)) {
@@ -562,7 +611,7 @@ bool address_space_allocate_page(AddressSpaceHandle handle, uint64_t virtual_add
         ok = *leaf != 0U;
     }
     if (ok) {
-        slot->mappings[slot->mapping_count++] = {virtual_address, frame};
+        slot->mappings[slot->mapping_count++] = {virtual_address, frame, 0U};
         if (physical_out != nullptr) *physical_out = frame;
     } else if (frame != 0U) {
         (void)pmm_free_page(frame);
@@ -603,7 +652,9 @@ bool address_space_unmap_page(AddressSpaceHandle handle,uint64_t virtual_address
     // Release must succeed before dropping the only ownership record. With
     // interrupts masked, the frame cannot be reallocated before the PTE is
     // cleared and any local translation is invalidated.
-    if(!pmm_free_page(physical)){interrupts_restore(enabled);return false;}
+    if(slot->mappings[record].shared_handle==0U&&!pmm_free_page(physical)){
+        interrupts_restore(enabled);return false;
+    }
     pt[ti]=0U;
     if(active_slot==index)
         __asm__ volatile("invlpg (%0)"::"r"(virtual_address):"memory");
@@ -665,4 +716,245 @@ bool address_space_copy_to_user(AddressSpaceHandle handle, uint64_t destination,
     return decode(handle, &index, &slot) &&
            copy_user(*slot, destination, const_cast<void*>(source), length, true);
 }
+
+uint64_t address_space_shared_create(uint32_t owner_pid,uint32_t page_count) noexcept {
+    InterruptGuard guard;
+    if (owner_pid == 0U || page_count == 0U || page_count > kSharedMaxPages) return 0U;
+    uint64_t allocated_pages=0U;
+    for(uint32_t i=0U;i<kSharedSlots;++i)if(shared_slots[i].used)allocated_pages+=shared_slots[i].page_count;
+    if(allocated_pages+page_count>kSharedTotalPageQuota)return 0U;
+    uint32_t index = 0U;
+    while (index < kSharedSlots && shared_slots[index].used) ++index;
+    if (index == kSharedSlots) return 0U;
+    SharedSlot& slot = shared_slots[index];
+    if (slot.generation == 0U) slot.generation = 1U;
+    auto* frames = static_cast<uint64_t*>(
+        pmm_heap_allocate(static_cast<uint64_t>(page_count) * sizeof(uint64_t)));
+    if (frames == nullptr) return 0U;
+    for (uint32_t i = 0U; i < page_count; ++i) frames[i] = 0U;
+    uint32_t allocated = 0U;
+    for (; allocated < page_count; ++allocated) {
+        const uint64_t frame = pmm_alloc_page_below(kDirectMapLimit);
+        if (frame == 0U) break;
+        frames[allocated] = frame;
+        auto* bytes = reinterpret_cast<volatile uint64_t*>(frame);
+        for (uint32_t word = 0U; word < 512U; ++word) bytes[word] = 0U;
+    }
+    if (allocated != page_count) {
+        for (uint32_t i = 0U; i < allocated; ++i) (void)pmm_free_page(frames[i]);
+        (void)pmm_heap_release(frames);
+        return 0U;
+    }
+    slot.used = true;
+    slot.owner_pid = owner_pid;
+    slot.page_count = page_count;
+    slot.grant_count = 0U;
+    slot.pin_total=0U;
+    for(uint32_t grant=0U;grant<8U;++grant){slot.grant_pids[grant]=0U;slot.pin_pids[grant]=0U;slot.pin_counts[grant]=0U;}
+    slot.frames = frames;
+    return encode_shared(index, slot.generation);
+}
+
+bool address_space_shared_map(uint64_t shared_handle,uint32_t caller_pid,uint32_t target_pid,
+                              AddressSpaceHandle target,uint64_t virtual_base,
+                              uint64_t permissions) noexcept {
+    InterruptGuard guard;
+    uint32_t shared_index=0U;SharedSlot* shared=nullptr;
+    uint32_t space_index=0U;SpaceSlot* space=nullptr;
+    if(caller_pid==0U||target_pid==0U||!decode_shared(shared_handle,&shared_index,&shared)||
+       !decode(target,&space_index,&space)||!validate_space_ownership(*space))return false;
+    bool consumes_grant=false;
+    if(caller_pid==shared->owner_pid){
+        if(target_pid!=caller_pid&&!process_is_child_pid(caller_pid,target_pid))return false;
+    }else{
+        if(target_pid!=caller_pid)return false;
+        bool granted=false;
+        for(uint32_t i=0U;i<shared->grant_count;++i)
+            if(shared->grant_pids[i]==caller_pid){granted=true;break;}
+        if(!granted)return false;
+        consumes_grant=true;
+    }
+    if((virtual_base&(vmm::kPageSize-1U))!=0U||!valid_user_page(virtual_base,permissions)||
+       (permissions&vmm::kGlobal)!=0U||
+       shared->page_count>(user_abi::kUserAddressMax-virtual_base+1U)/vmm::kPageSize||
+       space->mapping_count>UINT32_MAX-shared->page_count||
+       !ensure_mapping_capacity(*space,space->mapping_count+shared->page_count))return false;
+    for(uint32_t i=0U;i<space->mapping_count;++i)
+        if(space->mappings[i].shared_handle==shared_handle)return false;
+    for(uint32_t i=0U;i<shared->page_count;++i){
+        const uint64_t address=virtual_base+static_cast<uint64_t>(i)*vmm::kPageSize;
+        if(!valid_user_page(address,permissions))return false;
+        uint64_t* leaf=nullptr;
+        if(!walk_leaf(*space,address,true,&leaf)||(*leaf&kPresent)!=0U)return false;
+    }
+    const bool enabled=interrupts_disable();uint32_t mapped=0U;
+    for(;mapped<shared->page_count;++mapped){
+        const uint64_t address=virtual_base+static_cast<uint64_t>(mapped)*vmm::kPageSize;
+        uint64_t* leaf=nullptr;
+        if(!walk_leaf(*space,address,true,&leaf)||(*leaf&kPresent)!=0U)break;
+        const uint64_t entry=vmm::make_page_entry(shared->frames[mapped],permissions);
+        if(entry==0U)break;
+        *leaf=entry;space->mappings[space->mapping_count++]={address,shared->frames[mapped],shared_handle};
+        if(active_slot==space_index)__asm__ volatile("invlpg (%0)"::"r"(address):"memory");
+    }
+    interrupts_restore(enabled);
+    if(mapped==shared->page_count){
+        if(consumes_grant){
+            for(uint32_t i=0U;i<shared->grant_count;++i)if(shared->grant_pids[i]==caller_pid){
+                for(uint32_t j=i+1U;j<shared->grant_count;++j)shared->grant_pids[j-1U]=shared->grant_pids[j];
+                shared->grant_pids[--shared->grant_count]=0U;break;
+            }
+        }
+        return true;
+    }
+    while(mapped!=0U){
+        --mapped;(void)address_space_unmap_page(target,virtual_base+static_cast<uint64_t>(mapped)*vmm::kPageSize);
+    }
+    return false;
+}
+bool address_space_shared_info(uint64_t shared_handle,uint32_t process_id,
+                               uint64_t* mapping_base,uint32_t* page_count,
+                               uint32_t* owner_pid) noexcept {
+    InterruptGuard guard;
+    uint32_t shared_index=0U;SharedSlot* shared=nullptr;
+    const AddressSpaceHandle target=process_address_space_by_id(process_id);
+    uint32_t space_index=0U;SpaceSlot* space=nullptr;
+    if(process_id==0U||mapping_base==nullptr||page_count==nullptr||owner_pid==nullptr||
+       target==0U||!decode_shared(shared_handle,&shared_index,&shared)||
+       !decode(target,&space_index,&space)||!validate_space_ownership(*space))return false;
+
+    uint32_t found=0U;uint64_t base=0U;uint64_t previous=0U;
+    for(uint32_t i=0U;i<space->mapping_count;++i){
+        const MappingRecord& mapping=space->mappings[i];
+        if(mapping.shared_handle!=shared_handle)continue;
+        if(found==0U)base=mapping.virtual_address;
+        else if(mapping.virtual_address!=previous+vmm::kPageSize)return false;
+        previous=mapping.virtual_address;++found;
+    }
+    if(found==0U){
+        // A shared-memory grant is also a metadata-query capability. This lets
+        // recipients validate owner and size before mapping at a fixed VA.
+        bool authorized=process_id==shared->owner_pid;
+        for(uint32_t i=0U;i<shared->grant_count&&!authorized;++i)
+            authorized=shared->grant_pids[i]==process_id;
+        if(!authorized)return false;
+        *mapping_base=0U;*page_count=shared->page_count;*owner_pid=shared->owner_pid;
+        return true;
+    }
+    if(found!=shared->page_count)return false;
+    *mapping_base=base;*page_count=found;*owner_pid=shared->owner_pid;return true;
+}
+bool address_space_shared_grant(uint64_t shared_handle,uint32_t owner_pid,uint32_t target_pid) noexcept {
+    InterruptGuard guard;
+    uint32_t index=0U;SharedSlot* shared=nullptr;
+    if(owner_pid==0U||target_pid==0U||owner_pid==target_pid||
+       process_address_space_by_id(target_pid)==0U||
+       !decode_shared(shared_handle,&index,&shared)||shared->owner_pid!=owner_pid)return false;
+    for(uint32_t i=0U;i<shared->grant_count;++i)
+        if(shared->grant_pids[i]==target_pid)return true;
+    if(shared->grant_count>=8U)return false;
+    shared->grant_pids[shared->grant_count++]=target_pid;return true;
+}
+
+bool address_space_shared_pin(uint64_t shared_handle,uint32_t caller_pid) noexcept {
+    InterruptGuard guard;
+    uint32_t index=0U;SharedSlot* shared=nullptr;
+    if(caller_pid==0U||!decode_shared(shared_handle,&index,&shared)||
+       shared->pin_total==UINT32_MAX)return false;
+    // A successful recipient map consumes its one-shot grant. The mapping
+    // record is therefore the durable proof that this process was authorized
+    // to access the object; requiring the consumed grant here made every
+    // recipient-side pin fail even though its mapping was valid.
+    const AddressSpaceHandle address=process_address_space_by_id(caller_pid);
+    uint32_t space_index=0U;SpaceSlot* space=nullptr;
+    if(address==0U||!decode(address,&space_index,&space))return false;
+    bool mapped=false;
+    for(uint32_t i=0U;i<space->mapping_count&&!mapped;++i)
+        if(space->mappings[i].shared_handle==shared_handle)mapped=true;
+    if(!shared_memory::pin_authorized(caller_pid,mapped))return false;
+    uint32_t pin=0U;
+    while(pin<8U&&shared->pin_pids[pin]!=0U&&shared->pin_pids[pin]!=caller_pid)++pin;
+    if(pin==8U||shared->pin_counts[pin]==UINT32_MAX)return false;
+    shared->pin_pids[pin]=caller_pid;++shared->pin_counts[pin];++shared->pin_total;
+    return true;
+}
+bool address_space_shared_unpin(uint64_t shared_handle,uint32_t caller_pid) noexcept {
+    InterruptGuard guard;
+    uint32_t index=0U;SharedSlot* shared=nullptr;
+    if(caller_pid==0U||!decode_shared(shared_handle,&index,&shared))return false;
+    for(uint32_t pin=0U;pin<8U;++pin){
+        if(shared->pin_pids[pin]!=caller_pid||shared->pin_counts[pin]==0U)continue;
+        --shared->pin_counts[pin];--shared->pin_total;
+        if(shared->pin_counts[pin]==0U)shared->pin_pids[pin]=0U;
+        return true;
+    }
+    return false;
+}
+bool address_space_shared_revoke(uint64_t shared_handle,uint32_t owner_pid) noexcept {
+    InterruptGuard guard;
+    uint32_t shared_index = 0U;
+    SharedSlot* shared = nullptr;
+    if (owner_pid == 0U || !decode_shared(shared_handle, &shared_index, &shared) ||
+        shared->owner_pid != owner_pid || shared->pin_total!=0U) return false;
+    for (uint32_t s = 0U; s < space_capacity; ++s) {
+        if (!spaces[s].used) continue;
+        const AddressSpaceHandle address_space = encode(s, spaces[s].generation);
+        for (uint32_t m = 0U; m < spaces[s].mapping_count;) {
+            if (spaces[s].mappings[m].shared_handle != shared_handle) {
+                ++m;
+                continue;
+            }
+            const uint64_t address = spaces[s].mappings[m].virtual_address;
+            if (!address_space_unmap_page(address_space, address)) return false;
+        }
+    }
+    for (uint32_t i = 0U; i < shared->page_count; ++i) {
+        if (shared->frames[i] == 0U) continue;
+        if (!pmm_free_page(shared->frames[i])) return false;
+        shared->frames[i] = 0U;
+    }
+    if (shared->frames != nullptr && !pmm_heap_release(shared->frames)) return false;
+    shared->frames = nullptr;
+    shared->owner_pid = 0U;
+    shared->page_count = 0U;
+    shared->used = false;
+    ++shared->generation;
+    if (shared->generation == 0U) shared->generation = 1U;
+    return true;
+}
+
+bool address_space_shared_cleanup_process(uint32_t process_id) noexcept {
+    if (process_id == 0U) return false;
+    InterruptGuard guard;
+    for (uint32_t i = 0U; i < kSharedSlots; ++i) {
+        SharedSlot& slot = shared_slots[i];
+        if (!slot.used) continue;
+        // A terminating process can no longer read its mappings, so retire
+        // its own pins before attempting owner revocation or dropping grants.
+        for(uint32_t pin=0U;pin<8U;++pin){
+            if(slot.pin_pids[pin]==process_id){
+                if(slot.pin_counts[pin]>slot.pin_total)return false;
+                slot.pin_total-=slot.pin_counts[pin];slot.pin_pids[pin]=0U;slot.pin_counts[pin]=0U;
+            }
+        }
+        if (slot.owner_pid == process_id) {
+            const uint64_t handle = encode_shared(i, slot.generation);
+            if (!address_space_shared_revoke(handle, process_id)) return false;
+            continue;
+        }
+        // Grants are PID-scoped capabilities. Reclaim them when a recipient
+        // exits so service restarts cannot exhaust the bounded grant table.
+        for (uint32_t grant = 0U; grant < slot.grant_count;) {
+            if (slot.grant_pids[grant] != process_id) {
+                ++grant;
+                continue;
+            }
+            for (uint32_t next = grant + 1U; next < slot.grant_count; ++next)
+                slot.grant_pids[next - 1U] = slot.grant_pids[next];
+            slot.grant_pids[--slot.grant_count] = 0U;
+        }
+    }
+    return true;
+}
+
 }

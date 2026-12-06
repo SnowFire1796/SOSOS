@@ -14,11 +14,12 @@ struct FileSystemOps {
  bool(*list)(void*,const char*,uint32_t,char*,uint32_t,FileInfo*) noexcept;
  bool(*create)(void*,const char*,uint32_t) noexcept;
  bool(*remove)(void*,const char*) noexcept;
+ bool(*replace)(void*,const char*,const void*,uint32_t) noexcept;
 };
 struct Mount { bool used;uint16_t generation;char prefix[kVfsPathBytes];void* context;FileSystemOps ops; };
 class Vfs {
 public:
- explicit Vfs(uint16_t generation_seed=1U) noexcept { if(generation_seed==0U)generation_seed=1U;for(auto& m:mounts_){m.used=false;m.generation=generation_seed;m.prefix[0]='\0';m.context=nullptr;m.ops.stat=nullptr;m.ops.read=nullptr;m.ops.write=nullptr;m.ops.list=nullptr;m.ops.create=nullptr;m.ops.remove=nullptr;}for(auto& f:files_){f.used=false;f.generation=generation_seed;f.mount_index=0U;f.access=0U;f.path[0]='\0';} }
+ explicit Vfs(uint16_t generation_seed=1U) noexcept { if(generation_seed==0U)generation_seed=1U;for(auto& m:mounts_){m.used=false;m.generation=generation_seed;m.prefix[0]='\0';m.context=nullptr;m.ops.stat=nullptr;m.ops.read=nullptr;m.ops.write=nullptr;m.ops.list=nullptr;m.ops.create=nullptr;m.ops.remove=nullptr;m.ops.replace=nullptr;}for(auto& f:files_){f.used=false;f.generation=generation_seed;f.mount_index=0U;f.access=0U;f.path[0]='\0';} }
  bool mount(const char* prefix,void* context,const FileSystemOps& ops) noexcept {
   if(prefix==nullptr||prefix[0]!='/'||context==nullptr||ops.stat==nullptr||ops.read==nullptr)return false;
   uint32_t n=0U;while(prefix[n]!='\0'){if(n>=kVfsPathBytes-1U)return false;++n;}
@@ -33,6 +34,7 @@ public:
  bool list(const char* path,uint32_t index,char* name,uint32_t cap,FileInfo* info) const noexcept {if(name==nullptr||cap==0U||info==nullptr)return false;const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.list!=nullptr&&m->ops.list(m->context,rel,index,name,cap,info);}
  bool create(const char* path,uint32_t type) const noexcept {const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.create!=nullptr&&m->ops.create(m->context,rel,type);}
  bool remove(const char* path) const noexcept {const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.remove!=nullptr&&m->ops.remove(m->context,rel);}
+ bool replace(const char* path,const void* data,uint32_t bytes) const noexcept {if(bytes!=0U&&data==nullptr)return false;const Mount* m=resolve(path);const char* rel=nullptr;return m!=nullptr&&relative(*m,path,&rel)&&m->ops.replace!=nullptr&&m->ops.replace(m->context,rel,data,bytes);}
  FileHandle open(const char* path,uint8_t access) noexcept {
   if(access==0U||(access&static_cast<uint8_t>(~(ReadAccess|WriteAccess)))!=0U)return 0U;
   const Mount* m=resolve(path);const char* rel=nullptr;FileInfo info;

@@ -4,7 +4,7 @@ import socket
 import sys
 import time
 
-socket_path, serial_path = sys.argv[1:3]
+socket_path, serial_path, screenshot_path = sys.argv[1:4]
 deadline = time.monotonic() + 20.0
 while time.monotonic() < deadline:
     try:
@@ -49,7 +49,8 @@ for attempt in range(3):
     deadline = time.monotonic() + 1.5
     while time.monotonic() < deadline:
         with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-            if "help ls cd cat mkdir write run ps" in stream.read():
+            serial_text = stream.read()
+            if "SOSOS: PASS: Input Service decoded and forwarded Enter" in serial_text and "help ls cd cat mkdir write run ps" in serial_text:
                 help_seen = True
                 break
         time.sleep(0.05)
@@ -60,8 +61,8 @@ if not help_seen:
     raise SystemExit("FAIL: USB keyboard Enter did not execute the help command after retries")
 
 command("input-send-event", {"events": [
-    {"type": "rel", "data": {"axis": "x", "value": 18}},
-    {"type": "rel", "data": {"axis": "y", "value": -9}},
+    {"type": "rel", "data": {"axis": "x", "value": 160}},
+    {"type": "rel", "data": {"axis": "y", "value": 130}},
 ]})
 deadline = time.monotonic() + 3.0
 while time.monotonic() < deadline:
@@ -71,6 +72,41 @@ while time.monotonic() < deadline:
     time.sleep(0.05)
 else:
     raise SystemExit("FAIL: QMP mouse motion did not reach the Ring 3 Input service")
+command("input-send-event", {"events": [
+    {"type": "btn", "data": {"down": True, "button": "left"}},
+]})
+time.sleep(0.2)
+command("input-send-event", {"events": [
+    {"type": "btn", "data": {"down": False, "button": "left"}},
+]})
+time.sleep(0.2)
+command("send-key", {"keys": [{"type": "qcode", "data": "z"}], "hold-time": 400})
+deadline = time.monotonic() + 5.0
+while time.monotonic() < deadline:
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        if "SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application" in stream.read():
+            break
+    time.sleep(0.05)
+else:
+    raise SystemExit("FAIL: focused keyboard event was not delivered to the registered application")
 time.sleep(0.3)
+command("screendump", {"filename": screenshot_path})
+command("send-key", {"keys": [{"type": "qcode", "data": "q"}], "hold-time": 400})
+deadline = time.monotonic() + 5.0
+while time.monotonic() < deadline:
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        if "SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory" in stream.read():
+            break
+    time.sleep(0.05)
+else:
+    raise SystemExit("FAIL: dynamic client did not detach and revoke its shared-memory surface")
+deadline = time.monotonic() + 5.0
+while time.monotonic() < deadline:
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        if "SOSOS: PASS: Init observed and reaped the detached desktop client" in stream.read():
+            break
+    time.sleep(0.05)
+else:
+    raise SystemExit("FAIL: Init did not reap the detached desktop client")
 client.close()
-print("PASS: QMP injected help<Enter> through USB keyboard and relative motion through USB mouse")
+print("PASS: QMP exercised shell input, click-to-focus, application key delivery, and clean client teardown")

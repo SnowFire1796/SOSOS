@@ -23,6 +23,18 @@ bool address_space_copy_from_user(AddressSpaceHandle handle,void* destination,
                                   uint64_t source,uint64_t length) noexcept;
 bool address_space_copy_to_user(AddressSpaceHandle handle,uint64_t destination,
                                 const void* source,uint64_t length) noexcept;
+uint64_t address_space_shared_create(uint32_t owner_pid,uint32_t page_count) noexcept;
+bool address_space_shared_map(uint64_t shared_handle,uint32_t caller_pid,uint32_t target_pid,
+                              AddressSpaceHandle target,uint64_t virtual_base,
+                              uint64_t permissions) noexcept;
+bool address_space_shared_grant(uint64_t shared_handle,uint32_t owner_pid,uint32_t target_pid) noexcept;
+bool address_space_shared_revoke(uint64_t shared_handle,uint32_t owner_pid) noexcept;
+bool address_space_shared_pin(uint64_t shared_handle,uint32_t caller_pid) noexcept;
+bool address_space_shared_unpin(uint64_t shared_handle,uint32_t caller_pid) noexcept;
+bool address_space_shared_info(uint64_t shared_handle,uint32_t process_id,
+                               uint64_t* mapping_base,uint32_t* page_count,
+                               uint32_t* owner_pid) noexcept;
+bool address_space_shared_cleanup_process(uint32_t process_id) noexcept;
 }
 namespace sosos::memory {
 inline constexpr uint64_t kPageSize=4096ULL;

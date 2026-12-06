@@ -120,7 +120,8 @@ public:
  bool create_file(const char* path) noexcept { return create_entry(path,0x20U); }
  bool create_directory(const char* path) noexcept {
   uint32_t parent=0U;char name[11U];
-  if(!resolve_parent(path,&parent,name)||entry_exists(parent,name))return false;
+  bool exists=false;
+  if(!resolve_parent(path,&parent,name)||!entry_exists(parent,name,&exists)||exists)return false;
   const uint32_t cluster=allocate_cluster();if(cluster==0U)return false;
   uint32_t lba=0U;if(!cluster_lba(geometry_,cluster,&lba)){(void)set_fat_entry(cluster,0U);return false;}
   uint8_t zero[kSectorBytes]{};
@@ -205,12 +206,14 @@ public:
   if(remaining==0U)return true;
   const uint32_t cluster_bytes=geometry_.sectors_per_cluster*kSectorBytes;
   uint32_t skip=offset/cluster_bytes,within=offset%cluster_bytes;
-  for(uint32_t visited=0U;visited<geometry_.cluster_count&&skip!=0U;++visited){
-   if(!next(cluster,&cluster))return false;--skip;
+  uint32_t visited=0U;
+  while(skip!=0U){
+   if(visited>=geometry_.cluster_count||!next(cluster,&cluster))return false;
+   ++visited;--skip;
   }
-  if(skip!=0U)return false;
   auto* destination=static_cast<uint8_t*>(output);
-  while(remaining!=0U){
+  while(remaining!=0U&&visited<geometry_.cluster_count){
+   ++visited;
    uint32_t lba=0U;if(!cluster_lba(geometry_,cluster,&lba))return false;
    uint32_t sector_index=within/kSectorBytes,sector_offset=within%kSectorBytes;
    while(sector_index<geometry_.sectors_per_cluster&&remaining!=0U){
@@ -222,7 +225,7 @@ public:
    if(remaining!=0U&&!next(cluster,&cluster))return false;
    within=0U;
   }
-  return true;
+  return remaining==0U;
  }
  bool write_file_at(const char* path,uint32_t offset,const void* input,uint32_t length) noexcept {
   if(!mounted_||(length!=0U&&input==nullptr)||device_.write==nullptr||
@@ -331,6 +334,10 @@ public:
   entry[26]=static_cast<uint8_t>(new_first);entry[27]=static_cast<uint8_t>(new_first>>8U);
   entry[28]=static_cast<uint8_t>(size);entry[29]=static_cast<uint8_t>(size>>8U);entry[30]=static_cast<uint8_t>(size>>16U);entry[31]=static_cast<uint8_t>(size>>24U);
   if(!write_sector(dir_sector,directory)){if(new_first!=0U)(void)free_chain(new_first);return false;}
+  // Commit the new directory entry before reclaiming the old cluster chain.
+  // If power is lost between these flushes, the old chain may leak, but the
+  // directory never points at clusters that have already been freed.
+  if(!sosos::storage::flush(device_))return false;
   if(old_first>=2U&&!free_chain(old_first))return false;
   return sosos::storage::flush(device_);
  }
@@ -368,16 +375,20 @@ public:
   entry[26]=static_cast<uint8_t>(new_first);entry[27]=static_cast<uint8_t>(new_first>>8U);
   entry[28]=static_cast<uint8_t>(size);entry[29]=static_cast<uint8_t>(size>>8U);entry[30]=static_cast<uint8_t>(size>>16U);entry[31]=static_cast<uint8_t>(size>>24U);
   if(!write_sector(dir_sector,directory)){if(new_first!=0U)(void)free_chain(new_first);return false;}
-  if(old_first>=2U)(void)free_chain(old_first);
-  return true;
+  // Preserve the old chain until the replacement directory entry is durable.
+  if(!sosos::storage::flush(device_))return false;
+  if(old_first>=2U&&!free_chain(old_first))return false;
+  return sosos::storage::flush(device_);
  }
 private:
  bool resolve_directory(const char* path,uint32_t* output) const noexcept {
   if(!mounted_||path==nullptr||path[0]!='/'||output==nullptr)return false;
+  uint32_t length=0U;while(length<256U&&path[length]!='\0')++length;
+  if(length==256U)return false;
   uint32_t pos=1U,directory=geometry_.root_cluster;
-  while(path[pos]!='\0'){
-   while(path[pos]=='/')++pos;if(path[pos]=='\0')break;
-   const uint32_t begin=pos;while(path[pos]!='\0'&&path[pos]!='/')++pos;
+  while(pos<length){
+   while(pos<length&&path[pos]=='/')++pos;if(pos==length)break;
+   const uint32_t begin=pos;while(pos<length&&path[pos]!='/')++pos;
    char name[11U];if(!short_name(path+begin,pos-begin,name))return false;
    uint32_t found=0U,size=0U;uint8_t attributes=0U;
    if(!find_entry_in_directory(directory,name,&found,&size,nullptr,nullptr,&attributes)||(attributes&0x10U)==0U)return false;
@@ -387,7 +398,7 @@ private:
  }
  bool resolve_parent(const char* path,uint32_t* parent,char name[11U]) const noexcept {
   if(!mounted_||path==nullptr||path[0]!='/'||parent==nullptr||name==nullptr)return false;
-  uint32_t length=0U;while(path[length]!='\0'&&length<256U)++length;
+  uint32_t length=0U;while(length<256U&&path[length]!='\0')++length;
   if(length==0U||length>=256U||path[length-1U]=='/')return false;
   uint32_t split=length;while(split>0U&&path[split-1U]!='/')--split;
   if(!short_name(path+split,length-split,name))return false;
@@ -395,9 +406,28 @@ private:
   char parent_path[256U];for(uint32_t i=0U;i<split;++i)parent_path[i]=path[i];parent_path[split-1U]='\0';
   return resolve_directory(parent_path,parent);
  }
- bool entry_exists(uint32_t directory,const char name[11U]) const noexcept {
-  uint32_t first=0U,size=0U;uint8_t attributes=0U;
-  return find_entry_in_directory(directory,name,&first,&size,nullptr,nullptr,&attributes);
+ bool entry_exists(uint32_t directory,const char name[11U],bool* exists) const noexcept {
+  if(name==nullptr||exists==nullptr)return false;
+  *exists=false;uint32_t cluster=directory;
+  for(uint32_t visited=0U;visited<geometry_.cluster_count;++visited){
+   uint32_t lba=0U;if(!cluster_lba(geometry_,cluster,&lba))return false;
+   for(uint32_t sector_index=0U;sector_index<geometry_.sectors_per_cluster;++sector_index){
+    uint8_t sector[kSectorBytes];if(!read_sector(device_,geometry_,lba+sector_index,sector))return false;
+    for(uint32_t offset=0U;offset<kSectorBytes;offset+=32U){
+     const uint8_t* entry=sector+offset;
+     if(entry[0]==0U)return true;
+     if(entry[0]==0xE5U||entry[11]==0x0FU||(entry[11]&0x08U)!=0U)continue;
+     bool match=true;
+     for(uint32_t i=0U;i<11U;++i)if(entry[i]!=static_cast<uint8_t>(name[i]))match=false;
+     if(match){*exists=true;return true;}
+    }
+   }
+   uint32_t following=0U;if(!read_fat_entry(cluster,&following))return false;
+   if(following>=0x0FFFFFF8U)return true;
+   if(!valid_next_cluster(geometry_,following))return false;
+   cluster=following;
+  }
+  return false;
  }
  bool find_free_slot(uint32_t directory,uint32_t* sector_out,uint32_t* offset_out) const noexcept {
   if(sector_out==nullptr||offset_out==nullptr)return false;uint32_t cluster=directory;
@@ -425,19 +455,41 @@ private:
   return write_sector(sector,data);
  }
  bool create_entry(const char* path,uint8_t attributes) noexcept {
-  uint32_t parent=0U;char name[11U];
-  if(!resolve_parent(path,&parent,name)||entry_exists(parent,name))return false;
+  uint32_t parent=0U;char name[11U];bool exists=false;
+  if(!resolve_parent(path,&parent,name)||!entry_exists(parent,name,&exists)||exists)return false;
   return insert_directory_entry(parent,name,attributes,0U,0U)&&sosos::storage::flush(device_);
+ }
+ bool directory_empty(const char* path,bool* empty) const noexcept {
+  if(empty==nullptr)return false;
+  uint32_t directory=0U;if(!resolve_directory(path,&directory))return false;
+  uint32_t cluster=directory;
+  for(uint32_t visited=0U;visited<geometry_.cluster_count;++visited){
+   uint32_t lba=0U;if(!cluster_lba(geometry_,cluster,&lba))return false;
+   for(uint32_t sector_index=0U;sector_index<geometry_.sectors_per_cluster;++sector_index){
+    uint8_t sector[kSectorBytes];if(!read_sector(device_,geometry_,lba+sector_index,sector))return false;
+    for(uint32_t off=0U;off<kSectorBytes;off+=32U){
+     const uint8_t* entry=sector+off;
+     if(entry[0]==0U){*empty=true;return true;}
+     if(entry[0]==0xE5U||entry[11]==0x0FU||(entry[11]&0x08U)!=0U||entry[0]=='.')continue;
+     *empty=false;return true;
+    }
+   }
+   uint32_t following=0U;if(!read_fat_entry(cluster,&following))return false;
+   if(following>=0x0FFFFFF8U){*empty=true;return true;}
+   if(!valid_next_cluster(geometry_,following))return false;
+   cluster=following;
+  }
+  return false;
  }
  bool remove_entry(const char* path,bool directory_required) noexcept {
   uint32_t first=0U,size=0U,sector=0U,offset=0U,parent=0U;char name[11U];uint8_t attributes=0U;
   if(!resolve_parent(path,&parent,name)||!find_entry_in_directory(parent,name,&first,&size,&sector,&offset,&attributes))return false;
   const bool is_directory=(attributes&0x10U)!=0U;if(is_directory!=directory_required)return false;
   if(is_directory){
-   DirectoryEntry child{};if(list_directory(path,0U,&child))return false;
+   bool empty=false;if(!directory_empty(path,&empty)||!empty)return false;
   }
   uint8_t data[kSectorBytes];if(!read_sector(device_,geometry_,sector,data))return false;
-  data[offset]=0xE5U;if(!write_sector(sector,data))return false;
+  data[offset]=0xE5U;if(!write_sector(sector,data)||!sosos::storage::flush(device_))return false;
   if(first>=2U&&!free_chain(first))return false;
   return sosos::storage::flush(device_);
  }

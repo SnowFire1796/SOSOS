@@ -81,3 +81,20 @@ A bounded small-object layer is now implemented on top of the buddy arena. The h
 - Updated the README syscall inventory to match the 12 syscall numbers in `user_abi.hpp` and the detailed `docs/USER_ABI.md` contract.
 - Replaced the stale pre-CI validation warning with a precise statement that the recorded successful workflow covers only the BIOS x86-64 path.
 - Updated the final-validation commit and workflow references to the branch head and run verified at this review snapshot. Future commits must update this record rather than treating it as validation of later code.
+
+
+## M21 follow-up — 2026-12-05
+
+The later M21 branch adds Ring 3 Display/Input/Font services, native SOS image loading, persistent accounts, and shared memory. The older capacity figures and syscall inventory above describe the 2026-11-29 snapshot and must not be read as current values.
+
+### New controls reviewed
+
+- Shared-memory pin/unpin records active readers by process ID. Owner revocation is rejected while any pin remains. Process exit cleanup drops that process's pins and grants; owner cleanup retries revocation if another process still holds a pin.
+- QEMU acceptance exercises a child pin, denied owner revocation while pinned, child unpin/exit, and successful owner revocation afterward.
+- Account password verification uses Argon2id with bounded caller-owned scratch memory. The persistent account database checksum is only accidental-corruption detection, not cryptographic authenticity. This remains a **High release blocker** for a physical-attacker threat model: offline modification of account roles/permissions followed by checksum recomputation is not prevented. Do not claim tamper-resistant account storage until a hardware-backed or otherwise independently protected root of trust (for example, verified boot plus a protected signing/MAC key) exists.
+- Session locking now suspends account-owned scheduler tasks and preserves blocked/wakeup state. The supervisor-only session controller remains runnable to present the lock screen.
+- The Font Service's shared glyph cache is mapped read-only by Display and pinned around each glyph read; release messages return cache slots to the bounded allocator.
+
+### Remaining release blockers
+
+The project remains single-core and fixed-capacity. It has no SMP locks/TLB shootdown, memory/CPU quotas, signed executable chain, Secure Boot, robust FAT32 power-loss transactions, failed-login throttling, account recovery/reset, full Unicode UAX #9 data/conformance, full OpenType Arabic shaping, a general-purpose Unicode font stack, or screen-reader integration. Shared-memory pins protect lifetime but are not a general-purpose lock for mutable shared buffers. A formal security certification is not claimed.

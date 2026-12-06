@@ -4,8 +4,10 @@
 #include "sosos/kernel.hpp"
 #include "sosos/user_abi.hpp"
 #include "sosos/vmm_paging.hpp"
+#include "sosos/sos_image.hpp"
 namespace sosos {
 namespace {
+constexpr uint64_t kTestSosDataAddress=64ULL*1024ULL*1024ULL*1024ULL+32ULL*1024ULL*1024ULL;
 void emit8(uint8_t* code,uint32_t& size,uint8_t value) noexcept { code[size++]=value; }
 void emit32(uint8_t* code,uint32_t& size,uint32_t value) noexcept {
  for(uint32_t i=0U;i<4U;++i) emit8(code,size,static_cast<uint8_t>(value>>(i*8U)));
@@ -92,7 +94,7 @@ uint32_t build_parent_orphan(uint8_t* code,uint32_t child_size) noexcept {
  mov_rdi(code,n,kUserCodeAddress+128U);mov_rsi(code,n,child_size);
  mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::ProcessSpawn));
  emit8(code,n,0xCDU);emit8(code,n,0x80U);
- emit8(code,n,0x48U);emit8(code,n,0xA3U);emit64(code,n,kUserDataAddress);
+ emit8(code,n,0x48U);emit8(code,n,0xA3U);emit64(code,n,kTestSosDataAddress);
  mov_rax(code,n,static_cast<uint32_t>(user_abi::Syscall::Exit));mov_rdi(code,n,0U);
  emit8(code,n,0xCDU);emit8(code,n,0x80U);emit8(code,n,0x0FU);emit8(code,n,0x0BU);
  return n;
@@ -284,37 +286,83 @@ bool user_process_ipc_self_test() noexcept {
  if(!ipc::close_endpoint(burst_endpoint))return false;
  serial_write("SOSOS: PASS: blocking IPC send backpressure and wakeup\n");
 
- // A user parent spawns a child, blocks in WaitProcess, then reaps it.
- uint8_t parent_image[256],child_image[32];
+ // Exercise ProcessSpawn from a real supervisor identity. The earlier raw
+ // kernel-created fixture had no LaunchApps permission, so the syscall
+ // correctly rejected its child request and the test accidentally reported
+ // that authorization denial as a WaitProcess failure.
+ uint8_t parent_code[256]{},child_image[32]{},parent_image[320]{};
  const uint32_t child_size=build_child_exit(child_image,42U);
- const uint32_t parent_code_size=build_parent_waiter(parent_image,child_size);
- for(uint32_t i=0U;i<child_size;++i)parent_image[128U+i]=child_image[i];
- const ProcessHandle parent_handle=process_spawn(parent_image,128U+child_size,false,false);
- if(parent_handle==0U){serial_write("SOSOS: FAIL parent spawn failed\n");return false;}
+ const uint32_t parent_code_size=build_parent_waiter(parent_code,child_size);
+ if(parent_code_size>128U){serial_write("SOSOS: FAIL parent test stub overlaps child image\n");return false;}
+ for(uint32_t i=0U;i<child_size;++i)parent_code[128U+i]=child_image[i];
+ sos_image::Header parent_header{};
+ for(uint32_t i=0U;i<sizeof(sos_image::kMagic);++i)
+  parent_header.magic[i]=sos_image::kMagic[i];
+ parent_header.version=sos_image::kVersion;
+ parent_header.header_size=static_cast<uint16_t>(sizeof(sos_image::Header));
+ parent_header.machine=sos_image::kMachineX86_64;
+ parent_header.abi_version=sos_image::kAbiVersion;
+ const uint32_t parent_text_size=128U+child_size;
+ parent_header.image_size=static_cast<uint32_t>(sizeof(sos_image::Header))+parent_text_size;
+ parent_header.entry_offset=0U;
+ parent_header.text_offset=static_cast<uint32_t>(sizeof(sos_image::Header));
+ parent_header.text_size=parent_text_size;
+ parent_header.stack_pages=2U;
+ const auto* header_bytes=reinterpret_cast<const uint8_t*>(&parent_header);
+ for(uint32_t i=0U;i<sizeof(parent_header);++i)parent_image[i]=header_bytes[i];
+ for(uint32_t i=0U;i<parent_text_size;++i)
+  parent_image[sizeof(parent_header)+i]=parent_code[i];
+ const uint64_t parent_image_size=sizeof(parent_header)+parent_text_size;
+ const ProcessHandle parent_handle=process_spawn_supervisor_sos(
+     parent_image,parent_image_size,nullptr,0U,nullptr,0U);
+ if(parent_handle==0U){serial_write("SOSOS: FAIL supervisor parent spawn failed\n");return false;}
+ const uint32_t parent_pid=process_id(parent_handle);
+ if(parent_pid==0U||!process_has_identity_permission(
+      parent_pid,parent_pid,kIdentityPermissionLaunchApps)){
+  serial_write("SOSOS: FAIL supervisor LaunchApps permission missing\n");return false;
+ }
  scheduler_start();
  int64_t parent_exit=0;
  if(!process_is_exited(parent_handle)){serial_write("SOSOS: FAIL parent did not exit\n");return false;}
  if(!process_exit_code(parent_handle,&parent_exit)){serial_write("SOSOS: FAIL parent exit code unavailable\n");return false;}
  if(parent_exit!=0){serial_write("SOSOS: FAIL parent exit code=");serial_write_hex(static_cast<uint64_t>(parent_exit));serial_write("\n");return false;}
  if(!process_reap(parent_handle,0U,&parent_exit)){serial_write("SOSOS: FAIL parent reap failed\n");return false;}
- (void)parent_code_size;
  serial_write("SOSOS: PASS: ProcessSpawn, blocking WaitProcess, and ReapProcess\n");
 
  // If a parent exits without reaping its child, destroying the parent must
  // transfer the child's wait/reap authority to kernel PID 0.
- uint8_t orphan_parent_image[256],orphan_child_image[32];
- for(uint32_t i=0U;i<256U;++i)orphan_parent_image[i]=0U;
+ uint8_t orphan_parent_code[256]{},orphan_child_image[32]{},orphan_parent_image[320]{};
  const uint32_t orphan_child_size=build_child_exit(orphan_child_image,42U);
- const uint32_t orphan_parent_size=build_parent_orphan(orphan_parent_image,orphan_child_size);
+ const uint32_t orphan_parent_size=build_parent_orphan(orphan_parent_code,orphan_child_size);
  if(orphan_parent_size==0U||orphan_parent_size>128U)return false;
- for(uint32_t i=0U;i<orphan_child_size;++i)orphan_parent_image[128U+i]=orphan_child_image[i];
- const ProcessHandle orphan_parent=process_spawn(orphan_parent_image,128U+orphan_child_size,false,false);
+ for(uint32_t i=0U;i<orphan_child_size;++i)orphan_parent_code[128U+i]=orphan_child_image[i];
+ const uint32_t orphan_text_size=128U+orphan_child_size;
+ sos_image::Header orphan_header{};
+ for(uint32_t i=0U;i<sizeof(sos_image::kMagic);++i)
+  orphan_header.magic[i]=sos_image::kMagic[i];
+ orphan_header.version=sos_image::kVersion;
+ orphan_header.header_size=static_cast<uint16_t>(sizeof(sos_image::Header));
+ orphan_header.machine=sos_image::kMachineX86_64;
+ orphan_header.abi_version=sos_image::kAbiVersion;
+ orphan_header.image_size=static_cast<uint32_t>(sizeof(sos_image::Header))+orphan_text_size;
+ orphan_header.entry_offset=0U;
+ orphan_header.text_offset=static_cast<uint32_t>(sizeof(sos_image::Header));
+ orphan_header.text_size=orphan_text_size;
+ orphan_header.bss_size=sizeof(uint64_t);
+ orphan_header.stack_pages=2U;
+ const auto* orphan_header_bytes=reinterpret_cast<const uint8_t*>(&orphan_header);
+ for(uint32_t i=0U;i<sizeof(orphan_header);++i)orphan_parent_image[i]=orphan_header_bytes[i];
+ for(uint32_t i=0U;i<orphan_text_size;++i)
+  orphan_parent_image[sizeof(orphan_header)+i]=orphan_parent_code[i];
+ const uint64_t orphan_image_size=sizeof(orphan_header)+orphan_text_size;
+ const ProcessHandle orphan_parent=process_spawn_supervisor_sos(
+     orphan_parent_image,orphan_image_size,nullptr,0U,nullptr,0U);
  if(orphan_parent==0U)return false;
  scheduler_start();
  uint64_t orphan_child_raw=0U;
  int64_t orphan_parent_exit=0,orphan_child_exit=0;
  if(!process_exit_code(orphan_parent,&orphan_parent_exit)||orphan_parent_exit!=0||
-    !process_read_memory(orphan_parent,&orphan_child_raw,kUserDataAddress,sizeof(orphan_child_raw))||
+    !process_read_memory(orphan_parent,&orphan_child_raw,kTestSosDataAddress,sizeof(orphan_child_raw))||
     orphan_child_raw==0U||!process_reap(orphan_parent,0U,&orphan_parent_exit))return false;
  const ProcessHandle orphan_child=orphan_child_raw;
  if(!process_exit_code(orphan_child,&orphan_child_exit)||orphan_child_exit!=42||
@@ -340,15 +388,17 @@ bool user_process_ipc_self_test() noexcept {
  serial_write("SOSOS: PASS: transfer-authorized IPC grant revocation and denial\n");
  // Re-grant explicitly so the following quota test starts with one occupied slot.
  if(!ipc::grant(endpoint2,cap_target_pid,ipc::Send))return false;
- const uint64_t quota_a=ipc::create_endpoint(),quota_b=ipc::create_endpoint(),quota_c=ipc::create_endpoint(),quota_d=ipc::create_endpoint();
- if(quota_a==0U||quota_b==0U||quota_c==0U||quota_d==0U||
-    !ipc::grant(quota_a,cap_target_pid,ipc::Send)||
-    !ipc::grant(quota_b,cap_target_pid,ipc::Send)||
-    !ipc::grant(quota_c,cap_target_pid,ipc::Send)||
-    ipc::grant(quota_d,cap_target_pid,ipc::Send))return false;
- if(!process_destroy(cap_source)||!process_destroy(cap_target)||
-    !ipc::close_endpoint(quota_a)||!ipc::close_endpoint(quota_b)||
-    !ipc::close_endpoint(quota_c)||!ipc::close_endpoint(quota_d))return false;
+ constexpr uint32_t kGrantQuotaTest=64U;
+ uint64_t quota_endpoints[kGrantQuotaTest]{};
+ for(uint32_t index=0U;index<kGrantQuotaTest;++index){
+  quota_endpoints[index]=ipc::create_endpoint();
+  if(quota_endpoints[index]==0U)return false;
+  const bool granted=ipc::grant(quota_endpoints[index],cap_target_pid,ipc::Send);
+  if(granted!=(index+1U<kGrantQuotaTest))return false;
+ }
+ if(!process_destroy(cap_source)||!process_destroy(cap_target))return false;
+ for(uint32_t index=0U;index<kGrantQuotaTest;++index)
+  if(!ipc::close_endpoint(quota_endpoints[index]))return false;
  serial_write("SOSOS: PASS: attenuated capability transfer and per-process grant quota\n");
 
 

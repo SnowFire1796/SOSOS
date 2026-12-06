@@ -3,6 +3,7 @@ name: SOSOS BIOS kernel build and boot test
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -10,38 +11,116 @@ permissions:
 jobs:
   x86_64-bios:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    env:
+      CLANG: clang-21
+      CLANGXX: clang++-21
+      LD_LLD: ld.lld-21
+      OBJCOPY: llvm-objcopy-21
+      OBJDUMP: llvm-objdump-21
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Install build and emulator tools
+      - name: Install LLVM 21, build tools, and emulator
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang lld llvm binutils make python3 qemu-system-x86
+          sudo apt-get install -y wget lsb-release software-properties-common binutils make python3 qemu-system-x86
+          wget -q https://apt.llvm.org/llvm.sh
+          chmod +x llvm.sh
+          sudo ./llvm.sh 21
+          sudo apt-get install -y clang-21 lld-21 llvm-21
 
       - name: Build BIOS disk image
-        run: make clean all
+        run: |
+          set -o pipefail
+          make clean all 2>&1 | tee ci-build.log
 
       - name: Capture kernel and user-space symbol diagnostics
         if: always()
         run: |
           if [ -f build/sosos-kernel.elf ]; then
-            llvm-addr2line -e build/sosos-kernel.elf -f -C 0x1093a3 || true
-            llvm-objdump -d --start-address=0x109300 --stop-address=0x109420 build/sosos-kernel.elf || true
+            llvm-addr2line-21 -e build/sosos-kernel.elf -f -C 0x1093a3 || true
+            llvm-objdump-21 -d --start-address=0x109300 --stop-address=0x109420 build/sosos-kernel.elf || true
           fi
-          for image in build/init.elf build/console.elf build/input.elf; do
+          for image in build/init.elf build/console.elf build/input.elf build/display.elf; do
             if [ -f "$image" ]; then
               echo "=== $image ==="
-              llvm-objdump -d "$image" || true
+              llvm-objdump-21 -d "$image" || true
             fi
           done
 
       - name: Run static image and unit tests
-        run: make test-static
+        run: |
+          set -o pipefail
+          make test-static 2>&1 | tee ci-static.log
 
       - name: Boot image in QEMU and verify serial diagnostics
-        run: make test-qemu
+        run: |
+          set -o pipefail
+          make test-qemu 2>&1 | tee ci-qemu.log
+
+      - name: Convert QEMU framebuffer screenshot to PNG
+        if: always()
+        run: |
+          if [ -s build/sosos.ppm ]; then
+            python3 - <<'PY'
+          import struct
+          import zlib
+          from pathlib import Path
+
+          source = Path("build/sosos.ppm").read_bytes()
+          offset = 0
+
+          def next_token():
+              global offset
+              while offset < len(source):
+                  if source[offset] in b" \t\r\n":
+                      offset += 1
+                  elif source[offset] == ord("#"):
+                      end = source.find(b"\n", offset)
+                      if end < 0:
+                          raise SystemExit("invalid PPM: unterminated comment")
+                      offset = end + 1
+                  else:
+                      break
+              start = offset
+              while offset < len(source) and source[offset] not in b" \t\r\n#":
+                  offset += 1
+              if start == offset:
+                  raise SystemExit("invalid PPM header")
+              return source[start:offset]
+
+          if next_token() != b"P6":
+              raise SystemExit("expected binary PPM (P6)")
+          width = int(next_token())
+          height = int(next_token())
+          if next_token() != b"255":
+              raise SystemExit("expected 8-bit PPM")
+          if source[offset:offset + 2] == b"\r\n":
+              offset += 2
+          else:
+              offset += 1
+          pixels = source[offset:]
+          stride = width * 3
+          if width < 800 or height < 600 or len(pixels) != stride * height:
+              raise SystemExit("invalid framebuffer pixel data")
+
+          def chunk(kind, payload):
+              body = kind + payload
+              return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
+
+          rows = b"".join(b"\0" + pixels[y * stride:(y + 1) * stride] for y in range(height))
+          png = (b"\x89PNG\r\n\x1a\n"
+                 + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                 + chunk(b"IDAT", zlib.compress(rows, 6))
+                 + chunk(b"IEND", b""))
+          Path("build/sosos.png").write_bytes(png)
+          print(f"Saved real QEMU framebuffer screenshot: {width}x{height} -> build/sosos.png")
+          PY
+          else
+            echo "No QEMU framebuffer screenshot was produced; skipping PNG conversion."
+          fi
 
       - name: Preserve image and serial and QEMU debug logs
         if: always()
@@ -57,9 +136,18 @@ jobs:
             build/console.sos
             build/input.elf
             build/input.sos
+            build/display.elf
+            build/display.sos
+            build/font.elf
+            build/font.sos
             build/filesystem.elf
             build/filesystem.sos
             build/storage.img
             build/serial.log
+            build/sosos.ppm
+            build/sosos.png
             build/qemu-debug.log
+            ci-build.log
+            ci-static.log
+            ci-qemu.log
           if-no-files-found: ignore

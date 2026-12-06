@@ -3,6 +3,13 @@
 #include "sosos/service_registry.hpp"
 #include "sosos/file_client.hpp"
 #include "sosos/sos_image.hpp"
+#include "sosos/vmm_paging.hpp"
+#include "sosos/account_store.hpp"
+#include "sosos/login_throttle.hpp"
+#include "sosos/argon2_verify.hpp"
+#include "sosos/desktop_protocol.hpp"
+#include "sosos/session.hpp"
+#include "sosos/vfs.hpp"
 #include <stdint.h>
 extern "C" const uint8_t sosos_console_service_start[];
 extern "C" const uint8_t sosos_console_service_end[];
@@ -10,6 +17,10 @@ extern "C" const uint8_t sosos_filesystem_service_start[];
 extern "C" const uint8_t sosos_filesystem_service_end[];
 extern "C" const uint8_t sosos_input_service_start[];
 extern "C" const uint8_t sosos_input_service_end[];
+extern "C" const uint8_t sosos_display_service_start[];
+extern "C" const uint8_t sosos_display_service_end[];
+extern "C" const uint8_t sosos_font_service_start[];
+extern "C" const uint8_t sosos_font_service_end[];
 namespace {
 void write_status(const char* text) noexcept;
 void write_number(int64_t value) noexcept;
@@ -17,8 +28,17 @@ void delay(uint32_t iterations) noexcept;
 constexpr uint8_t kSendRight=1U;
 constexpr uint8_t kReceiveRight=2U;
 struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;uint16_t service_id; };
-uint8_t sample_image[4096U];
+uint8_t sample_image[32768U];
 uint32_t sample_image_size=0U;
+sosos::identity::AccountDatabase g_account_database{};
+sosos::identity::LoginThrottle g_login_throttle{};
+sosos::identity::Session g_session{};
+sosos::identity::AccountRecord g_session_account{};
+uint64_t g_next_session_id=1U,g_session_tick=0U;
+constexpr uint64_t kAuthScratchBase=64ULL*1024ULL*1024ULL*1024ULL+256ULL*1024ULL*1024ULL;
+constexpr uint32_t kAuthScratchPages=6144U;
+constexpr uint64_t kAuthScratchBytes=24ULL*1024ULL*1024ULL;
+uint64_t g_auth_scratch_handle=0U;
 uint32_t decimal(char* output,uint64_t value) noexcept {
  char reverse[24];uint32_t count=0U;
  do{reverse[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<24U);
@@ -29,16 +49,17 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
                    const char* name,const char* environment,uint16_t service_id,uint64_t manager_endpoint,
                    uint64_t request_endpoint,uint8_t request_rights,
                    uint64_t response_endpoint,uint8_t response_rights,
-                   sosos::services::Registry* registry,uint64_t extra_endpoint=0U,uint8_t extra_rights=0U) noexcept {
+                   sosos::services::Registry* registry,uint64_t extra_endpoint=0U,uint8_t extra_rights=0U,
+                   uint32_t extra_pid=0U) noexcept {
  if(instance==nullptr||image==nullptr||image_size==0U||name==nullptr||environment==nullptr||registry==nullptr||manager_endpoint==0U)return false;
- char manager_text[24],request_text[24],response_text[24],extra_text[24];
+ char manager_text[24],request_text[24],response_text[24],extra_text[24],extra_pid_text[24];
  (void)decimal(manager_text,manager_endpoint);
  (void)decimal(request_text,request_endpoint);
  (void)decimal(response_text,response_endpoint);
- (void)decimal(extra_text,extra_endpoint);
- const char* arguments[5]={name,manager_text,request_text,response_text,extra_text};
+ (void)decimal(extra_text,extra_endpoint);(void)decimal(extra_pid_text,extra_pid);
+ const char* arguments[6]={name,manager_text,request_text,response_text,extra_text,extra_pid_text};
  const char* envp[1]={environment};
- const auto child=sosos::user::spawn_sos(image,image_size,arguments,5U,envp,1U);
+ const auto child=sosos::user::spawn_sos(image,image_size,arguments,6U,envp,1U);
  if(!child.ok()){write_status("SOSOS: FAIL: service spawn\n");return false;}
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX){
@@ -52,6 +73,12 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
   write_status("SOSOS: FAIL: input keyboard capability grant\n");return false;
  }
+ if(service_id==static_cast<uint16_t>(sosos::service::Service::Display)&&
+    !sosos::user::display_grant(static_cast<uint64_t>(child.value)).ok()){
+  (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
+  write_status("SOSOS: FAIL: display capability grant\n");return false;
+ }
  if(service_id==static_cast<uint16_t>(sosos::service::Service::FileSystem)&&
     !sosos::user::storage_grant(static_cast<uint64_t>(child.value)).ok()){
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
@@ -61,7 +88,7 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  if(!sosos::user::ipc_transfer(manager_endpoint,pid,kSendRight).ok()||
     (request_endpoint!=0U&&!sosos::user::ipc_transfer(request_endpoint,pid,request_rights).ok())||
     (response_endpoint!=0U&&!sosos::user::ipc_transfer(response_endpoint,pid,response_rights).ok())||
-    (extra_endpoint!=0U&&!sosos::user::ipc_transfer(extra_endpoint,pid,extra_rights).ok())){
+    (extra_endpoint!=0U&&extra_rights!=0U&&!sosos::user::ipc_transfer(extra_endpoint,pid,extra_rights).ok())){
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service capability transfer\n");return false;
  }
@@ -92,6 +119,53 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  instance->handle=child.value;instance->pid=pid;instance->manager_endpoint=manager_endpoint;instance->service_id=service_id;
  return true;
 }
+bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager,
+                             uint32_t display_pid,uint32_t input_pid,
+                             uint64_t display_requests,uint64_t input_control,
+                             uint64_t login_endpoint) noexcept {
+ if(handle==nullptr||process_pid==nullptr||sample_image_size==0U)return false;
+ char display_text[24],input_text[24],display_endpoint_text[24],input_endpoint_text[24],manager_text[24],init_pid_text[24],login_endpoint_text[24];
+ (void)decimal(display_text,display_pid);(void)decimal(input_text,input_pid);
+ (void)decimal(display_endpoint_text,display_requests);(void)decimal(input_endpoint_text,input_control);
+ (void)decimal(manager_text,manager);
+ (void)decimal(login_endpoint_text,login_endpoint);
+ const auto self_id=sosos::user::process_self_id();
+ if(!self_id.ok()||self_id.value<=0||self_id.value>UINT32_MAX)return false;
+ (void)decimal(init_pid_text,static_cast<uint64_t>(self_id.value));
+ const char* arguments[8]={"desktop-client",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,login_endpoint_text,init_pid_text};
+ const auto child=sosos::user::spawn_sos(sample_image,sample_image_size,arguments,8U,nullptr,0U);
+ if(!child.ok())return false;
+ const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
+ if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX)return false;
+ const uint32_t pid=static_cast<uint32_t>(child_id.value);
+ if(!sosos::user::ipc_transfer(display_requests,pid,kSendRight).ok()||
+    !sosos::user::ipc_transfer(input_control,pid,kSendRight).ok()||
+    !sosos::user::ipc_transfer(manager,pid,kSendRight).ok()||
+    !sosos::user::ipc_transfer(login_endpoint,pid,kSendRight).ok()){
+  (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
+ }
+ bool hello_received=false;
+ for(uint32_t attempt=0U;attempt<200000U;++attempt){
+  alignas(8) sosos::service::MessageHeader message{};
+  const auto received=sosos::user::ipc_receive_timed(manager,&message,static_cast<uint32_t>(sizeof(message)),0U);
+  if(received.ok()&&received.value==static_cast<int64_t>(sizeof(message))&&
+     message.version==sosos::service::kProtocolVersion&&
+     message.service==static_cast<uint16_t>(sosos::service::Service::Shell)&&
+     message.operation==static_cast<uint16_t>(sosos::service::Operation::Hello)&&
+     message.request_id==0xD35U){hello_received=true;break;}
+  int64_t exit_code=0;const auto status=sosos::user::process_status(static_cast<uint64_t>(child.value),&exit_code);
+  if(status.ok()&&status.value==1)break;
+  (void)sosos::user::yield();
+ }
+ if(!hello_received){
+  int64_t exit_code=0;const auto status=sosos::user::process_status(static_cast<uint64_t>(child.value),&exit_code);
+  if(status.ok()&&status.value==1){(void)sosos::user::wait_process(static_cast<uint64_t>(child.value));(void)sosos::user::reap_process(static_cast<uint64_t>(child.value));}
+  return false;
+ }
+ if(!sosos::user::ipc_revoke(manager,pid).ok())return false;
+ *handle=child.value;*process_pid=pid;return true;
+}
 bool equal_text(const char* left,const char* right) noexcept {
  if(left==nullptr||right==nullptr)return false;uint32_t i=0U;
  while(left[i]!='\0'&&right[i]!='\0'){if(left[i]!=right[i])return false;++i;}
@@ -100,6 +174,279 @@ bool equal_text(const char* left,const char* right) noexcept {
 bool fs_test_fail(const char* stage) noexcept {
  write_status("SOSOS: FS TEST FAIL: ");write_status(stage);write_status("\n");return false;
 }
+
+bool initialize_authentication_memory() noexcept {
+ const auto created=sosos::user::shared_create(kAuthScratchPages);
+ if(!created.ok()||created.value==0){
+  write_status("SOSOS: WARN: Argon2id shared scratch allocation failed\n");return false;
+ }
+ g_auth_scratch_handle=static_cast<uint64_t>(created.value);
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+ if(!sosos::user::shared_map(g_auth_scratch_handle,0U,kAuthScratchBase,permissions).ok()){
+  write_status("SOSOS: WARN: Argon2id shared scratch mapping failed\n");
+  (void)sosos::user::shared_revoke(g_auth_scratch_handle);g_auth_scratch_handle=0U;return false;
+ }
+ auto* bytes=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(kAuthScratchBase));
+ for(uint64_t i=0U;i<kAuthScratchBytes;++i)bytes[i]=0U;
+ return true;
+}
+struct Argon2VerifyContext { uint8_t* scratch;size_t capacity; };
+bool verify_account_password(void* raw,const uint8_t* password,uint32_t password_bytes,
+                             const char* phc,uint32_t) noexcept {
+ if(raw==nullptr)return false;
+ const auto& context=*static_cast<const Argon2VerifyContext*>(raw);
+ return sosos::identity::argon2id_verify_phc(password,password_bytes,phc,
+  {context.scratch,context.capacity});
+}
+bool persist_account_database(uint64_t requests,uint64_t responses,uint32_t filesystem_pid) noexcept {
+ uint8_t encoded[sosos::identity::kAccountStoreMaxBytes]{};uint32_t bytes=0U;
+ if(!sosos::identity::encode(g_account_database,encoded,sizeof(encoded),&bytes)||bytes==0U)return false;
+ const uint32_t pages=(bytes+4095U)/4096U;
+ const auto created=sosos::user::shared_create(pages);
+ if(!created.ok()||created.value==0)return false;
+ const uint64_t handle=static_cast<uint64_t>(created.value);
+ constexpr uint64_t local_base=64ULL*1024ULL*1024ULL*1024ULL+384ULL*1024ULL*1024ULL;
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+ bool success=false;
+ if(sosos::user::shared_map(handle,0U,local_base,permissions).ok()){
+  auto* destination=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(local_base));
+  for(uint32_t i=0U;i<bytes;++i)destination[i]=encoded[i];
+  if(sosos::user::shared_grant(handle,filesystem_pid).ok()){
+   static uint32_t request_id=0xA000U;
+   sosos::service::filesystem::ReplaceSharedRequest request{};
+   request.header=sosos::service::filesystem::make_header(sosos::service::Operation::ReplaceShared,
+     request_id,sizeof(request)-sizeof(request.header));
+   request.shared_handle=handle;request.bytes=bytes;
+   static constexpr char path[]="/ACCOUNTS.DB";
+   for(uint32_t i=0U;i<sizeof(path);++i)request.path[i]=path[i];
+   if(sosos::user::ipc_send(requests,&request,sizeof(request)).ok()){
+    alignas(8) uint8_t response[64U]{};
+    const auto received=sosos::user::ipc_receive_timed(responses,response,sizeof(response),5000U);
+    if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::service::MessageHeader))){
+     const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(response);
+     success=sosos::service::valid(*header)&&
+      header->service==static_cast<uint16_t>(sosos::service::Service::FileSystem)&&
+      header->operation==static_cast<uint16_t>(sosos::service::Operation::ReplaceShared)&&
+      header->request_id==request_id&&header->status==0&&header->payload_bytes==0U;
+    }
+   }
+   ++request_id;if(request_id==0U)request_id=0xA000U;
+  }
+ }
+ (void)sosos::user::shared_revoke(handle);
+ return success;
+}
+sosos::user_abi::ProcessIdentity identity_for_account(const sosos::identity::AccountRecord& account) noexcept {
+ return {account.id,account.id,account.permissions,static_cast<uint8_t>(account.role),{0U,0U,0U}};
+}
+bool apply_session_identity(const sosos::identity::AccountRecord& account) noexcept {
+ const auto identity=identity_for_account(account);
+ return sosos::user::identity_set_user(account.id,&identity).ok();
+}
+bool begin_or_unlock_session(const sosos::identity::AccountRecord& account,int64_t desktop_handle) noexcept {
+ ++g_session_tick;
+ if(g_session.state==sosos::identity::SessionState::Locked){
+  if(g_session.account_id!=account.id||
+     !sosos::identity::unlock_session(&g_session,true,g_session_tick))return false;
+  g_session_account=account;
+  if(!apply_session_identity(account)){
+   (void)sosos::identity::lock_session(&g_session,g_session_tick);return false;
+  }
+  return true;
+ }
+ if(g_session.state==sosos::identity::SessionState::Active){
+  if(g_session.account_id!=account.id)return false;
+  g_session_account=account;return apply_session_identity(account);
+ }
+ if(g_session.state!=sosos::identity::SessionState::Empty&&
+    g_session.state!=sosos::identity::SessionState::Ended)return false;
+ uint64_t session_id=g_next_session_id++;
+ if(session_id==0U){session_id=g_next_session_id++;if(session_id==0U)return false;}
+ if(!sosos::identity::begin_session(&g_session,account,session_id,true,g_session_tick))return false;
+ g_session_account=account;
+ const sosos::user_abi::ProcessIdentity desktop_identity{
+  account.id,account.id,0U,sosos::user_abi::kIdentityRoleSessionControl,{0U,0U,0U}};
+ if(!sosos::user::identity_set(static_cast<uint64_t>(desktop_handle),&desktop_identity).ok()){
+  (void)sosos::identity::end_session(&g_session,++g_session_tick);g_session_account={};return false;
+ }
+ if(!apply_session_identity(account)){
+  const sosos::user_abi::ProcessIdentity guest{
+   65534U,65534U,0U,3U,{0U,0U,0U}};
+  (void)sosos::user::identity_set_user(account.id,&guest);
+  (void)sosos::user::identity_set(static_cast<uint64_t>(desktop_handle),&guest);
+  (void)sosos::identity::end_session(&g_session,++g_session_tick);
+  g_session_account={};return false;
+ }
+ return true;
+}
+bool lock_active_session() noexcept {
+ if(g_session.state!=sosos::identity::SessionState::Active)return false;
+ ++g_session_tick;
+ if(!sosos::identity::lock_session(&g_session,g_session_tick))return false;
+ const sosos::user_abi::ProcessIdentity locked{
+  g_session_account.id,g_session_account.id,0U,static_cast<uint8_t>(g_session_account.role),{0U,0U,0U}};
+ if(!sosos::user::identity_set_user(g_session.account_id,&locked).ok()){
+  (void)sosos::identity::unlock_session(&g_session,true,++g_session_tick);return false;
+ }
+ return true;
+}
+bool logout_active_session() noexcept {
+ if(g_session.state!=sosos::identity::SessionState::Active&&
+    g_session.state!=sosos::identity::SessionState::Locked)return false;
+ const uint32_t user_id=g_session.account_id;
+ const sosos::user_abi::ProcessIdentity guest{
+  65534U,65534U,0U,3U,{0U,0U,0U}};
+ if(!sosos::user::identity_set_user(user_id,&guest).ok())return false;
+ if(!sosos::identity::end_session(&g_session,++g_session_tick)){
+  const auto previous=identity_for_account(g_session_account);
+  (void)sosos::user::identity_set_user(user_id,&previous);
+  return false;
+ }
+ g_session_account={};return true;
+}
+bool create_standard_account(const sosos::desktop::LoginSecret& secret,uint64_t requests,
+                            uint64_t responses,uint32_t filesystem_pid,
+                            sosos::identity::AccountRecord* created_account) noexcept {
+ if(created_account==nullptr||g_auth_scratch_handle==0U||
+    (g_session.state!=sosos::identity::SessionState::Empty&&g_session.state!=sosos::identity::SessionState::Ended)||
+    secret.password_bytes==0U||secret.password_bytes>sizeof(secret.password)||
+    !sosos::identity::valid_username(secret.username)||
+    sosos::identity::find_username(g_account_database,secret.username)!=nullptr||
+    g_account_database.count>=sosos::identity::kMaxAccounts||
+    g_account_database.next_id==0U)return false;
+ uint8_t salt[16U]{};
+ const auto entropy=sosos::user::entropy_get(salt,sizeof(salt));
+ if(!entropy.ok()||entropy.value!=static_cast<int64_t>(sizeof(salt))){
+  volatile uint8_t* wipe=salt;for(uint32_t i=0U;i<sizeof(salt);++i)wipe[i]=0U;
+  return false;
+ }
+ Argon2VerifyContext context{reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(kAuthScratchBase)),
+                             static_cast<size_t>(kAuthScratchBytes)};
+ char verifier[128U]{};
+ const bool hashed=sosos::identity::argon2id_hash_phc(secret.password,secret.password_bytes,
+  salt,{context.scratch,context.capacity},verifier,sizeof(verifier));
+ volatile uint8_t* salt_wipe=salt;for(uint32_t i=0U;i<sizeof(salt);++i)salt_wipe[i]=0U;
+ if(!hashed)return false;
+ sosos::identity::StoredAccount stored{};
+ stored.account.id=g_account_database.next_id;
+ stored.account.role=sosos::identity::Role::Standard;
+ stored.account.enabled=1U;stored.account.locked=0U;stored.account.reserved=0U;
+ stored.account.permissions=sosos::identity::default_permissions(sosos::identity::Role::Standard);
+ for(uint32_t i=0U;i<sizeof(stored.account.username);++i)stored.account.username[i]=secret.username[i];
+ for(uint32_t i=0U;i<sizeof(stored.verifier_phc);++i)stored.verifier_phc[i]=verifier[i];
+ volatile char* verifier_wipe=verifier;for(uint32_t i=0U;i<sizeof(verifier);++i)verifier_wipe[i]=0;
+ const sosos::identity::AccountDatabase previous=g_account_database;
+ if(!sosos::identity::upsert(&g_account_database,stored))return false;
+ if(!persist_account_database(requests,responses,filesystem_pid)){
+  g_account_database=previous;return false;
+ }
+ *created_account=stored.account;
+ return true;
+}
+void send_login_result(uint64_t endpoint,uint32_t request_id,int32_t status,uint16_t operation) noexcept {
+ if(endpoint==0U)return;
+ const sosos::desktop::LoginResult response{
+  {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
+   operation,request_id,
+   static_cast<uint32_t>(sizeof(sosos::desktop::LoginResult)-sizeof(sosos::service::MessageHeader)),status},
+  status,0U};
+ (void)sosos::user::ipc_send(endpoint,&response,static_cast<uint32_t>(sizeof(response)));
+}
+bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop_handle,
+                          uint64_t fs_requests,uint64_t fs_responses,uint32_t filesystem_pid) noexcept {
+ alignas(8) uint8_t packet[64U]{};
+ uint32_t sender_pid=0U;
+ const auto received=sosos::user::ipc_receive_from(manager,packet,sizeof(packet),&sender_pid,0U);
+ if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))return false;
+ const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
+ const bool create_mode=header->operation==static_cast<uint16_t>(sosos::service::Operation::AccountCreate);
+ const bool lock_request=header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionLock);
+ const bool logout_request=header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionLogout);
+ const uint16_t response_operation=static_cast<uint16_t>(
+  lock_request||logout_request?sosos::service::Operation::SessionResult:
+  (create_mode?sosos::service::Operation::AccountCreateResult:sosos::service::Operation::LoginResult));
+ if(header->version!=sosos::service::kProtocolVersion||header->status!=0||header->request_id==0U||
+    header->service!=static_cast<uint16_t>(sosos::service::Service::Shell)||
+    (header->operation!=static_cast<uint16_t>(sosos::service::Operation::LoginSubmit)&&
+     header->operation!=static_cast<uint16_t>(sosos::service::Operation::AccountCreate)&&
+     !lock_request&&!logout_request))return false;
+ if(lock_request||logout_request){
+  if(header->payload_bytes!=sizeof(sosos::desktop::SessionControlPayload)||
+     received.value!=static_cast<int64_t>(sizeof(sosos::service::MessageHeader)+sizeof(sosos::desktop::SessionControlPayload)))
+   return false;
+  sosos::desktop::SessionControlPayload control{};
+  const auto* control_bytes=packet+sizeof(sosos::service::MessageHeader);
+  for(uint32_t i=0U;i<sizeof(control);++i)reinterpret_cast<uint8_t*>(&control)[i]=control_bytes[i];
+  const uint64_t response_endpoint=static_cast<uint64_t>(control.response_endpoint_low)|
+   (static_cast<uint64_t>(control.response_endpoint_high)<<32U);
+  if(sender_pid==0U||sender_pid!=expected_pid||response_endpoint==0U){
+   send_login_result(response_endpoint,header->request_id,-1,response_operation);return true;
+  }
+  const bool changed=lock_request?lock_active_session():logout_active_session();
+  send_login_result(response_endpoint,header->request_id,changed?0:-1,response_operation);
+  return true;
+ }
+ if(header->payload_bytes!=sizeof(sosos::desktop::LoginSubmitPayload)||
+    received.value!=static_cast<int64_t>(sizeof(sosos::service::MessageHeader)+sizeof(sosos::desktop::LoginSubmitPayload)))
+  return false;
+ sosos::desktop::LoginSubmitPayload request{};
+ const auto* payload=packet+sizeof(sosos::service::MessageHeader);
+ for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=payload[i];
+ const uint64_t shared_handle=static_cast<uint64_t>(request.shared_handle_low)|
+  (static_cast<uint64_t>(request.shared_handle_high)<<32U);
+ const uint64_t response_endpoint=static_cast<uint64_t>(request.response_endpoint_low)|
+  (static_cast<uint64_t>(request.response_endpoint_high)<<32U);
+ if(sender_pid==0U||sender_pid!=expected_pid||shared_handle==0U||response_endpoint==0U){
+  send_login_result(response_endpoint,header->request_id,-1,response_operation);return true;
+ }
+ sosos::user_abi::SharedInfo shared{};
+ constexpr uint64_t input_base=64ULL*1024ULL*1024ULL*1024ULL+192ULL*1024ULL*1024ULL;
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+ if(!sosos::user::shared_info(shared_handle,&shared).ok()||
+    shared.owner_pid!=sender_pid||shared.page_count!=1U||shared.mapping_base!=0U||
+    static_cast<uint64_t>(shared.page_count)*4096ULL<sizeof(sosos::desktop::LoginSecret)||
+    !sosos::user::shared_map(shared_handle,0U,input_base,permissions).ok()||
+    !sosos::user::shared_info(shared_handle,&shared).ok()||
+    shared.owner_pid!=sender_pid||shared.page_count!=1U||shared.mapping_base!=input_base){
+  send_login_result(response_endpoint,header->request_id,-1,response_operation);return true;
+ }
+ sosos::desktop::LoginSecret secret{};
+ const auto* source=reinterpret_cast<const volatile uint8_t*>(static_cast<uintptr_t>(input_base));
+ auto* destination=reinterpret_cast<uint8_t*>(&secret);
+ for(uint32_t i=0U;i<sizeof(secret);++i)destination[i]=source[i];
+ auto* wipe=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(input_base));
+ for(uint32_t i=0U;i<sizeof(secret);++i)wipe[i]=0U;
+ const uint32_t username_bytes=sosos::identity::string_length(secret.username,sizeof(secret.username));
+ bool authenticated=false;
+ sosos::identity::AccountRecord account{};
+ if(secret.magic==sosos::desktop::kLoginSecretMagic&&
+    secret.version==sosos::desktop::kLoginSecretVersion&&secret.reserved==0U&&
+    secret.password_bytes>0U&&secret.password_bytes<=sizeof(secret.password)&&
+    username_bytes<sizeof(secret.username)&&
+    sosos::identity::valid_username(secret.username)&&g_auth_scratch_handle!=0U){
+  Argon2VerifyContext context{reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(kAuthScratchBase)),
+                              static_cast<size_t>(kAuthScratchBytes)};
+  if(create_mode)
+   authenticated=create_standard_account(secret,fs_requests,fs_responses,filesystem_pid,&account);
+  else
+   authenticated=sosos::identity::authenticate(g_account_database,secret.username,
+    secret.password,secret.password_bytes,verify_account_password,&context,&account);
+ }
+ volatile uint8_t* password=secret.password;
+ for(uint32_t i=0U;i<sizeof(secret.password);++i)password[i]=0U;
+ if(authenticated)
+  authenticated=begin_or_unlock_session(account,desktop_handle);
+ if(!create_mode){
+  if(authenticated)sosos::identity::record_login_success(&g_login_throttle);
+  else{
+   const uint32_t penalty=sosos::identity::record_login_failure(&g_login_throttle);
+   for(uint32_t i=0U;i<penalty;++i)(void)sosos::user::yield();
+  }
+ }
+ send_login_result(response_endpoint,header->request_id,authenticated?0:-1,response_operation);
+ return true;
+}
+
 bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
  sosos::service::filesystem::InfoPayload info;
@@ -149,6 +496,64 @@ bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  if(!files.remove("/tmp/BOOT.TXT"))return fs_test_fail("remove /tmp/BOOT.TXT");
  return true;
 }
+bool account_store_smoke_test(uint64_t requests,uint64_t responses) noexcept {
+ sosos::user::FileClient files(requests,responses);
+ sosos::identity::AccountDatabase& database=g_account_database;
+ sosos::identity::initialize(&database);
+ sosos::service::filesystem::InfoPayload info{};
+ if(files.stat("/ACCOUNTS.DB",&info)){
+  if(info.type!=2U||info.size>sosos::identity::kAccountStoreMaxBytes){write_status("SOSOS: FAIL: existing account database metadata invalid\n");return false;}
+  uint8_t stored[sosos::identity::kAccountStoreMaxBytes]{};uint32_t handle=0U;
+  if(!files.open("/ACCOUNTS.DB",sosos::storage::ReadAccess,&handle)){write_status("SOSOS: FAIL: existing account database open\n");return false;}
+  uint32_t offset=0U;bool read_ok=true;
+  while(offset<info.size){
+   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
+   if(!files.read(handle,offset,stored+offset,amount,&count)||count!=amount){read_ok=false;break;}
+   offset+=count;
+  }
+  const bool closed=files.close(handle);
+  if(!read_ok||!closed||!sosos::identity::decode(stored,info.size,&database)){write_status("SOSOS: FAIL: existing account database decode\n");return false;}
+ }else{
+  sosos::identity::StoredAccount guest{};
+  guest.account={1U,sosos::identity::Role::Guest,0U,0U,0U,
+   sosos::identity::default_permissions(sosos::identity::Role::Guest),{'g','u','e','s','t',0}};
+  if(!sosos::identity::upsert(&database,guest)){write_status("SOSOS: FAIL: seed account record\n");return false;}
+  uint8_t encoded[sosos::identity::kAccountStoreMaxBytes]{};uint32_t bytes=0U;
+  if(!sosos::identity::encode(database,encoded,sizeof(encoded),&bytes)||
+     !files.create("/ACCOUNTS.DB",1U)){write_status("SOSOS: FAIL: create ACCOUNTS.DB\n");return false;}
+  uint32_t handle=0U;if(!files.open("/ACCOUNTS.DB",sosos::storage::WriteAccess,&handle)){write_status("SOSOS: FAIL: open ACCOUNTS.DB for write\n");return false;}
+  uint32_t offset=0U;bool write_ok=true;
+  while(offset<bytes){
+   uint32_t amount=bytes-offset;if(amount>12U)amount=12U;
+   if(!files.write(handle,offset,encoded+offset,amount)){write_ok=false;break;}
+   offset+=amount;
+  }
+  const bool closed=files.close(handle);
+  if(!write_ok||!closed){write_status("SOSOS: FAIL: write ACCOUNTS.DB chunks\n");return false;}
+  sosos::service::filesystem::InfoPayload created{};
+  if(!files.stat("/ACCOUNTS.DB",&created)||created.size!=bytes){write_status("SOSOS: FAIL: stat ACCOUNTS.DB after write\n");return false;}
+  if(!sosos::identity::decode(encoded,bytes,&database)){write_status("SOSOS: FAIL: decode encoded account DB\n");return false;}
+ }
+ sosos::service::filesystem::InfoPayload persisted{};
+ if(!files.stat("/ACCOUNTS.DB",&persisted)||persisted.type!=2U||
+    persisted.size>sosos::identity::kAccountStoreMaxBytes){write_status("SOSOS: FAIL: account DB persisted file metadata\n");return false;}
+ uint8_t roundtrip[sosos::identity::kAccountStoreMaxBytes]{};uint32_t read_handle=0U;
+ if(!files.open("/ACCOUNTS.DB",sosos::storage::ReadAccess,&read_handle)){write_status("SOSOS: FAIL: reopen ACCOUNTS.DB\n");return false;}
+ uint32_t read_offset=0U;bool roundtrip_ok=true;
+ while(read_offset<persisted.size){
+  uint32_t amount=persisted.size-read_offset;if(amount>24U)amount=24U;uint32_t count=0U;
+  if(!files.read(read_handle,read_offset,roundtrip+read_offset,amount,&count)||count!=amount){
+   roundtrip_ok=false;break;
+  }
+  read_offset+=count;
+ }
+ const bool read_closed=files.close(read_handle);
+ sosos::identity::AccountDatabase reloaded{};
+ if(!roundtrip_ok||!read_closed||!sosos::identity::decode(roundtrip,persisted.size,&reloaded)){write_status("SOSOS: FAIL: reread or decode ACCOUNTS.DB\n");return false;}
+ database=reloaded;
+
+ return true;
+}
 bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
  sosos::service::filesystem::InfoPayload info;
@@ -169,6 +574,57 @@ bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
  const auto status=sosos::user::reap_process(static_cast<uint64_t>(child.value));
  return waited.ok()&&status.ok()&&status.value==0;
+}
+bool display_denial_smoke_test() noexcept {
+ if(sample_image_size==0U)return false;
+ const char* arguments[1U]={"display-denied"};
+ const auto child=sosos::user::spawn_sos(sample_image,sample_image_size,arguments,1U,nullptr,0U);
+ if(!child.ok())return false;
+ const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
+ const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(child.value));
+ return waited.ok()&&reaped.ok()&&reaped.value==0;
+}
+bool shared_memory_smoke_test() noexcept {
+ constexpr uint64_t shared_address=64ULL*1024ULL*1024ULL*1024ULL+64ULL*1024ULL*1024ULL;
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+ const auto object=sosos::user::shared_create(1U);
+ if(!object.ok()||object.value==0)return false;
+ const uint64_t shared_handle=static_cast<uint64_t>(object.value);
+ if(!sosos::user::shared_map(shared_handle,0U,shared_address,permissions).ok()){
+  (void)sosos::user::shared_revoke(shared_handle);return false;
+ }
+ auto* shared=reinterpret_cast<volatile uint32_t*>(static_cast<uintptr_t>(shared_address));
+ shared[0]=0U;shared[1]=0U;shared[2]=0U;shared[3]=0U;shared[4]=0U;
+ char address_text[24U],handle_text[24U];
+ (void)decimal(address_text,shared_address);
+ (void)decimal(handle_text,shared_handle);
+ const char* arguments[3U]={"shared-test",address_text,handle_text};
+ const auto child=sosos::user::spawn_sos(sample_image,sample_image_size,arguments,3U,nullptr,0U);
+ if(!child.ok()){
+  (void)sosos::user::shared_revoke(shared_handle);return false;
+ }
+ const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
+ const bool mapped=child_id.ok()&&child_id.value>0&&child_id.value<=UINT32_MAX&&
+  sosos::user::shared_grant(shared_handle,static_cast<uint32_t>(child_id.value)).ok();
+ if(!mapped){
+  (void)sosos::user::shared_revoke(shared_handle);
+  (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
+  return false;
+ }
+ bool pin_seen=false;
+ for(uint32_t attempt=0U;attempt<100000U;++attempt){
+  if(shared[2]==0x50494E4EU){pin_seen=true;break;}
+  (void)sosos::user::yield();
+ }
+ const bool revoke_blocked=pin_seen&&sosos::user::shared_revoke(shared_handle).value==-2;
+ shared[3]=0x52454C53U;
+ const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
+ const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(child.value));
+ const bool shared_data=shared[0]==0x534F534FU&&shared[1]==0x4D323153U&&
+  shared[4]==0x554E504EU;
+ const bool revoked=sosos::user::shared_revoke(shared_handle).ok();
+ return waited.ok()&&reaped.ok()&&reaped.value==0&&shared_data&&revoke_blocked&&revoked;
 }
 void write_status(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;
@@ -212,20 +668,30 @@ bool filesystem_restart_test(ServiceInstance* filesystem,sosos::services::Regist
 }
 extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noexcept {
  sosos::services::Registry registry;
- ServiceInstance filesystem,input,console;
+ ServiceInstance filesystem,input,console,display,font;
+ int64_t desktop_handle=0;uint32_t desktop_pid=0U;
  const auto manager=sosos::user::endpoint_create();
+ const auto login_requests=sosos::user::endpoint_create();
  const auto requests=sosos::user::endpoint_create();
  const auto responses=sosos::user::endpoint_create();
  const auto events=sosos::user::endpoint_create();
- if(!manager.ok()||!requests.ok()||!responses.ok()||!events.ok()){write_status("SOSOS: FAIL: Init endpoint allocation\n");return 50;}
+ const auto display_requests=sosos::user::endpoint_create();
+ const auto input_control=sosos::user::endpoint_create();
+ const auto font_requests=sosos::user::endpoint_create();
+ if(!manager.ok()||!login_requests.ok()||!requests.ok()||!responses.ok()||!events.ok()||
+    !display_requests.ok()||!input_control.ok()||!font_requests.ok()){write_status("SOSOS: FAIL: Init endpoint allocation\n");return 50;}
  const uintptr_t fs_start=reinterpret_cast<uintptr_t>(sosos_filesystem_service_start);
  const uintptr_t fs_end=reinterpret_cast<uintptr_t>(sosos_filesystem_service_end);
  const uintptr_t console_start=reinterpret_cast<uintptr_t>(sosos_console_service_start);
  const uintptr_t console_end=reinterpret_cast<uintptr_t>(sosos_console_service_end);
  const uintptr_t input_start=reinterpret_cast<uintptr_t>(sosos_input_service_start);
  const uintptr_t input_end=reinterpret_cast<uintptr_t>(sosos_input_service_end);
- if(fs_end<=fs_start||console_end<=console_start||input_end<=input_start||fs_end-fs_start>65536U||console_end-console_start>65536U||input_end-input_start>65536U){write_status("SOSOS: FAIL: embedded service image bounds\n");return 51;}
- uint32_t fs_restarts=0U,input_restarts=0U,console_restarts=0U;
+ const uintptr_t display_start=reinterpret_cast<uintptr_t>(sosos_display_service_start);
+ const uintptr_t display_end=reinterpret_cast<uintptr_t>(sosos_display_service_end);
+ const uintptr_t font_start=reinterpret_cast<uintptr_t>(sosos_font_service_start);
+ const uintptr_t font_end=reinterpret_cast<uintptr_t>(sosos_font_service_end);
+ if(fs_end<=fs_start||console_end<=console_start||input_end<=input_start||display_end<=display_start||font_end<=font_start||fs_end-fs_start>65536U||console_end-console_start>65536U||input_end-input_start>65536U||display_end-display_start>65536U||font_end-font_start>65536U){write_status("SOSOS: FAIL: embedded service image bounds\n");return 51;}
+ uint32_t fs_restarts=0U,input_restarts=0U,console_restarts=0U,display_restarts=0U,font_restarts=0U;
  while(!start_service(&filesystem,sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start),
        "filesystem","SERVICE=filesystem",static_cast<uint16_t>(sosos::service::Service::FileSystem),static_cast<uint64_t>(manager.value),
        static_cast<uint64_t>(requests.value),kReceiveRight,static_cast<uint64_t>(responses.value),kSendRight,&registry)){
@@ -236,6 +702,14 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: Ring 3 filesystem IPC smoke test\n");return 53;
  }
  write_status("SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove\n");
+ if(!account_store_smoke_test(static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value))){
+  write_status("SOSOS: FAIL: persistent account database load/create/validation\n");return 63;
+ }
+ write_status("SOSOS: PASS: persistent account database serialization and FAT32 storage\n");
+ if(!initialize_authentication_memory())
+  write_status("SOSOS: WARN: Argon2id authentication scratch unavailable; graphical login will fail closed\n");
+ else
+  write_status("SOSOS: PASS: Argon2id verifier scratch reserved in isolated shared memory\n");
  write_status("SOSOS: PASS: VFS longest-prefix /tmp RAMFS mount and file operations\n");
  if(!filesystem_restart_test(&filesystem,&registry,static_cast<uint64_t>(manager.value),
     static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),
@@ -247,13 +721,17 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: FAT32 disk .sos load and execution\n");return 55;
  }
  write_status("SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution\n");
+ if(!shared_memory_smoke_test()){
+  write_status("SOSOS: FAIL: cross-process shared-memory grant/revoke test\n");return 60;
+ }
+ write_status("SOSOS: PASS: owner-scoped shared memory, child mapping, pin-protected read, denied revoke while pinned, unpin, and teardown\n");
  while(!start_service(&input,sosos_input_service_start,static_cast<uint32_t>(input_end-input_start),
        "input","SERVICE=input",static_cast<uint16_t>(sosos::service::Service::Input),static_cast<uint64_t>(manager.value),
-       static_cast<uint64_t>(events.value),kSendRight,0U,0U,&registry)){
+       static_cast<uint64_t>(events.value),kSendRight,static_cast<uint64_t>(input_control.value),kReceiveRight,&registry)){
   if(++input_restarts>=3U){write_status("SOSOS: FATAL: input service startup retry limit reached\n");for(;;)delay(10000U);}
   delay(100000U);
  }
- write_status("SOSOS: PASS: Ring 3 input service registered with keyboard capability\n");
+ write_status("SOSOS: PASS: Ring 3 input service registered with keyboard capability and focus router\n");
  while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
        "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),static_cast<uint64_t>(manager.value),
        static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(responses.value),kReceiveRight,&registry,
@@ -261,19 +739,40 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   if(++console_restarts>=3U){write_status("SOSOS: FATAL: console service startup retry limit reached\n");for(;;)delay(10000U);}
   delay(100000U);
  }
+ while(!start_service(&font,sosos_font_service_start,static_cast<uint32_t>(font_end-font_start),
+       "font","SERVICE=font",static_cast<uint16_t>(sosos::service::Service::Font),static_cast<uint64_t>(manager.value),
+       static_cast<uint64_t>(font_requests.value),kReceiveRight,0U,0U,&registry)){
+  if(++font_restarts>=3U){write_status("SOSOS: FATAL: font service startup retry limit reached\n");for(;;)delay(10000U);}
+  delay(100000U);
+ }
+ write_status("SOSOS: PASS: independent Ring 3 Font Service registered with bounded glyph cache\n");
+ while(!start_service(&display,sosos_display_service_start,static_cast<uint32_t>(display_end-display_start),
+       "display","SERVICE=display",static_cast<uint16_t>(sosos::service::Service::Display),static_cast<uint64_t>(manager.value),
+       static_cast<uint64_t>(display_requests.value),kReceiveRight,0U,0U,&registry,static_cast<uint64_t>(font_requests.value),kSendRight,font.pid)){
+  if(++display_restarts>=3U){write_status("SOSOS: FATAL: display service startup retry limit reached\n");for(;;)delay(10000U);}
+  delay(100000U);
+ }
+ write_status("SOSOS: PASS: Ring 3 Display Service granted a supervised framebuffer presentation capability\n");
+ if(!display_denial_smoke_test()){
+  write_status("SOSOS: FAIL: untrusted process accessed or delegated display capability\n");return 61;
+ }
+ write_status("SOSOS: PASS: untrusted Ring 3 process denied display grant and presentation; display metadata remains public\n");
  int64_t exit_code=0;
  const auto fs_status=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
  const auto input_status=sosos::user::process_status(static_cast<uint64_t>(input.handle),&exit_code);
  const auto console_status=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
+ const auto display_status=sosos::user::process_status(static_cast<uint64_t>(display.handle),&exit_code);
+ const auto font_status=sosos::user::process_status(static_cast<uint64_t>(font.handle),&exit_code);
  const auto denied_status=sosos::user::process_status(0U,&exit_code);
- if(!fs_status.ok()||fs_status.value!=0||!input_status.ok()||input_status.value!=0||!console_status.ok()||console_status.value!=0||denied_status.value!=-2){
-  write_status("SOSOS: FAIL: ProcessStatus values fs/console/denied\n");
-  write_number(fs_status.value);write_number(input_status.value);write_number(console_status.value);write_number(denied_status.value);return 52;
+ if(!fs_status.ok()||fs_status.value!=0||!input_status.ok()||input_status.value!=0||
+    !console_status.ok()||console_status.value!=0||!display_status.ok()||display_status.value!=0||!font_status.ok()||font_status.value!=0||denied_status.value!=-2){
+  write_status("SOSOS: FAIL: ProcessStatus values fs/input/console/display/font/denied\n");
+  write_number(fs_status.value);write_number(input_status.value);write_number(console_status.value);write_number(display_status.value);write_number(denied_status.value);return 52;
  }
  write_status("SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles\n");
  uint32_t query_count=99U;
  const auto count_query=sosos::user::process_list(nullptr,0U,&query_count);
- if(!count_query.ok()||count_query.value!=3||query_count!=0U){
+ if(!count_query.ok()||count_query.value!=5||query_count!=0U){
   write_status("SOSOS: FAIL: ProcessList zero-capacity count query\n");return 54;
  }
  int64_t list_growth_handles[5U]{};
@@ -288,16 +787,18 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  }
  uint32_t short_ids[4U]{},short_count=0U;
  const auto short_list=sosos::user::process_list(short_ids,4U,&short_count);
- if(!short_list.ok()||short_list.value!=8||short_count!=4U){
+ if(!short_list.ok()||short_list.value!=10||short_count!=4U){
   write_status("SOSOS: FAIL: ProcessList bounded partial result\n");return 59;
  }
- uint32_t child_ids[8U]{},child_count=0U;
- const auto listed=sosos::user::process_list(child_ids,8U,&child_count);
- bool found_filesystem=false,found_input=false,found_console=false,found_growth[5U]{};
+ uint32_t child_ids[10U]{},child_count=0U;
+ const auto listed=sosos::user::process_list(child_ids,10U,&child_count);
+ bool found_filesystem=false,found_input=false,found_console=false,found_display=false,found_font=false,found_growth[5U]{};
  for(uint32_t i=0U;i<child_count;++i){
   if(child_ids[i]==filesystem.pid)found_filesystem=true;
   if(child_ids[i]==input.pid)found_input=true;
   if(child_ids[i]==console.pid)found_console=true;
+  if(child_ids[i]==display.pid)found_display=true;
+  if(child_ids[i]==font.pid)found_font=true;
   for(uint32_t j=0U;j<5U;++j){
    const auto pid=sosos::user::process_id(static_cast<uint64_t>(list_growth_handles[j]));
    if(pid.ok()&&child_ids[i]==static_cast<uint32_t>(pid.value))found_growth[j]=true;
@@ -305,8 +806,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  }
  bool all_growth_found=true;
  for(bool found:found_growth)if(!found)all_growth_found=false;
- if(!listed.ok()||listed.value!=8||child_count!=8U||
-    !found_filesystem||!found_input||!found_console||!all_growth_found){
+ if(!listed.ok()||listed.value!=10||child_count!=10U||
+    !found_filesystem||!found_input||!found_console||!found_display||!found_font||!all_growth_found){
   write_status("SOSOS: FAIL: dynamic parent-scoped ProcessList validation\n");return 54;
  }
  for(uint32_t i=0U;i<5U;++i){
@@ -317,9 +818,18 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   }
  }
  write_status("SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering\n");
- write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, and console services\n");
+ if(!start_desktop_client(&desktop_handle,&desktop_pid,static_cast<uint64_t>(manager.value),
+    display.pid,input.pid,static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value),
+    static_cast<uint64_t>(login_requests.value))){
+  write_status("SOSOS: FAIL: dynamic Ring 3 desktop client registration\n");return 62;
+ }
+ write_status("SOSOS: PASS: Init launched dynamic Ring 3 desktop client\n");
+ write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, and font services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
+  if(desktop_handle!=0&&desktop_pid!=0U)
+   (void)handle_login_request(static_cast<uint64_t>(login_requests.value),desktop_pid,desktop_handle,
+    static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),filesystem.pid);
   const auto fs_live=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
   if(fs_live.ok()&&fs_live.value==1){
    reap_service(&filesystem,&registry);
@@ -339,7 +849,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
    ++input_restarts;write_status("SOSOS: WARN: input service exited; restarting\n");
    while(!start_service(&input,sosos_input_service_start,static_cast<uint32_t>(input_end-input_start),
           "input","SERVICE=input",static_cast<uint16_t>(sosos::service::Service::Input),static_cast<uint64_t>(manager.value),
-          static_cast<uint64_t>(events.value),kSendRight,0U,0U,&registry)){
+          static_cast<uint64_t>(events.value),kSendRight,static_cast<uint64_t>(input_control.value),kReceiveRight,&registry)){
     if(++input_restarts>=3U){write_status("SOSOS: WARN: input restart budget exhausted\n");for(;;)delay(10000U);}
     delay(100000U);
    }
@@ -356,6 +866,34 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
     delay(100000U);
    }
   }
-  delay(10000U);
+  if(desktop_handle!=0){
+   const auto desktop_live=sosos::user::process_status(static_cast<uint64_t>(desktop_handle),&exit_code);
+   if(desktop_live.ok()&&desktop_live.value==1){
+    const auto waited=sosos::user::wait_process(static_cast<uint64_t>(desktop_handle));
+    const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(desktop_handle));
+    if(g_session.state==sosos::identity::SessionState::Active||
+       g_session.state==sosos::identity::SessionState::Locked)
+     (void)logout_active_session();
+    if(!waited.ok()||!reaped.ok()||reaped.value!=0){
+     write_status("SOSOS: WARN: dynamic desktop client exited with a nonzero status\n");
+    }else{
+     write_status("SOSOS: PASS: Init observed and reaped the detached desktop client\n");
+    }
+    desktop_handle=0;
+   }
+  }
+  const auto display_live=sosos::user::process_status(static_cast<uint64_t>(display.handle),&exit_code);
+  if(display_live.ok()&&display_live.value==1){
+   reap_service(&display,&registry);
+   if(display_restarts>=3U){write_status("SOSOS: WARN: display restart budget exhausted\n");for(;;)delay(10000U);}
+   ++display_restarts;write_status("SOSOS: WARN: display service exited; restarting\n");
+   while(!start_service(&display,sosos_display_service_start,static_cast<uint32_t>(display_end-display_start),
+          "display","SERVICE=display",static_cast<uint16_t>(sosos::service::Service::Display),static_cast<uint64_t>(manager.value),
+          static_cast<uint64_t>(display_requests.value),kReceiveRight,0U,0U,&registry,static_cast<uint64_t>(font_requests.value),kSendRight,font.pid)){
+    if(++display_restarts>=3U){write_status("SOSOS: WARN: display restart budget exhausted\n");for(;;)delay(10000U);}
+    delay(100000U);
+   }
+  }
+  delay(100U);
  }
 }

@@ -53,8 +53,22 @@ for marker in \
   'SOSOS: PASS: Console denied direct storage access' \
   'SOSOS: PASS: Console denied direct keyboard access' \
   'SOSOS: PASS: Console denied direct mouse access' \
-  'SOSOS: PASS: Ring 3 input service started with delegated keyboard capability' \
+  'SOSOS: PASS: Ring 3 input service started with dynamic client registration and focus routing' \
+  'SOSOS: PASS: Input Service decoded and forwarded Enter' \
+  'SOSOS: PASS: Console received Enter through the Ring 3 Input Service' \
   'SOSOS: PASS: Ring 3 input service forwarded USB mouse report' \
+  'SOSOS: PASS: Display-only process liveness capability initialized' \
+  'SOSOS: PASS: independent Ring 3 Font Service registered with bounded glyph cache' \
+  'SOSOS: PASS: Font Service served its first Unicode glyph request over IPC' \
+  'SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC' \
+  'SOSOS: PASS: untrusted Ring 3 process denied display grant and presentation; display metadata remains public' \
+  'SOSOS: PASS: dynamic application registered shared surface with Display and Input services' \
+  'SOSOS: PASS: persistent account database serialization and FAT32 storage' \
+  'SOSOS: PASS: Argon2id verifier scratch reserved in isolated shared memory' \
+  'SOSOS: PASS: Init launched dynamic Ring 3 desktop client' \
+  'SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application' \
+  'SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory' \
+  'SOSOS: PASS: Init observed and reaped the detached desktop client' \
   'SOSOS: PASS: temporary manager capability revoked after Hello' \
   'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
   'SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering' \
@@ -64,7 +78,7 @@ for marker in \
   'SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution' \
   'SOSOS: PASS: disk-loaded sample application executed' \
   'SOSOS: PASS: FileSystem crash, reap, restart, and recovery' \
-  'SOSOS: PASS: Ring 3 system manager registered filesystem, input, and console services' \
+  'SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, and font services' \
   'help ls cd cat mkdir write run ps' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {

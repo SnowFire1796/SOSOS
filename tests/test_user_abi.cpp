@@ -72,6 +72,18 @@ int main() {
         !is_known_syscall(static_cast<uint64_t>(Syscall::KeyboardRead)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::IpcRevoke)) ||
         !is_known_syscall(static_cast<uint64_t>(Syscall::MouseRead)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedCreate)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedMap)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedRevoke)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedInfo)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedGrant)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::ProcessAlive)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::DisplayGrant)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::DisplayInfo)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::DisplayPresent)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedPin)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::SharedUnpin)) ||
+        !is_known_syscall(static_cast<uint64_t>(Syscall::IdentitySetUser)) ||
         is_known_syscall(kSyscallCount)) {
         return EXIT_FAILURE;
     }

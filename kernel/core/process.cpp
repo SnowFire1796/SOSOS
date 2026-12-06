@@ -20,7 +20,7 @@ struct InterruptGuard {
 }
 constexpr uint32_t kNoCurrentProcess=UINT32_MAX;
 struct ProcessSlot {
- bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool cleanup_pending;
+ bool used; bool exited; bool expect_isolation_fault; bool isolation_fault_seen; bool thread_finished; bool ipc_timed_out; bool ipc_cancelled; bool storage_access; bool input_access; bool display_access; bool cleanup_pending; bool session_suspended; bool session_control; ProcessIdentity identity;
  uint32_t generation; uint32_t process_id; AddressSpaceHandle address_space; int64_t exit_code;
  uint64_t thread_handle;
  uint64_t entry_point;
@@ -31,6 +31,7 @@ struct ProcessSlot {
 ProcessSlot* processes=nullptr;
 uint32_t process_capacity=0U;
 uint32_t current_slot=kNoCurrentProcess;
+uint32_t supervisor_pid=0U;
 uint32_t next_process_id=1U;
 bool ensure_process_capacity(uint32_t required) noexcept {
  if(required<=process_capacity)return true;
@@ -85,6 +86,8 @@ void process_task_finish(ProcessSlot& process) noexcept {
  // one non-preemptible transition. Otherwise the scheduler can reap this
  // task's stack after thread_terminate() but before thread_finished is set.
  InterruptGuard guard;
+ (void)address_space_shared_cleanup_process(process.process_id);
+ retry_pending_process_cleanup();
  if(process.thread_handle!=0U)(void)thread_terminate(process.thread_handle);
  process.thread_finished=true;
  for(uint32_t i=0U;i<4U;++i){
@@ -236,7 +239,7 @@ ProcessHandle process_create(const uint8_t* image,uint64_t image_size,
  }
  process.used=true; process.exited=false; process.expect_isolation_fault=expect_isolation_fault;
  process.isolation_fault_seen=false; process.process_id=new_process_id;
- process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.cleanup_pending=false;
+ process.address_space=space; process.exit_code=-1; process.thread_handle=0U;process.entry_point=kUserCodeAddress;process.user_stack_pointer=kUserStackAddress+vmm::kPageSize-16U;process.thread_finished=false;process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.session_control=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};
  process.parent_pid=0U;for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -309,8 +312,8 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  const uint64_t data_bytes=static_cast<uint64_t>(header.data_size)+header.bss_size;
  const uint64_t stack_bytes=static_cast<uint64_t>(header.stack_pages)*vmm::kPageSize;
  bool ok=map_user_region(space,kSosTextBase,header.text_size,rw_user_nx,16U)&&
-         map_user_region(space,kSosRodataBase,header.rodata_size,rw_user_nx,12U)&&
-         map_user_region(space,kSosDataBase,data_bytes,rw_user_nx,8U)&&
+         map_user_region(space,kSosRodataBase,header.rodata_size,rw_user_nx,32U)&&
+         map_user_region(space,kSosDataBase,data_bytes,rw_user_nx,16U)&&
          map_user_region(space,kSosStackTop-stack_bytes,stack_bytes,rw_user_nx,12U);
  if(ok)ok=copy_image_region(space,kSosTextBase,image,header.text_offset,header.text_size)&&
           copy_image_region(space,kSosRodataBase,image,header.rodata_offset,header.rodata_size)&&
@@ -337,7 +340,7 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  process.address_space=space;process.exit_code=-1;process.thread_handle=0U;
  process.entry_point=kSosTextBase+header.entry_offset;
  process.user_stack_pointer=initial_rsp;process.thread_finished=false;
- process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.cleanup_pending=false;process.parent_pid=0U;
+ process.ipc_timed_out=false;process.ipc_cancelled=false;process.storage_access=false;process.input_access=false;process.display_access=false;process.cleanup_pending=false;process.session_suspended=false;process.identity={0U,0U,0U,0U,{0U,0U,0U}};process.parent_pid=0U;
  for(uint32_t i=0U;i<4U;++i)process.waiters[i]=0U;
  return encode(index,process.generation);
 }
@@ -351,13 +354,15 @@ bool process_destroy(ProcessHandle handle) noexcept {
   for(uint32_t w=0U;w<4U;++w)
    if(processes[p].waiters[w]==process->process_id)processes[p].waiters[w]=0U;
  process->cleanup_pending=true;
+ if(!address_space_shared_cleanup_process(process->process_id))return false;
  if(!address_space_destroy(process->address_space)) return false;
  // A child must never retain authority to a parent PID after that parent is
  // destroyed. Orphans become kernel-owned and can only be reaped by the kernel.
  for(uint32_t child=0U;child<process_capacity;++child)
   if(processes[child].used&&processes[child].parent_pid==process->process_id)
    processes[child].parent_pid=0U;
- process->used=false; process->cleanup_pending=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
+ if(process->process_id==supervisor_pid)supervisor_pid=0U;
+ process->used=false; process->cleanup_pending=false; process->display_access=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
  if(process->generation==0U) process->generation=1U;
  return true;
 }
@@ -383,6 +388,9 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
   (void)process_destroy(handle);return 0U;
  }
  process->parent_pid=parent_pid;
+ if(parent_pid!=0U){
+  for(uint32_t p=0U;p<process_capacity;++p)if(processes[p].used&&processes[p].process_id==parent_pid){process->identity=(parent_pid==supervisor_pid)?ProcessIdentity{65534U,65534U,kIdentityPermissionReadFiles|kIdentityPermissionLaunchApps,3U,{0U,0U,0U}}:processes[p].identity;break;}
+ }
  process->thread_handle=thread;
  if(!address_space_sync_kernel_mappings(process->address_space)){
   serial_write("SOSOS: ERROR: process_spawn kernel-map sync failed\n");
@@ -415,7 +423,11 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
   (void)process_destroy(handle);return 0U;
  }
- process->parent_pid=parent_pid;process->thread_handle=thread;
+ process->parent_pid=parent_pid;
+ if(parent_pid!=0U){
+  for(uint32_t p=0U;p<process_capacity;++p)if(processes[p].used&&processes[p].process_id==parent_pid){process->identity=(parent_pid==supervisor_pid)?ProcessIdentity{65534U,65534U,kIdentityPermissionReadFiles|kIdentityPermissionLaunchApps,3U,{0U,0U,0U}}:processes[p].identity;break;}
+ }
+ process->thread_handle=thread;
  if(!address_space_sync_kernel_mappings(process->address_space)){
   (void)thread_terminate(thread);process->thread_finished=true;
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
@@ -425,6 +437,19 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
  if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
  return handle;
 }
+ProcessHandle process_spawn_supervisor_sos(const uint8_t* image,uint64_t image_size,
+                                           const char* const* argv,uint32_t argc,
+                                           const char* const* envp,uint32_t envc) noexcept {
+ InterruptGuard guard;
+ if(supervisor_pid!=0U)return 0U;
+ const ProcessHandle handle=process_spawn_sos(image,image_size,argv,argc,envp,envc);
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(handle==0U||!decode(handle,&index,&process)||process->parent_pid!=0U||process->exited)
+  return 0U;
+ supervisor_pid=process->process_id;
+ process->identity={0U,0U,kIdentityKnownPermissions,1U,{0U,0U,0U}};
+ return handle;
+}
 bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexcept {
  InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
@@ -432,7 +457,19 @@ bool process_reap(ProcessHandle handle,uint32_t caller_pid,int64_t* code) noexce
     process->parent_pid!=caller_pid)return false;
  if(process->thread_handle!=0U&&!process->thread_finished)return false;
  *code=process->exit_code;
- return process_destroy(handle);
+ if(process_destroy(handle))return true;
+ // Reap is a one-shot request. If another process still pins this process's
+ // shared memory, transfer it to the kernel reaper rather than requiring the
+ // parent to guess when a later retry is safe.
+ if(decode(handle,&index,&process)&&process->cleanup_pending){
+  process->parent_pid=0U;
+  return true;
+ }
+ return false;
+}
+void process_retry_pending_cleanup() noexcept {
+ InterruptGuard guard;
+ retry_pending_process_cleanup();
 }
 InterruptFrame* process_wait_dispatch(ProcessHandle handle,InterruptFrame* frame) noexcept {
  if(frame==nullptr)return frame;
@@ -507,32 +544,141 @@ bool process_list_children(uint32_t parent_pid,uint32_t* output,uint32_t capacit
   [](uint32_t index) noexcept {return processes[index].process_id;});
 }
 bool process_grant_storage(ProcessHandle handle,uint32_t caller_pid) noexcept {
+ InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
- if(caller_pid==0U||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
- InterruptGuard guard;process->storage_access=true;return true;
+ if(caller_pid==0U||caller_pid!=supervisor_pid||!decode(handle,&index,&process)||
+    process->exited||process->parent_pid!=caller_pid)return false;
+ process->storage_access=true;return true;
 }
 bool process_has_storage_access(uint32_t process_id_value) noexcept {
  if(process_id_value==0U)return false;InterruptGuard guard;
  for(uint32_t i=0U;i<process_capacity;++i)
-  if(processes[i].used&&processes[i].process_id==process_id_value)return processes[i].storage_access;
+  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==process_id_value)return processes[i].storage_access;
  return false;
 }
 bool process_grant_input(ProcessHandle handle,uint32_t caller_pid) noexcept {
  InterruptGuard guard;
  uint32_t index=0U;ProcessSlot* process=nullptr;
- if(caller_pid==0U||!decode(handle,&index,&process)||process->parent_pid!=caller_pid)return false;
+ if(caller_pid==0U||caller_pid!=supervisor_pid||!decode(handle,&index,&process)||process->exited||process->parent_pid!=caller_pid)return false;
  process->input_access=true;return true;
 }
 bool process_has_input_access(uint32_t process_id_value) noexcept {
  if(process_id_value==0U)return false;InterruptGuard guard;
  for(uint32_t i=0U;i<process_capacity;++i)
-  if(processes[i].used&&processes[i].process_id==process_id_value)return processes[i].input_access;
+  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==process_id_value)return processes[i].input_access;
+ return false;
+}
+bool process_grant_display(ProcessHandle handle,uint32_t caller_pid) noexcept {
+ InterruptGuard guard;
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(caller_pid==0U||caller_pid!=supervisor_pid||
+    !decode(handle,&index,&process)||process->exited||process->parent_pid!=caller_pid)return false;
+ process->display_access=true;return true;
+}
+bool process_set_identity(ProcessHandle handle,uint32_t caller_pid,const ProcessIdentity& identity) noexcept {
+ InterruptGuard guard;
+ uint32_t index=0U;ProcessSlot* process=nullptr;
+ if(caller_pid==0U||caller_pid!=supervisor_pid||!decode(handle,&index,&process)||
+    process->exited||process->parent_pid!=caller_pid||identity.user_id==0U||identity.group_id==0U||
+    identity.role<1U||identity.role>kIdentityRoleSessionControl||
+    (identity.role==kIdentityRoleSessionControl&&identity.permissions!=0U)||
+    (identity.permissions&~kIdentityKnownPermissions)!=0U||
+    identity.reserved[0]!=0U||identity.reserved[1]!=0U||identity.reserved[2]!=0U)return false;
+ process->identity=identity;process->session_control=identity.role==kIdentityRoleSessionControl;return true;
+}
+bool process_set_identity_for_user(uint32_t user_id,uint32_t caller_pid,const ProcessIdentity& identity) noexcept {
+ InterruptGuard guard;
+ if(user_id==0U||caller_pid==0U||caller_pid!=supervisor_pid||identity.user_id==0U||
+    identity.group_id==0U||identity.role<1U||identity.role>3U||
+    (identity.permissions&~kIdentityKnownPermissions)!=0U||
+    identity.reserved[0]!=0U||identity.reserved[1]!=0U||identity.reserved[2]!=0U)return false;
+ const bool suspend=identity.permissions==0U;
+ for(uint32_t i=0U;i<process_capacity;++i){
+  ProcessSlot& p=processes[i];
+  if(!p.used||p.exited||p.identity.user_id!=user_id||p.thread_handle==0U||p.thread_finished||p.session_control)continue;
+  if(suspend&&!p.session_suspended){
+   ThreadState state=ThreadState::Free;
+   if(!thread_query(p.thread_handle,&state))return false;
+   if(state==ThreadState::Terminated||state==ThreadState::Free)return false;
+  }
+  if(!suspend&&p.session_suspended){
+   ThreadState state=ThreadState::Free;
+   if(!thread_query(p.thread_handle,&state)||state!=ThreadState::Suspended)return false;
+  }
+ }
+ if(suspend){
+  for(uint32_t i=0U;i<process_capacity;++i){
+   ProcessSlot& p=processes[i];
+   if(!p.used||p.exited||p.identity.user_id!=user_id||p.thread_handle==0U||p.thread_finished||p.session_suspended||p.session_control)continue;
+   ThreadState state=ThreadState::Free;
+   if(!thread_query(p.thread_handle,&state))return false;
+   if(state==ThreadState::Ready||state==ThreadState::Running||state==ThreadState::Blocked){
+    if(!thread_suspend(p.thread_handle))return false;
+    p.session_suspended=true;
+   }
+  }
+ }else{
+  for(uint32_t i=0U;i<process_capacity;++i){
+   ProcessSlot& p=processes[i];
+   if(p.used&&!p.exited&&p.identity.user_id==user_id&&p.session_suspended){
+    if(!thread_resume(p.thread_handle))return false;
+    p.session_suspended=false;
+   }
+  }
+ }
+ bool changed=false;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&!processes[i].exited&&processes[i].identity.user_id==user_id){
+   processes[i].identity=identity;changed=true;
+  }
+ return changed;
+}
+bool process_get_identity(uint32_t target_pid,uint32_t caller_pid,ProcessIdentity* identity) noexcept {
+ if(target_pid==0U||caller_pid==0U||identity==nullptr)return false;
+ InterruptGuard guard;
+ if(caller_pid!=supervisor_pid&&caller_pid!=target_pid)return false;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==target_pid){*identity=processes[i].identity;return true;}
+ return false;
+}
+bool process_has_identity_permission(uint32_t target_pid,uint32_t caller_pid,uint32_t permission) noexcept {
+ if(target_pid==0U||caller_pid==0U||permission==0U||(permission&(permission-1U))!=0U||
+    (permission&~kIdentityKnownPermissions)!=0U)return false;
+ InterruptGuard guard;bool trusted_service=false;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==caller_pid)trusted_service=processes[i].storage_access;
+ if(!trusted_service&&caller_pid!=supervisor_pid&&caller_pid!=target_pid)return false;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==target_pid)
+   return (processes[i].identity.permissions&permission)!=0U;
+ return false;
+}
+bool process_has_display_access(uint32_t process_id_value) noexcept {
+ if(process_id_value==0U)return false;InterruptGuard guard;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==process_id_value)return processes[i].display_access;
  return false;
 }
 AddressSpaceHandle process_address_space(ProcessHandle handle) noexcept {
  InterruptGuard guard;
  uint32_t index=0U; ProcessSlot* process=nullptr;
  return decode(handle,&index,&process)?process->address_space:0U;
+}
+AddressSpaceHandle process_address_space_by_id(uint32_t pid) noexcept {
+ if(pid==0U)return 0U;
+ InterruptGuard guard;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&processes[i].process_id==pid&&!processes[i].exited)
+   return processes[i].address_space;
+ return 0U;
+}
+bool process_is_child_pid(uint32_t parent_pid,uint32_t child_pid) noexcept {
+ if(parent_pid==0U||child_pid==0U)return false;
+ InterruptGuard guard;
+ for(uint32_t i=0U;i<process_capacity;++i)
+  if(processes[i].used&&processes[i].process_id==child_pid)
+   return processes[i].parent_pid==parent_pid&&!processes[i].exited;
+ return false;
 }
 bool process_write_memory(ProcessHandle handle,uint64_t destination,
                           const void* source,uint64_t length) noexcept {
@@ -553,7 +699,7 @@ bool process_exists(uint32_t pid) noexcept {
  if(pid==0U)return false;
  InterruptGuard guard;
  for(uint32_t i=0U;i<process_capacity;++i)
-  if(processes[i].used&&processes[i].process_id==pid)return true;
+  if(processes[i].used&&!processes[i].exited&&processes[i].process_id==pid)return true;
  return false;
 }
 uint32_t process_current_id() noexcept {

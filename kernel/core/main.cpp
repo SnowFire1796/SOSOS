@@ -340,11 +340,11 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
                        reinterpret_cast<uint64_t>(sosos_init_image_start);
     uint8_t* disk_init_buffer=nullptr;
     if(sosos::storage::service::initialize()){
-        disk_init_buffer=static_cast<uint8_t*>(sosos::pmm_heap_allocate(65536U));
+        disk_init_buffer=static_cast<uint8_t*>(sosos::pmm_heap_allocate(sosos::sos_image::kMaxImageBytes));
         uint32_t loaded_size=0U;
         if(disk_init_buffer!=nullptr&&
            sosos::storage::service::read_boot_file("/INIT.SOS",disk_init_buffer,
-                                                   65536U,&loaded_size)&&
+                                                   sosos::sos_image::kMaxImageBytes,&loaded_size)&&
            loaded_size>=sizeof(sosos::sos_image::Header)){
             init_image=disk_init_buffer;
             init_size=loaded_size;
@@ -358,11 +358,11 @@ extern "C" [[noreturn]] void kernel_main(const sosos::BootInfoV1* info) noexcept
     }
     const char* init_argv[1U]={"init"};
     const char* init_env[1U]={"MODE=boot"};
-    const sosos::ProcessHandle init_process=sosos::process_spawn_sos(
+    const sosos::ProcessHandle init_process=sosos::process_spawn_supervisor_sos(
         init_image,init_size,init_argv,1U,init_env,1U);
     if(disk_init_buffer!=nullptr)(void)sosos::pmm_heap_release(disk_init_buffer);
     if(init_process==0U){
-        sosos::serial_write("SOSOS: FAIL: Ring 3 Init process could not be created\n");
+        sosos::serial_write("SOSOS: FAIL: Ring 3 Init process could not be created or authorized as supervisor\n");
         sosos::halt_forever();
     }
     sosos::scheduler_start();

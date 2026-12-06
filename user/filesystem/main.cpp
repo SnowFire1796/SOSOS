@@ -1,9 +1,11 @@
 #include "sosos/runtime.hpp"
 #include "sosos/service_protocol.hpp"
 #include "sosos/file_service_protocol.hpp"
+#include "sosos/file_authorization.hpp"
 #include "sosos/vfs.hpp"
 #include "sosos/ramfs_vfs.hpp"
 #include "sosos/fat32.hpp"
+#include "sosos/vmm_paging.hpp"
 #include <stdint.h>
 namespace {
 struct BlockContext { uint32_t marker; };
@@ -14,6 +16,53 @@ bool block_write(void*,uint64_t lba,uint32_t count,const void* input) noexcept {
  return sosos::user::block_write(lba,static_cast<const uint8_t*>(input),count).ok();
 }
 bool block_flush(void*) noexcept { return sosos::user::block_flush().ok(); }
+
+struct HandleOwner { uint32_t handle; uint32_t process_id; uint32_t required_permission; };
+HandleOwner handle_owners[64U]{};
+constexpr uint32_t kReadFiles=1U<<0U;
+constexpr uint32_t kWriteFiles=1U<<1U;
+constexpr uint32_t kManageUsers=1U<<6U;
+constexpr uint64_t kReplaceSharedBase=64ULL*1024ULL*1024ULL*1024ULL+320ULL*1024ULL*1024ULL;
+bool has_permission(uint32_t pid,uint32_t permission) noexcept {
+ const auto result=sosos::user::permission_check(pid,permission);
+ return result.ok()&&result.value==1;
+}
+bool account_database_path(const char* path) noexcept {
+ return sosos::service::filesystem::is_account_database_path(
+  path,sosos::service::filesystem::kCanonicalPathBytes);
+}
+bool remember_handle(uint32_t handle,uint32_t pid,uint32_t required_permission) noexcept {
+ if(handle==0U||pid==0U)return false;
+ for(auto& owner:handle_owners)if(owner.handle==0U){owner={handle,pid,required_permission};return true;}
+ return false;
+}
+bool owns_handle(uint32_t handle,uint32_t pid) noexcept {
+ if(handle==0U||pid==0U)return false;
+ for(const auto& owner:handle_owners)if(owner.handle==handle)return owner.process_id==pid;
+ return false;
+}
+bool handle_permission_allowed(uint32_t handle,uint32_t pid) noexcept {
+ for(const auto& owner:handle_owners)if(owner.handle==handle)
+  return owner.process_id==pid&&
+   (owner.required_permission==0U||has_permission(pid,owner.required_permission));
+ return false;
+}
+void forget_handle(uint32_t handle) noexcept {
+ for(auto& owner:handle_owners)if(owner.handle==handle){owner={};return;}
+}
+bool require_path_permission(uint32_t pid,const char* path,bool write) noexcept {
+ if(account_database_path(path))return has_permission(pid,kManageUsers);
+ return has_permission(pid,write?kWriteFiles:kReadFiles);
+}
+void reclaim_dead_handles(sosos::storage::Vfs& vfs) noexcept {
+ for(auto& owner:handle_owners)if(owner.handle!=0U){
+  const auto alive=sosos::user::process_alive(owner.process_id);
+  if(!alive.ok()||alive.value==0){
+   (void)vfs.close(owner.handle);owner={};
+  }
+ }
+}
+
 uint64_t parse_handle(const char* text) noexcept {
  if(text==nullptr||text[0]=='\0')return 0U;uint64_t value=0U;
  for(uint32_t i=0U;text[i]!='\0';++i){const char c=text[i];if(c<'0'||c>'9')return 0U;const uint64_t digit=static_cast<uint64_t>(c-'0');if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
@@ -69,6 +118,9 @@ bool fat_create(void* context,const char* path,uint32_t type) noexcept {
  if(context==nullptr||type>1U)return false;auto& volume=*static_cast<sosos::storage::fat32::Volume*>(context);
  return type==0U?volume.create_directory(path):volume.create_file(path);
 }
+bool fat_replace(void* context,const char* path,const void* input,uint32_t bytes) noexcept {
+ return context!=nullptr&&static_cast<sosos::storage::fat32::Volume*>(context)->write_file(path,input,bytes);
+}
 bool fat_remove(void* context,const char* path) noexcept {
  if(context==nullptr)return false;auto& volume=*static_cast<sosos::storage::fat32::Volume*>(context);
  return volume.remove_file(path)||volume.remove_directory(path);
@@ -94,7 +146,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(!filesystem.mount(block,0U))return 47;
  sosos::storage::RamFs<8U,256U,15U> ramfs;
  sosos::storage::Vfs vfs(generation);
- const sosos::storage::FileSystemOps fat_ops{fat_stat,fat_read,fat_write,fat_list,fat_create,fat_remove};
+ const sosos::storage::FileSystemOps fat_ops{fat_stat,fat_read,fat_write,fat_list,fat_create,fat_remove,fat_replace};
  const auto ram_ops=sosos::storage::ramfs_operations<8U,256U,15U>();
  if(!vfs.mount("/",&filesystem,fat_ops)||!vfs.mount("/tmp",&ramfs,ram_ops))return 48;
  // Startup is read-only with respect to the persistent volume.
@@ -112,12 +164,14 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  (void)sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U));
  for(;;){
   alignas(8) uint8_t buffer[64U];
-  const auto received=sosos::user::ipc_receive(requests,buffer,sizeof(buffer));
+  uint32_t sender_pid=0U;
+  const auto received=sosos::user::ipc_receive_from(requests,buffer,sizeof(buffer),&sender_pid);
   if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))continue;
   const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(buffer);
   if(!sosos::service::valid(*header)||header->service!=static_cast<uint16_t>(sosos::service::Service::FileSystem)||
      header->payload_bytes!=static_cast<uint32_t>(received.value)-sizeof(*header))continue;
   const auto operation=static_cast<sosos::service::Operation>(header->operation);
+  if(sender_pid==0U)continue;
   if(operation==sosos::service::Operation::CrashTest&&header->request_id==0xF532U&&header->payload_bytes==0U){
    volatile uint64_t* invalid=reinterpret_cast<volatile uint64_t*>(static_cast<uintptr_t>(0x1000U));
    const uint64_t fault=*invalid;(void)fault;
@@ -127,19 +181,22 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   case sosos::service::Operation::Create:{
    if(header->payload_bytes!=28U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::CreateRequest*>(buffer);
-   char path[24U];if(request->type>1U||!copy_path(path,request->path,sizeof(request->path)))break;
+   char path[24U];if(request->type>1U||!copy_path(path,request->path,sizeof(request->path))||
+      !require_path_permission(sender_pid,path,true))break;
    status=vfs.create(path,request->type)?0:-1;break;
   }
   case sosos::service::Operation::Remove:{
    if(header->payload_bytes!=24U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::PathRequest*>(buffer);
-   char path[24U];if(!copy_path(path,request->path,sizeof(request->path)))break;
+   char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||
+      !require_path_permission(sender_pid,path,true))break;
    status=vfs.remove(path)?0:-1;break;
   }
   case sosos::service::Operation::Stat:{
    if(header->payload_bytes!=24U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::PathRequest*>(buffer);
-   char path[24U];if(!copy_path(path,request->path,sizeof(request->path)))break;
+   char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||
+      !require_path_permission(sender_pid,path,false))break;
    sosos::storage::FileInfo info{};
    if(vfs.stat(path,&info)){copy_info(reinterpret_cast<sosos::service::filesystem::InfoPayload*>(output),info);
     status=0;reply_bytes=sizeof(sosos::service::filesystem::InfoPayload);}
@@ -148,21 +205,28 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   case sosos::service::Operation::Open:{
    if(header->payload_bytes!=28U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::OpenRequest*>(buffer);
-   char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||request->access==0U||request->access>3U)break;
+   char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||request->access==0U||request->access>3U||
+      !require_path_permission(sender_pid,path,(request->access&2U)!=0U)||
+      ((request->access&1U)!=0U&&!has_permission(sender_pid,kReadFiles)))break;
    const uint32_t handle=vfs.open(path,static_cast<uint8_t>(request->access));
-   if(handle!=0U){for(uint32_t j=0U;j<sizeof(handle);++j)output[j]=reinterpret_cast<const uint8_t*>(&handle)[j];
-    status=0;reply_bytes=sizeof(handle);}
+   if(handle!=0U){
+    if(!remember_handle(handle,sender_pid,account_database_path(path)?kManageUsers:0U)){(void)vfs.close(handle);break;}
+    for(uint32_t j=0U;j<sizeof(handle);++j)output[j]=reinterpret_cast<const uint8_t*>(&handle)[j];
+    status=0;reply_bytes=sizeof(handle);
+   }
    break;
   }
   case sosos::service::Operation::Close:{
    if(header->payload_bytes!=sizeof(uint32_t))break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::HandleRequest*>(buffer);
-   status=vfs.close(request->handle)?0:-1;break;
+   if(!owns_handle(request->handle,sender_pid))break;
+   status=vfs.close(request->handle)?0:-1;if(status==0)forget_handle(request->handle);break;
   }
   case sosos::service::Operation::Read:{
    if(header->payload_bytes!=12U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::ReadRequest*>(buffer);
-   if(request->count>sosos::service::filesystem::kReadChunkBytes)break;
+   if(request->count>sosos::service::filesystem::kReadChunkBytes||!owns_handle(request->handle,sender_pid)||!handle_permission_allowed(request->handle,sender_pid)||
+      !has_permission(sender_pid,kReadFiles))break;
    uint32_t count=0U;
    if(vfs.read(request->handle,request->offset,output,request->count,&count)){status=0;reply_bytes=count;}
    break;
@@ -170,13 +234,15 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   case sosos::service::Operation::Write:{
    if(header->payload_bytes!=24U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::WriteRequest*>(buffer);
-   if(request->count>sosos::service::filesystem::kWriteChunkBytes)break;
+   if(request->count>sosos::service::filesystem::kWriteChunkBytes||!owns_handle(request->handle,sender_pid)||!handle_permission_allowed(request->handle,sender_pid)||
+      !has_permission(sender_pid,kWriteFiles))break;
    status=vfs.write(request->handle,request->offset,request->bytes,request->count)?0:-1;break;
   }
   case sosos::service::Operation::List:{
    if(header->payload_bytes!=28U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::ListRequest*>(buffer);
-   char path[24U];if(!copy_path(path,request->path,sizeof(request->path)))break;
+   char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||
+      !require_path_permission(sender_pid,path,false))break;
    sosos::storage::FileInfo info{};char name[16U]{};
    if(vfs.list(path,request->index,name,sizeof(name),&info)){
     auto* result=reinterpret_cast<sosos::service::filesystem::InfoPayload*>(output);
@@ -185,8 +251,30 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    }
    break;
   }
+  case sosos::service::Operation::ReplaceShared:{
+   if(header->payload_bytes!=36U)break;
+   const auto* request=reinterpret_cast<const sosos::service::filesystem::ReplaceSharedRequest*>(buffer);
+   char path[24U];
+   if(!copy_path(path,request->path,sizeof(request->path))||!account_database_path(path)||
+      !has_permission(sender_pid,kManageUsers)||request->shared_handle==0U||
+      request->bytes==0U||request->bytes>8192U)break;
+   sosos::user_abi::SharedInfo shared{};
+   const uint32_t required_pages=(request->bytes+4095U)/4096U;
+   constexpr uint64_t map_permissions=sosos::vmm::kUser|sosos::vmm::kNoExecute;
+   if(!sosos::user::shared_info(request->shared_handle,&shared).ok()||
+      shared.owner_pid!=sender_pid||shared.page_count!=required_pages||
+      shared.mapping_base!=0U)break;
+   if(!sosos::user::shared_map(request->shared_handle,0U,kReplaceSharedBase,map_permissions).ok()||
+      !sosos::user::shared_info(request->shared_handle,&shared).ok()||
+      shared.owner_pid!=sender_pid||shared.page_count!=required_pages||
+      shared.mapping_base!=kReplaceSharedBase)break;
+   const auto* bytes=reinterpret_cast<const void*>(static_cast<uintptr_t>(kReplaceSharedBase));
+   status=vfs.replace(path,bytes,request->bytes)?0:-1;
+   break;
+  }
   default:break;
   }
   (void)reply(responses,header->operation,header->request_id,status,output,reply_bytes);
+  reclaim_dead_handles(vfs);
  }
 }
