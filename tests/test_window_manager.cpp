@@ -27,7 +27,7 @@ int main() {
     if (manager.hit_test(150, 100, &hit) != HitRegion::TitleBar ||
         hit.generation != second.generation) return 8;
     if (manager.move(99U, second, 0, 0)) return 9;
-    if (manager.move(11U, second, -100, -100)) return 10;
+    if (!manager.move(11U, second, -100, -100)) return 10;
     const Window* second_window = manager.get(second);
     if (second_window == nullptr || second_window->bounds.x != 0 ||
         second_window->bounds.y != 0) return 11;
