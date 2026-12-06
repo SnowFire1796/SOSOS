@@ -65,9 +65,31 @@ ProcessHandle encode(uint32_t index,uint32_t generation) noexcept {
 }
 void retry_pending_process_cleanup() noexcept {
  if(processes==nullptr)return;
- for(uint32_t i=0U;i<process_capacity;++i)
-  if(processes[i].used&&processes[i].cleanup_pending&&processes[i].parent_pid==0U&&i!=current_slot)
-   (void)process_destroy(encode(i,processes[i].generation));
+ bool progress=false;
+ do{
+  progress=false;
+  for(uint32_t i=0U;i<process_capacity;++i)
+   if(processes[i].used&&processes[i].cleanup_pending&&processes[i].parent_pid==0U&&i!=current_slot)
+    if(process_destroy(encode(i,processes[i].generation)))progress=true;
+ }while(progress);
+}
+void orphan_children_on_exit(uint32_t parent_pid) noexcept {
+ if(parent_pid==0U||processes==nullptr)return;
+ for(uint32_t i=0U;i<process_capacity;++i){
+  ProcessSlot& child=processes[i];
+  if(!child.used||child.parent_pid!=parent_pid)continue;
+  child.parent_pid=0U;
+  if(child.exited&&child.thread_finished){
+   child.cleanup_pending=true;
+   continue;
+  }
+  if(!child.launch_suspended&&!child.session_suspended)continue;
+  if(child.thread_handle!=0U&&!thread_terminate(child.thread_handle))continue;
+  ipc::process_cleanup(child.process_id);
+  child.exit_code=-1;child.exited=true;child.thread_finished=true;
+  child.launch_suspended=false;child.session_suspended=false;
+  child.cleanup_pending=true;
+ }
 }
 uint32_t allocate_process_id() noexcept {
  for(uint32_t attempt=0U;attempt<=process_capacity;++attempt){
@@ -86,15 +108,18 @@ void process_task_finish(ProcessSlot& process) noexcept {
  // one non-preemptible transition. Otherwise the scheduler can reap this
  // task's stack after thread_terminate() but before thread_finished is set.
  InterruptGuard guard;
+ orphan_children_on_exit(process.process_id);
  (void)address_space_shared_cleanup_process(process.process_id);
- retry_pending_process_cleanup();
  if(process.thread_handle!=0U)(void)thread_terminate(process.thread_handle);
  process.thread_finished=true;
+ if(process.parent_pid==0U&&process.process_id!=supervisor_pid)
+  process.cleanup_pending=true;
  for(uint32_t i=0U;i<4U;++i){
   const uint32_t waiter=process.waiters[i];
   process.waiters[i]=0U;
   if(waiter!=0U)(void)process_wake_by_id(waiter);
  }
+ retry_pending_process_cleanup();
 }
 void process_task_entry(uint64_t raw) noexcept {
  const ProcessHandle handle=raw;
@@ -358,9 +383,20 @@ bool process_destroy(ProcessHandle handle) noexcept {
  if(!address_space_destroy(process->address_space)) return false;
  // A child must never retain authority to a parent PID after that parent is
  // destroyed. Orphans become kernel-owned and can only be reaped by the kernel.
- for(uint32_t child=0U;child<process_capacity;++child)
-  if(processes[child].used&&processes[child].parent_pid==process->process_id)
-   processes[child].parent_pid=0U;
+ for(uint32_t child=0U;child<process_capacity;++child){
+  ProcessSlot& orphan=processes[child];
+  if(!orphan.used||orphan.parent_pid!=process->process_id)continue;
+  orphan.parent_pid=0U;
+  if(orphan.exited&&orphan.thread_finished)orphan.cleanup_pending=true;
+  else if(orphan.launch_suspended||orphan.session_suspended){
+   if(orphan.thread_handle==0U||thread_terminate(orphan.thread_handle)){
+    ipc::process_cleanup(orphan.process_id);
+    orphan.exit_code=-1;orphan.exited=true;orphan.thread_finished=true;
+    orphan.launch_suspended=false;orphan.session_suspended=false;
+    orphan.cleanup_pending=true;
+   }
+  }
+ }
  if(process->process_id==supervisor_pid)supervisor_pid=0U;
  process->used=false; process->cleanup_pending=false; process->display_access=false; process->launch_suspended=false; process->address_space=0U; process->thread_handle=0U; ++process->generation;
  if(process->generation==0U) process->generation=1U;
