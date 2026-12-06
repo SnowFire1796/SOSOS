@@ -51,6 +51,7 @@ uint64_t thread_create(ThreadEntry entry) noexcept;
 uint64_t thread_create_context(ThreadContextEntry entry, uint64_t context) noexcept;
 bool thread_wake(uint64_t handle) noexcept;
 InterruptFrame* scheduler_block_current(InterruptFrame* frame) noexcept;
+InterruptFrame* scheduler_yield_current(InterruptFrame* frame) noexcept;
 bool scheduler_bind_current_process(uint64_t process_handle) noexcept;
 bool scheduler_set_current_user_rsp0(uint64_t stack_pointer) noexcept;
 bool thread_terminate(uint64_t handle) noexcept;
