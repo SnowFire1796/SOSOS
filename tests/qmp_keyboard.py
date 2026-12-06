@@ -162,6 +162,10 @@ wait_marker("SOSOS: DEBUG: graphical account credentials verified", expected_cou
 wait_marker("SOSOS: PASS: graphical login session authenticated", expected_count=2)
 wait_marker("SOSOS: PASS: graphical desktop shell activated", expected_count=2)
 
+# The first login deliberately opened both panels. Close them before capturing
+# the clean post-login desktop so screenshot assertions are deterministic.
+press("s")
+press("n")
 time.sleep(0.3)
 command("screendump", {"filename": screenshot_path})
 # First Q logs out; second Q exits the unauthenticated desktop client.
