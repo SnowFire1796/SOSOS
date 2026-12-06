@@ -87,7 +87,7 @@ int main() {
                               first_window->bounds.y + 14)) return 40;
     if (!manager.take_close_request(first)) return 41;
     if (manager.take_close_request(first)) return 42;
-    if (!manager.destroy(99U, first)) return 43;
+    if (manager.destroy(99U, first)) return 43;
     if (!manager.destroy(10U, first)) return 44;
     if (manager.get(first) != nullptr) return 45;
 
