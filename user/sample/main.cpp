@@ -192,6 +192,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        username_length=0U;password_length=0U;
        for(auto& byte:username)byte='\0';for(auto& byte:password)byte=0U;
        login_status="ENTER YOUR CREDENTIALS";
+       diagnostic("SOSOS: PASS: desktop client returned to login screen after logout\n");
       }
      }else login_status="SESSION ACTION FAILED";
      pending_lock=false;pending_logout=false;(void)request_redraw();
