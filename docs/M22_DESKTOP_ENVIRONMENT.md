@@ -37,6 +37,8 @@ Shared-memory pixel buffers remain the data plane. IPC carries bounded control m
 - Focus and stable z-order management.
 - Hit testing for client area, title bar, close control, and resize borders.
 - Pointer-driven move and resize with screen and minimum-size constraints.
+- Safe display-mode reconciliation and per-owner title updates.
+- Owner-wide teardown for process exit, including focus and pointer capture cleanup.
 - Minimize, maximize, restore, visibility, and close-request state.
 - Host regression tests for lifecycle, stale handles, unauthorized operations, overlap, geometry, owner teardown, display changes, and capacity.
 
