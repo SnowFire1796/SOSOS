@@ -138,8 +138,8 @@ are part of `test-static`.
 ## Service-owned stacking hardening
 
 The Display and Input service IPC paths no longer accept application-selected
-stacking priority. Display assigns an order when a surface reservation is
-accepted; a client's later Move request changes geometry only. Input assigns
+stacking priority. Display assigns an order only when a reserved surface is
+successfully attached; a client's later Move request changes geometry only. Input assigns
 an order when a process registers and releases it on unregister or failed
 event delivery. The bounded `service::StackingOrder` allocator keeps the
 sequence deterministic and compacts active entries before integer exhaustion.
