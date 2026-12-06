@@ -1,0 +1,23 @@
+#include "sosos/desktop_shell_view.hpp"
+int main(){
+ using namespace sosos::desktop_env;
+ uint32_t pixels[640U*480U]{};
+ sosos::render::Surface surface{pixels,640U*480U,640U,480U,640U};
+ Theme theme=default_dark_theme();
+ DesktopState desktop;if(!desktop.initialize())return 1;
+ if(!desktop.add_pinned_app(17U)||!desktop.add_pinned_app(29U))return 2;
+ AppCatalog apps;if(!apps.add(17U,"Terminal")||!apps.add(29U,"File Manager"))return 3;
+ WidgetLayout widgets;uint32_t clock=0U;
+ if(!widgets.add(WidgetKind::Clock,20,60,150U,60U,1U,&clock))return 4;
+ NotificationCenter notices;uint32_t notice=0U;
+ if(!notices.push(17U,1U,NotificationPriority::Normal,false,"Build finished","Tests passed",&notice))return 5;
+ QuickSettings quick;if(!quick.set(Wifi,true))return 6;
+ ShellViewState view{1U,0U,0U,0U,{0U,0U,0U}};
+ if(!render_desktop_shell(surface,theme,desktop,view,apps,widgets,notices,quick))return 7;
+ if(pixels[0]!=theme.colors.accent)return 8;
+ if(pixels[60U*640U+20U]!=theme.colors.surface)return 9;
+ view.launcher_open=1U;view.quick_settings_open=1U;view.notifications_open=1U;
+ if(!render_desktop_shell(surface,theme,desktop,view,apps,widgets,notices,quick))return 10;
+ if(render_desktop_shell(surface,theme,desktop,{0U,0U,0U,0U,{0U,0U,0U}},apps,widgets,notices,quick))return 11;
+ return 0;
+}

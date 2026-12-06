@@ -194,6 +194,7 @@ public:
     uint32_t search(const char* q,uint32_t* out,uint32_t cap)const noexcept{if(q==nullptr||out==nullptr||cap==0U||q[0]=='\0')return 0U;
         uint32_t n=0U;for(uint32_t i=0U;i<count_&&n<cap;++i)if(apps_[i].visible!=0U&&contains_ci(apps_[i].name,q))out[n++]=apps_[i].id;return n;}
     uint32_t count()const noexcept{return count_;}
+    const AppEntry* at(uint32_t index)const noexcept{return index<count_?&apps_[index]:nullptr;}
 private:
     AppEntry apps_[kMaxApps];uint32_t count_;
     const AppEntry* find(uint32_t id)const noexcept{for(uint32_t i=0U;i<count_;++i)if(apps_[i].id==id)return &apps_[i];return nullptr;}

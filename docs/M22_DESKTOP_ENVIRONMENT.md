@@ -146,3 +146,14 @@ shell. Those require a new trusted control protocol and Init capability wiring;
 client-owned Display Move requests must not be repurposed as privileged WM
 operations. This boundary is intentional until sender identity, surface ownership,
 focus authority, and crash cleanup are covered by end-to-end tests.
+
+
+## Shell rendering prototype
+
+`user/include/sosos/desktop_shell_view.hpp` adds a bounded software-rendered
+shell view over the policy models: wallpaper/background, configurable panel
+placement, pinned-app affordances, workspace label, widget cards, launcher
+overlay, Quick Settings and notification panel. It is intentionally a renderer
+entry point rather than an input/event loop or a claim that the current boot
+session has switched to this shell. Its host test is
+`test-desktop-shell-view`, included in `test-static`.
