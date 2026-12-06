@@ -93,11 +93,12 @@ The later M21 branch adds Ring 3 Display/Input/Font services, native SOS image l
 - QEMU acceptance exercises a child pin, denied owner revocation while pinned, child unpin/exit, and successful owner revocation afterward.
 - Account password verification uses Argon2id with bounded caller-owned scratch memory. The persistent account database checksum is only accidental-corruption detection, not cryptographic authenticity. This remains a **High release blocker** for a physical-attacker threat model: offline modification of account roles/permissions followed by checksum recomputation is not prevented. Do not claim tamper-resistant account storage until a hardware-backed or otherwise independently protected root of trust (for example, verified boot plus a protected signing/MAC key) exists.
 - Session locking now suspends account-owned scheduler tasks and preserves blocked/wakeup state. The supervisor-only session controller remains runnable to present the lock screen.
-- The Font Service's shared glyph cache is mapped read-only by Display and pinned around each glyph read; release messages return cache slots to the bounded allocator.
+- The Font Service's shared glyph cache is mapped read-only by Display and pinned around each glyph read. Release messages return cache slots to the bounded allocator; a bounded owner-PID lease table is also swept for dead clients using a least-privilege ViewProcesses identity, and all outstanding references for an exited owner are reclaimed. Host tests cover atomic owner-wide release and QEMU verifies the Font Service's liveness permission.
+- Login throttling uses bounded exponential scheduler-yield penalties tracked independently per account; unknown usernames share a bucket. This is in-memory and scheduling-based, not a persistent wall-clock lockout.
 
 ### Remaining release blockers
 
-The project remains single-core and fixed-capacity. It has no SMP locks/TLB shootdown, memory/CPU quotas, signed executable chain, Secure Boot, robust FAT32 power-loss transactions, failed-login throttling, account recovery/reset, full Unicode UAX #9 data/conformance, full OpenType Arabic shaping, a general-purpose Unicode font stack, or screen-reader integration. Shared-memory pins protect lifetime but are not a general-purpose lock for mutable shared buffers. A formal security certification is not claimed.
+The project remains single-core and fixed-capacity. It has no SMP locks/TLB shootdown, memory/CPU quotas, signed executable chain, Secure Boot, robust FAT32 power-loss transactions, persistent/time-based login lockout policy, account recovery/reset, full Unicode UAX #9 data/conformance, full OpenType Arabic shaping, a general-purpose Unicode font stack, or screen-reader integration. Shared-memory pins protect lifetime but are not a general-purpose lock for mutable shared buffers. A formal security certification is not claimed.
 
 
 ## Root-cause and integration follow-up — 2026-12-06
