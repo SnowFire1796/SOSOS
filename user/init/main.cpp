@@ -68,6 +68,20 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service PID lookup\n");return false;
  }
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
+ if(service_id==static_cast<uint16_t>(sosos::service::Service::Font)){
+  const sosos::user_abi::ProcessIdentity identity{
+   65534U,65534U,
+   static_cast<uint32_t>(sosos::identity::Permission::ReadFiles)|
+   static_cast<uint32_t>(sosos::identity::Permission::LaunchApps)|
+   static_cast<uint32_t>(sosos::identity::Permission::ViewProcesses),
+   static_cast<uint8_t>(sosos::identity::Role::Guest),{0U,0U,0U}};
+  if(!sosos::user::identity_set(static_cast<uint64_t>(child.value),&identity).ok()){
+   (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
+   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
+   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
+   write_status("SOSOS: FAIL: font service process-observation permission\n");return false;
+  }
+ }
  if(service_id==static_cast<uint16_t>(sosos::service::Service::Input)&&
     !sosos::user::input_grant(static_cast<uint64_t>(child.value)).ok()){
   (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
