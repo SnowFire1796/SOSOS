@@ -22,8 +22,15 @@ inline bool is_mode_command(const char* line,Mode* selected) noexcept {
 inline const char* mode_name(Mode mode) noexcept {
  return mode==Mode::Command?"Command Shell (CSH)":"SOSOS Terminal Utility (STU)";
 }
-inline const char* prompt(Mode mode,const char* unix_cwd) noexcept {
- (void)unix_cwd;return mode==Mode::Command?"C:\\\\SOSOS> ":"SOSOS:/ $ ";
+inline Error format_prompt(Mode mode,const char* cwd,char* output,uint32_t capacity) noexcept {
+ if(cwd==nullptr||output==nullptr||capacity<2U)return Error::InvalidInput;
+ uint32_t out=0U;const char* prefix=mode==Mode::Command?"C:\\\\SOSOS":"SOSOS:";
+ for(uint32_t i=0U;prefix[i]!='\0';++i){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=prefix[i];}
+ if(cwd[0]!='/'&&cwd[0]!='\0'){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]='/';}
+ for(uint32_t i=0U;cwd[i]!='\0';++i){if(out+2U>=capacity)return Error::OutputTooSmall;output[out++]=(mode==Mode::Command&&cwd[i]=='/')?'\\':cwd[i];}
+ const char* suffix=mode==Mode::Command?"> ":" $ ";
+ for(uint32_t i=0U;suffix[i]!='\0';++i){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=suffix[i];}
+ output[out]='\0';return Error::None;
 }
 inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity) noexcept {
  if(line==nullptr||output==nullptr||capacity<2U)return Error::InvalidInput;

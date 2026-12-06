@@ -2,9 +2,11 @@
 #include <assert.h>
 #include <string.h>
 int main(){
- using namespace sosos::terminal;Mode mode=Mode::Unix;char output[128]{};
+ using namespace sosos::terminal;Mode mode=Mode::Unix;char output[128]{};char prompt_buffer[160]{};
  assert(is_mode_command(" cmd ",&mode)&&mode==Mode::Command);
  assert(equal(mode_name(mode),"Command Shell (CSH)"));
+ assert(format_prompt(mode,"/home/user",prompt_buffer,sizeof(prompt_buffer))==Error::None&&strcmp(prompt_buffer,"C:\\\\SOSOS\\home\\user> ")==0);
+ assert(format_prompt(mode,"/",prompt_buffer,sizeof(prompt_buffer))==Error::None&&strcmp(prompt_buffer,"C:\\\\SOSOS\\> ")==0);
  assert(translate("dir /a",mode,output,sizeof(output))==Error::None&&strcmp(output,"ls /a")==0);
  assert(translate("TYPE \"hello world.txt\"",mode,output,sizeof(output))==Error::None&&strcmp(output,"cat \"hello world.txt\"")==0);
  assert(translate("md logs",mode,output,sizeof(output))==Error::None&&strcmp(output,"mkdir logs")==0);
@@ -13,6 +15,8 @@ int main(){
  assert(translate("echo hello world",mode,output,sizeof(output))==Error::None&&strcmp(output,"echo hello world")==0);
  assert(translate("pwd",mode,output,sizeof(output))==Error::None&&strcmp(output,"pwd")==0);
  assert(is_mode_command("bash",&mode)&&mode==Mode::Unix);
+ assert(format_prompt(mode,"/home/user",prompt_buffer,sizeof(prompt_buffer))==Error::None&&strcmp(prompt_buffer,"SOSOS:/home/user $ ")==0);
+ assert(format_prompt(mode,"/",prompt_buffer,sizeof(prompt_buffer))==Error::None&&strcmp(prompt_buffer,"SOSOS:/ $ ")==0);
  assert(translate("ls -la",mode,output,sizeof(output))==Error::None&&strcmp(output,"ls -la")==0);
  assert(translate("type file",mode,output,sizeof(output))==Error::UnknownCommand);
  assert(translate("cat \"a b.txt\"",mode,output,sizeof(output))==Error::None&&strcmp(output,"cat \"a b.txt\"")==0);

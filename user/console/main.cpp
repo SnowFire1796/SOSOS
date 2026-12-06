@@ -161,13 +161,18 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  sosos::user::FileClient files(requests,responses);
  Context context{&files};
  const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text};
+ auto show_prompt=[&]() noexcept {
+  char text[160U]{};
+  if(sosos::terminal::format_prompt(terminal_mode,session.cwd,text,sizeof(text))==sosos::terminal::Error::None){
+   uint32_t length=0U;while(text[length]!='\0')++length;(void)sosos::user::console_write(text,length);
+  }
+ };
  sosos::shell::Session session;
  for(uint32_t i=0U;i<sizeof(session.cwd);++i)session.cwd[i]='\0';
  session.cwd[0]='/';
  char line[128];uint32_t used=0U;line[0]='\0';
  sosos::terminal::Mode terminal_mode=sosos::terminal::Mode::Unix;
- (void)sosos::user::console_write(sosos::terminal::prompt(terminal_mode,session.cwd),
-  10U);
+ show_prompt();
  for(;;){
   char input[16U];uint32_t input_count=0U;
   sosos::input::InputEvent event{};
@@ -203,9 +208,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
      }
     }
     used=0U;line[0]='\0';
-    const char* next_prompt=sosos::terminal::prompt(terminal_mode,session.cwd);
-    (void)sosos::user::console_write(next_prompt,
-     10U);
+    show_prompt();
    }else if(c==8||c==127){
     if(used!=0U){--used;line[used]='\0';(void)sosos::user::console_write("\b \b",3U);}
    }else if(c>=32&&c<127&&used<sizeof(line)-1U){
