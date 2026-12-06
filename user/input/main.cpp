@@ -133,7 +133,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     }
     if(mouse.buttons!=0U&&router.focused()==kConsoleClient)
      diagnostic("SOSOS: DEBUG: USB mouse button arrived without changing focus\n");
-    (void)dispatch_event(routed,console_events,clients,sosos::desktop::kMaxClients,router);
+    (void)dispatch_event(routed,console_events,clients,sosos::desktop::kMaxClients,router,stacking);
    }
    (void)sosos::user::yield();
   }
