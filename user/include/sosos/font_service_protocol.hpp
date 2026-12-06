@@ -24,6 +24,21 @@ template<uint32_t Capacity>
 struct LeaseTable {
  struct Entry { uint32_t owner_pid,request_id;uint16_t slot;bool used; };
  Entry entries[Capacity]{};
+ // Atomically forget every outstanding lease held by a process that has exited.
+ // The caller receives one slot per lease so it can decrement the cache reference
+ // count once for each independently acquired token.
+ constexpr bool release_owner(uint32_t owner_pid,uint16_t* slots,uint32_t capacity,
+                              uint32_t* released) noexcept {
+  if(owner_pid==0U||released==nullptr)return false;
+  uint32_t required=0U;
+  for(const auto& entry:entries)if(entry.used&&entry.owner_pid==owner_pid)++required;
+  if(required>capacity||(required!=0U&&slots==nullptr))return false;
+  uint32_t count=0U;
+  for(auto& entry:entries)if(entry.used&&entry.owner_pid==owner_pid){
+   slots[count++]=entry.slot;entry={};
+  }
+  *released=count;return true;
+ }
  constexpr bool acquire(uint32_t owner_pid,uint32_t request_id,uint16_t slot) noexcept {
   if(owner_pid==0U||request_id==0U||slot>=32U)return false;
   for(const auto& entry:entries)
