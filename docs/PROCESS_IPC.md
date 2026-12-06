@@ -12,7 +12,7 @@
 - ProcessSpawn retains the bounded raw-image path used by early bring-up tests. ProcessSpawnSos validates the native x86-64 .sos v1 header, maps text/rodata/data+BSS with W^X permissions, creates the initial argc/argv/envp/auxv stack, and starts at the declared text-relative entry point. Init can load a disk-backed .sos image through the Ring 3 FileSystem service and pass the image to ProcessSpawnSos; the loader remains fixed-layout and x86-64-only.
 - ProcessSpawnSosSuspended creates the child thread in the scheduler's Suspended state while the parent still holds the process-spawn critical section. The parent can then install endpoint grants and supervisor-only Storage/Input/Display capabilities before ProcessResume makes the child runnable. ProcessResume is parent-only, one-shot, and rejects non-launch-suspended children. Services, the dynamic desktop client, and the shared-memory capability test use this ordering to eliminate the spawn-before-grant race.
 - WaitProcess is restricted to a child of the caller. It blocks the caller until the child exits and returns the exit code. ReapProcess releases the completed child and returns its exit code.
-- If a parent is destroyed while a child remains alive, the child is reparented to kernel PID 0. User processes cannot inherit the destroyed parent's wait/reap authority; kernel code is responsible for reaping such orphans.
+- If a parent is destroyed while a child remains alive, the child is reparented to kernel PID 0. User processes cannot inherit the destroyed parent's wait/reap authority. Launch-suspended and session-suspended children are terminated on parent exit; running children are reparented to kernel PID 0 and marked for kernel cleanup when they later exit.
 - A task is marked finished before its parent is woken. Process completion is tracked independently of scheduler thread-slot reclamation, so the parent can safely reap after the scheduler recycles the task slot.
 - Kernel stacks are allocated in the canonical kernel page-table root. When a task is spawned from a user process, kernel mappings are synchronized into the parent and child roots before returning to user mode.
 
@@ -65,6 +65,7 @@ The syscall gate is INT 0x80. The current ABI includes:
 | 45 | SharedUnpin | Release the caller's shared-object pin |
 | 46 | ProcessSpawnSosSuspended | Create a native child in Suspended state for pre-run capability setup |
 | 47 | ProcessResume | Parent-only one-shot transition from launch-suspended to runnable |
+| 48 | ProcessTerminate | Parent-only termination of a non-current direct child with a caller-supplied exit status |
 
 Negative results are prototype-specific: -1 invalid arguments, -2 denied/unavailable, -3 user-memory fault, -4 timeout, and -5 cancelled.
 
