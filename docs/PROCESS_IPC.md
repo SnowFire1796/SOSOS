@@ -23,7 +23,7 @@ The syscall gate is INT 0x80. The current ABI includes:
 | Number | Syscall | Purpose |
 |---:|---|---|
 | 0 | Exit | Terminate the current process with an exit code |
-| 1 | Yield | Scheduling hint; currently returns success without forcing an immediate context switch |
+| 1 | Yield | Cooperatively switches to another runnable task and resumes when the caller is scheduled again |
 | 2 | ConsoleWrite | Write a bounded user buffer to the serial console |
 | 3 | IpcSend | Send a bounded message; blocks if the endpoint queue is full |
 | 4 | IpcReceive | Receive a bounded message; blocks if the queue is empty |
