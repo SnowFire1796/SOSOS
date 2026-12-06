@@ -214,7 +214,8 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       }else if(pending_logout){
        session_locked=false;login_success=false;create_mode=false;password_focus=false;
        username_length=0U;password_length=0U;
-       for(auto& byte:username)byte='\0';for(auto& byte:password)byte=0U;
+       for(auto& byte:username)byte='\0';
+       for(auto& byte:password)byte=0U;
        login_status="ENTER YOUR CREDENTIALS";
        for(auto& byte:active_username)byte='\0';
        diagnostic("SOSOS: PASS: desktop client returned to login screen after logout\n");

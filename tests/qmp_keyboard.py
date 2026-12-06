@@ -134,6 +134,13 @@ type_text("6661181796")
 press("ret")
 wait_marker("SOSOS: PASS: graphical login session authenticated")
 wait_marker("SOSOS: PASS: graphical desktop shell activated")
+# Exercise the new shell overlays and named workspace switching before account management.
+press("slash")
+press("s")
+press("n")
+press("2")
+press("1")
+press("slash")
 
 # Account creation is available from an authenticated administrator session only.
 press("u")
