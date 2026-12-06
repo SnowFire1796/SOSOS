@@ -146,6 +146,7 @@ wait_marker("SOSOS: PASS: authenticated administrator created a standard account
 # Log out, then prove the newly-created account was persisted and can authenticate.
 press("q")
 wait_marker("SOSOS: PASS: graphical session logout completed")
+wait_marker("SOSOS: PASS: desktop client returned to login screen after logout")
 type_text("testuser")
 press("ret")
 type_text("testpass1")
@@ -158,6 +159,7 @@ command("screendump", {"filename": screenshot_path})
 # First Q logs out; second Q exits the unauthenticated desktop client.
 press("q")
 wait_marker("SOSOS: PASS: graphical session logout completed", expected_count=2)
+wait_marker("SOSOS: PASS: desktop client returned to login screen after logout", expected_count=2)
 press("q")
 deadline = time.monotonic() + 12.0
 while time.monotonic() < deadline:
