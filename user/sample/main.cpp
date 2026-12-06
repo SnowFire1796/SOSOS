@@ -116,7 +116,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   if(!sosos::render::draw_text(surface,44,194,shown==0U?"-":mask,0xFFFFFFFFU,2U)||
      !sosos::render::draw_text(surface,38,254,login_status,login_success?0xFF8FE0B2U:0xFFE3C58DU,1U)||
      !sosos::render::draw_text(surface,38,286,
-      login_success?"L LOCK  Q LOGOUT":(session_locked?"ENTER PASSWORD  Q LOGOUT":"/ CREATE  TAB SWITCH  ENTER SUBMIT  Q EXIT"),
+      login_success?(create_mode?"/ CANCEL  ENTER CREATE USER  Q LOGOUT":"/ NEW USER (ADMIN)  L LOCK  Q LOGOUT"):(session_locked?"ENTER PASSWORD  Q LOGOUT":"/ CREATE  TAB SWITCH  ENTER SUBMIT  Q EXIT"),
       0xFF899BB9U,1U))return false;
   return true;
  };
@@ -185,7 +185,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
     }else if(login_pending){
      if(pending_secret_handle!=0U)(void)sosos::user::shared_revoke(pending_secret_handle);
      pending_secret_handle=0U;login_pending=false;
-     if(result.status==0){login_success=true;session_locked=false;login_status=create_mode?"ACCOUNT CREATED":"LOGIN SUCCESSFUL";}
+     if(result.status==0){login_success=true;session_locked=false;if(create_mode){username_length=0U;for(auto& byte:username)byte='\0';login_status="ACCOUNT CREATED - ENTER NEXT USER";}else login_status="LOGIN SUCCESSFUL";}
      else{login_status=session_locked?"UNLOCK FAILED":(create_mode?"ACCOUNT SETUP FAILED":"LOGIN FAILED");password_length=0U;for(auto& byte:password)byte=0U;}
      (void)request_redraw();
     }
@@ -257,8 +257,8 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        session_pending=true;pending_lock=true;login_status="LOCKING SESSION";(void)request_redraw();
       }else login_status="LOCK REQUEST FAILED";
      }
-     if(!login_success){
-      if(key=='/'&&!session_locked&&!login_pending&&!session_pending&&!password_focus&&username_length==0U&&password_length==0U){create_mode=!create_mode;login_status=create_mode?"CREATE STANDARD ACCOUNT":"ENTER YOUR CREDENTIALS";(void)request_redraw();}
+     if(!login_success||create_mode){
+      if(key=='/'&&!session_locked&&!login_pending&&!session_pending&&((login_success&&!create_mode)||(!password_focus&&username_length==0U&&password_length==0U))){create_mode=!create_mode;password_focus=false;login_status=create_mode?"CREATE STANDARD ACCOUNT":"ENTER YOUR CREDENTIALS";(void)request_redraw();}
       else if(key==9U&&!session_locked&&!session_pending){password_focus=!password_focus;(void)request_redraw();}
       else if(key==8U){
        if(password_focus&&password_length!=0U)password[--password_length]=0U;
@@ -297,8 +297,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       }else if(key>=32U&&key<=126U&&!session_pending){
        if((password_focus||session_locked)&&password_length<sizeof(password))password[password_length++]=key;
        else if(!session_locked&&!password_focus&&username_length+1U<sizeof(username)){
-        char value=static_cast<char>(key);
-        if(value>='A'&&value<='Z')value=static_cast<char>(value-'A'+'a');
+        const char value=static_cast<char>(key);
         username[username_length++]=value;username[username_length]='\0';
        }
        (void)request_redraw();
