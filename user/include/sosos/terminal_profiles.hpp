@@ -24,7 +24,7 @@ inline const char* mode_name(Mode mode) noexcept {
 }
 inline Error format_prompt(Mode mode,const char* cwd,char* output,uint32_t capacity) noexcept {
  if(cwd==nullptr||output==nullptr||capacity<2U)return Error::InvalidInput;
- uint32_t out=0U;const char* prefix=mode==Mode::Command?"C:\\\\SOSOS":"SOSOS:";
+ uint32_t out=0U;const char* prefix=mode==Mode::Command?"C:\\SOSOS":"SOSOS:";
  for(uint32_t i=0U;prefix[i]!='\0';++i){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=prefix[i];}
  if(cwd[0]!='/'&&cwd[0]!='\0'){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]='/';}
  for(uint32_t i=0U;cwd[i]!='\0';++i){if(out+2U>=capacity)return Error::OutputTooSmall;output[out++]=(mode==Mode::Command&&cwd[i]=='/')?'\\':cwd[i];}
