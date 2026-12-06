@@ -133,11 +133,10 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
    if(!sosos::desktop_env::render_desktop_shell(surface,desktop_theme.current(),
        desktop_state,shell_view,desktop_apps,desktop_widgets,
        desktop_notifications,desktop_quick_settings))return false;
-   (void)sosos::render::draw_text(surface,12,static_cast<int32_t>(height)-18,
+   // Keep the account indicator in the unobstructed desktop header;
+   // drawing help text over the bottom panel caused visual collisions.
+   return sosos::render::draw_text(surface,static_cast<int32_t>(width)-104,14,
        desktop_username_view,desktop_theme.current().colors.muted_text,1U);
-   return sosos::render::draw_text(surface,static_cast<int32_t>(width)-190,
-       static_cast<int32_t>(height)-18,"L LOCK Q LOGOUT / APPS U NEW USER",
-       desktop_theme.current().colors.muted_text,1U);
   }
   if(!sosos::render::fill_rect(surface,{0,0,width,height},0xFF172033U)||
      !sosos::render::fill_rect(surface,{0,0,width,54U},0xFF25334CU)||
