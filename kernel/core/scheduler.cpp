@@ -586,6 +586,7 @@ void scheduler_start() noexcept {
     while (has_live_threads()) {
         __asm__ volatile("sti; hlt" : : : "memory");
         reap_terminated_threads(kBootstrapIndex);
+        process_retry_pending_cleanup();
     }
     const bool were_enabled = interrupts_disable();
     scheduler_active = false;
