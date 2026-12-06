@@ -3,6 +3,7 @@
 #include "sosos/desktop_protocol.hpp"
 #include "sosos/software_renderer.hpp"
 #include "sosos/display_service.hpp"
+#include "sosos/service_stacking.hpp"
 #include "sosos/font_service_protocol.hpp"
 #include "sosos/vmm_paging.hpp"
 #include <stdint.h>
@@ -181,6 +182,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   info.width,info.height,info.stride_pixels};
  sosos::display::Server<sosos::desktop::kMaxClients> server;
  ClientSlot slots[sosos::desktop::kMaxClients]{};
+ sosos::service::StackingOrder<sosos::desktop::kMaxClients> stacking;
  auto sweep_dead_clients=[&]() noexcept -> bool {
   bool changed=false;
   for(uint32_t i=0U;i<sosos::desktop::kMaxClients;++i){
@@ -188,7 +190,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    const auto alive=sosos::user::process_alive(slots[i].owner_pid);
    if(!alive.ok()||alive.value!=0)continue;
    if(slots[i].attached)(void)server.destroy(slots[i].owner_pid,slots[i].surface);
-   slots[i]={};changed=true;
+   (void)stacking.release(i+1U);slots[i]={};changed=true;
   }
   return changed;
  };
@@ -198,7 +200,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    if(slots[i].attached){
     sosos::user_abi::SharedInfo shared{};
     if(!sosos::user::shared_info(slots[i].shared_handle,&shared).ok()){
-     (void)server.destroy(slots[i].owner_pid,slots[i].surface);slots[i]={};
+     (void)server.destroy(slots[i].owner_pid,slots[i].surface);(void)stacking.release(i+1U);slots[i]={};
     }
    }
   }
@@ -264,9 +266,15 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     bytes<=sosos::desktop::kSurfaceStrideBytes&&required_pages!=0U&&
     request.x>=-1920&&request.x<=1920&&request.y>=-1080&&request.y<=1080&&slot<sosos::desktop::kMaxClients;
    if(!valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-1,UINT32_MAX,0U);continue;}
+   uint32_t service_z_order=0U;
+   if(!stacking.acquire(slot+1U,&service_z_order)){
+    (void)reply(request.response_endpoint,header->operation,header->request_id,-1,UINT32_MAX,0U);continue;
+   }
    const uint64_t base=sosos::desktop::surface_base(slot);
-   slots[slot]={true,false,0U,sender,request.width,request.height,request.stride,required_pages,request.x,request.y,request.z_order,base,0U,{}};
-   if(!reply(request.response_endpoint,header->operation,header->request_id,0,slot,base))slots[slot]={};
+   // Client-supplied z_order is deliberately ignored. Only the Display
+   // Service assigns stacking priority until a privileged WM protocol exists.
+   slots[slot]={true,false,0U,sender,request.width,request.height,request.stride,required_pages,request.x,request.y,service_z_order,base,0U,{}};
+   if(!reply(request.response_endpoint,header->operation,header->request_id,0,slot,base)){(void)stacking.release(slot+1U);slots[slot]={};}
    continue;
   }
   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Attach)&&
@@ -319,9 +327,9 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    const bool valid=request.slot<sosos::desktop::kMaxClients&&slots[request.slot].reserved&&
     slots[request.slot].attached&&slots[request.slot].owner_pid==sender;
    const bool moved=valid&&server.set_position(sender,slots[request.slot].surface,request.x,request.y)&&
-    server.set_z_order(sender,slots[request.slot].surface,request.z_order)&&
     server.damage(sender,slots[request.slot].surface,{0,0,slots[request.slot].width,slots[request.slot].height});
-   if(moved){slots[request.slot].x=request.x;slots[request.slot].y=request.y;slots[request.slot].z_order=request.z_order;}
+   // Move requests may change geometry, never stacking priority.
+   if(moved){slots[request.slot].x=request.x;slots[request.slot].y=request.y;}
    const bool presented=moved&&redraw();
    (void)reply(request.response_endpoint,header->operation,header->request_id,presented?0:-1,request.slot,0U);
    continue;
@@ -337,7 +345,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     done=server.damage(sender,slots[request.slot].surface,{0,0,slots[request.slot].width,slots[request.slot].height})&&redraw();
    if(valid&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)){
     done=server.destroy(sender,slots[request.slot].surface);
-    if(done)slots[request.slot]={};
+    if(done){(void)stacking.release(request.slot+1U);slots[request.slot]={};}
     done=done&&redraw();
    }
    (void)reply(request.response_endpoint,header->operation,header->request_id,done?0:-1,request.slot,0U);
