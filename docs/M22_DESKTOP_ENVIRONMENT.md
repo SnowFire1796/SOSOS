@@ -1,0 +1,110 @@
+# M22 Desktop Environment
+
+**Status:** Active development on `feat/desktop-environment`. This milestone is not complete.
+
+## Objective
+
+Replace the current single-surface desktop landing screen with a real, independently testable desktop environment. Keep the microkernel small: window policy, shell policy, applications, and composition remain in Ring 3. The privileged kernel provides only memory, process, scheduling, IPC, input-device, and framebuffer mechanisms.
+
+## Existing foundations
+
+- Ring 3 Display Service accepts bounded shared-memory surfaces, composes them by z-order, tracks damage, and presents framebuffer regions.
+- Ring 3 Input Service decodes keyboard and mouse reports, tracks pointer position, hit-tests registered clients, and routes keyboard events to the focused client.
+- The desktop protocol already supports Display Reserve/Attach/Move/Damage/Detach and Input Register/Unregister.
+- The Font Service provides a bounded glyph cache; Unicode text code includes UTF-8 decoding, Arabic presentation shaping, grapheme handling, and a bounded Unicode bidirectional implementation.
+- The UI runtime provides a bounded widget tree, hit testing, focus navigation, and accessibility event records.
+- Init supervises the system services and launches the current desktop client after boot. The current client is still a small login/session demonstration, not a window manager or full shell.
+
+## Architecture target
+
+The desktop is a set of cooperating Ring 3 components:
+
+1. **Window Manager / Desktop Shell** — owns window identity, ownership checks, focus, stacking order, decorations, move/resize policy, minimize/maximize/restore, close requests, workspace state, panel, launcher, and task switching.
+2. **Display Service / Compositor** — owns presentation and composition of client surfaces. It must not trust a client-provided window title, geometry, or z-order as authorization.
+3. **Input Service** — owns hardware input, pointer capture, focus routing, keyboard shortcuts, and delivery to the active window. A client must not be able to steal focus by registering a higher z-order.
+4. **Native UI Toolkit** — retained widget tree, layout, clipping, event propagation, text input, buttons, menus, lists, scroll views, dialogs, accessibility metadata, and theme metrics.
+5. **Applications** — independently spawned and supervised processes. Initial native applications: Terminal, File Manager, Settings, Task Manager, and a basic text editor.
+6. **Init / Session Manager** — starts and supervises desktop services, applies session identity, and tears down per-user resources on logout or lock.
+
+Shared-memory pixel buffers remain the data plane. IPC carries bounded control messages only. The compositor must validate owner PID, handle generation, buffer extent, stride, dimensions, and surface lifetime before mapping or pinning a client buffer.
+
+## Implementation stages
+
+### M22-A — Window policy core
+
+- Fixed-capacity window table with generation-checked handles.
+- Per-window process ownership and unique surface identity.
+- Focus and stable z-order management.
+- Hit testing for client area, title bar, close control, and resize borders.
+- Pointer-driven move and resize with screen and minimum-size constraints.
+- Minimize, maximize, restore, visibility, and close-request state.
+- Host regression tests for lifecycle, stale handles, unauthorized operations, overlap, geometry, and capacity.
+
+### M22-B — Compositor and input integration
+
+- Make the Window Manager the sole authority for window geometry, stacking, and focus.
+- Route pointer down/move/up with capture to the active window.
+- Route keyboard input only to the focused application.
+- Reconcile Display surfaces and Window Manager records on client exit or service restart.
+- Reject stale handles, duplicate registrations, unauthorized moves, and focus/z-order spoofing.
+- Preserve damage tracking and avoid full-screen redraws for ordinary window movement.
+
+### M22-C — Real desktop shell
+
+- Desktop background and icons.
+- Top/bottom panel, application launcher, task buttons, clock, and system status area.
+- Window decorations with minimize, maximize/restore, and close controls.
+- Alt+Tab task switcher, keyboard navigation, context menus, and notification surface.
+- Lock/logout flows integrated with the existing session controller.
+
+### M22-D — Native UI toolkit
+
+- Parent-relative layout, clipping, invalidation, and deterministic paint order.
+- Event capture/bubble semantics and pointer capture.
+- Buttons, labels, text fields, checkboxes, lists, scroll views, menus, dialogs, and progress indicators.
+- UTF-8 text entry, cursor movement, selection, and bounded clipboard interface.
+- Keyboard-only navigation and accessibility event delivery.
+- Theme tokens, DPI/display scaling, and consistent window metrics.
+
+### M22-E — Core applications
+
+- Terminal with scrollback and process lifecycle controls.
+- File Manager using FileSystem IPC; no direct disk capability.
+- Settings for display and session preferences.
+- Task Manager using parent-authorized process metadata.
+- Basic text editor with bounded file operations.
+- Each application runs as an independent process and receives only the capabilities it needs.
+
+### M22-F — Reliability and polish
+
+- Service crash cleanup and restart behavior for surfaces, windows, and input registrations.
+- Memory-pressure policy and bounded allocations.
+- Session lock/logout resource cleanup.
+- Multi-window QEMU interaction tests and screenshot assertions.
+- Accessibility, keyboard navigation, malformed IPC, and adversarial ownership tests.
+- Performance tests at supported framebuffer sizes.
+
+## Acceptance criteria
+
+M22 is not complete until a clean CI build and QEMU run demonstrate all of the following:
+
+- Boot enters a usable desktop shell after authentication.
+- At least two independent applications can run simultaneously in separate windows.
+- Windows can be focused, moved, resized, minimized, maximized, restored, and closed using mouse and keyboard.
+- The taskbar/task switcher reflects actual process/window lifecycle.
+- Keyboard input is delivered only to the focused application; pointer capture works during drag/resize.
+- A crashed application cannot leave an orphaned window, pinned surface, or stale input registration.
+- File Manager and Terminal operate through user-space FileSystem IPC with no direct storage capability.
+- Lock/logout prevents further access to the prior user's session and cleans up or suspends its applications according to the documented policy.
+- Tests cover stale handles, forged owner IDs, focus theft, z-order spoofing, malformed dimensions/strides, buffer lifetime, and service restart.
+- Low-memory operation is measured and documented; the desktop must not assume a modern GPU or hardware acceleration.
+
+## Current implementation checkpoint
+
+M22-A has an initial policy-only implementation in `user/include/sosos/window_manager.hpp` and host tests in `tests/test_window_manager.cpp`. It is not yet connected to Display or Input IPC. The current desktop-client remains the existing login/session demo until M22-B and M22-C are integrated and validated.
+
+## Explicit non-claims
+
+- This work does not provide GPU acceleration, a general font rasterizer, touch/pen hardware support, multiple independent user sessions, or Linux/Windows GUI compatibility.
+- The existing Unicode bidi and Arabic shaping code is a bounded implementation, not a claim of full UAX #9 or OpenType shaping conformance.
+- A successful QEMU test does not establish physical-hardware compatibility or production security certification.
