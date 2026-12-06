@@ -91,7 +91,7 @@ int main() {
     if (runtime.manager().get(first) != nullptr || runtime.manager().get(second) == nullptr ||
         state.removed != 1U) return 18;
 
-    if (!runtime.handle_input(mouse(1U, 400, 110))) return 19;
+    if (!runtime.handle_input(mouse(1U, 350, 44))) return 19;
     if (state.close_requests != 1U || state.last_owner != 20U) return 20;
 
     if (!runtime.destroy_window(20U, second)) return 21;
