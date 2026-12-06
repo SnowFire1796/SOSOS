@@ -642,6 +642,41 @@ InterruptFrame* scheduler_block_current(InterruptFrame* frame) noexcept {
  __atomic_add_fetch(&context_switches,1ULL,__ATOMIC_RELAXED);
  return incoming.saved_frame;
 }
+InterruptFrame* scheduler_yield_current(InterruptFrame* frame) noexcept {
+ if(!scheduler_active||frame==nullptr||current_index>=task_capacity)return frame;
+ const uint32_t previous=current_index;
+ Task& outgoing=tasks[previous];
+ if(outgoing.state!=ThreadState::Running)return frame;
+ outgoing.saved_frame=frame;
+ outgoing.state=ThreadState::Ready;
+ const uint32_t next=choose_next_thread(previous);
+ if(next!=kBootstrapIndex&&next>=task_capacity){
+  outgoing.state=ThreadState::Running;
+  return frame;
+ }
+ Task& incoming=next==kBootstrapIndex?bootstrap_task:tasks[next];
+ if(incoming.saved_frame==nullptr){
+  outgoing.state=ThreadState::Running;
+  return frame;
+ }
+ if(next!=previous){
+  const uint64_t previous_stack=stack_top_for(previous);
+  if(!tss_set_rsp0(stack_top_for(next))){
+   outgoing.state=ThreadState::Running;
+   return frame;
+  }
+  if(!activate_task_context(next)){
+   (void)tss_set_rsp0(previous_stack);
+   (void)activate_task_context(previous);
+   outgoing.state=ThreadState::Running;
+   return frame;
+  }
+ }
+ incoming.state=ThreadState::Running;
+ current_index=next;
+ if(next!=previous)__atomic_add_fetch(&context_switches,1ULL,__ATOMIC_RELAXED);
+ return incoming.saved_frame;
+}
 InterruptFrame* scheduler_timer_interrupt(InterruptFrame* frame) noexcept {
  scheduler_tick();if(!scheduler_active||frame==nullptr)return frame;
  const uint32_t previous=current_index;
