@@ -17,17 +17,6 @@ uint64_t parse_handle(const char* text) noexcept {
 void diagnostic(const char* text) noexcept {
  uint32_t size=0U;while(text[size]!='\0')++size;(void)sosos::user::console_write(text,size);
 }
-void diagnostic_u32(uint32_t value) noexcept {
- char digits[10U];uint32_t count=0U;
- do{digits[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<10U);
- while(count>0U){const char ch=digits[--count];(void)sosos::user::console_write(&ch,1U);}
-}
-void diagnostic_i32(int32_t value) noexcept {
- uint32_t magnitude=0U;
- if(value<0){diagnostic("-");magnitude=static_cast<uint32_t>(-static_cast<int64_t>(value));}
- else magnitude=static_cast<uint32_t>(value);
- diagnostic_u32(magnitude);
-}
 ClientEndpoint* find_endpoint(ClientEndpoint* clients,uint32_t capacity,uint32_t pid) noexcept {
  for(uint32_t i=0U;i<capacity;++i)if(clients[i].active&&clients[i].client_id==pid)return &clients[i];
  return nullptr;
@@ -133,12 +122,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
      diagnostic("SOSOS: PASS: Input Service focused the dynamic Ring 3 client\n");
      dynamic_focus_logged=true;
     }
-    if(mouse.buttons!=0U&&router.focused()==kConsoleClient){
-     diagnostic("SOSOS: DEBUG: USB mouse button arrived but focus stayed on Console; pointer=");
-     diagnostic_i32(router.pointer_x());diagnostic(",");diagnostic_i32(router.pointer_y());diagnostic("\n");
-    }
-    if(mouse.buttons!=0U&&router.focused()!=kConsoleClient)
-     diagnostic("SOSOS: DEBUG: USB mouse button focused a Ring 3 client\n");
+    if(mouse.buttons!=0U&&router.focused()==kConsoleClient)
+     diagnostic("SOSOS: DEBUG: USB mouse button arrived without changing focus\n");
     (void)dispatch_event(routed,console_events,clients,sosos::desktop::kMaxClients,router);
    }
    (void)sosos::user::yield();
