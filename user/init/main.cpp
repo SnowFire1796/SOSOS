@@ -632,10 +632,10 @@ bool process_terminate_smoke_test() noexcept {
    :sosos::user::spawn_sos(sample_image,sample_image_size,arguments,1U,nullptr,0U);
   if(!child.ok()||child.value<=0)return false;
   const uint64_t handle=static_cast<uint64_t>(child.value);
-  if(!sosos::user::terminate_process(handle,-77).ok())return false;
+  if(!sosos::user::terminate_process(handle,77).ok())return false;
   const auto waited=sosos::user::wait_process(handle);
   const auto reaped=sosos::user::reap_process(handle);
-  return waited.ok()&&reaped.ok()&&waited.value==-77&&reaped.value==-77;
+  return waited.ok()&&reaped.ok()&&waited.value==77&&reaped.value==77;
  };
  return terminate_one(true)&&terminate_one(false);
 }
