@@ -539,16 +539,17 @@ private:
  bool find_path_entry(const char* path,uint32_t* first,uint32_t* size,uint32_t* entry_sector,
                       uint32_t* entry_offset,char output_name[11U],uint8_t* output_attributes=nullptr) const noexcept {
   if(!mounted_||path==nullptr||path[0]!='/'||first==nullptr||size==nullptr)return false;
-  uint32_t length=0U;while(length<256U&&path[length]!='\0')++length;
-  if(length==256U)return false;
+  uint32_t path_length=0U;while(path_length<256U&&path[path_length]!='\0')++path_length;
+  if(path_length==256U)return false;
   uint32_t pos=1U,directory=geometry_.root_cluster;
-  while(pos<length){
-   while(path[pos]=='/')++pos;if(path[pos]=='\0')return false;
-   const uint32_t begin=pos;while(path[pos]!='\0'&&path[pos]!='/')++pos;
-   const uint32_t length=pos-begin;char name[11U];
-   if(!short_name(path+begin,length,name))return false;
+  while(pos<path_length){
+   while(pos<path_length&&path[pos]=='/')++pos;
+   if(pos==path_length)return false;
+   const uint32_t begin=pos;while(pos<path_length&&path[pos]!='/')++pos;
+   const uint32_t component_length=pos-begin;char name[11U];
+   if(!short_name(path+begin,component_length,name))return false;
    uint32_t found=0U,found_size=0U;uint8_t attributes=0U;
-   const bool final=path[pos]=='\0';
+   const bool final=pos==path_length;
    if(!find_entry_in_directory(directory,name,&found,&found_size,
         final?entry_sector:nullptr,final?entry_offset:nullptr,&attributes))return false;
    if(final){
