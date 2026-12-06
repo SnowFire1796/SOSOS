@@ -59,28 +59,32 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  (void)decimal(extra_text,extra_endpoint);(void)decimal(extra_pid_text,extra_pid);
  const char* arguments[6]={name,manager_text,request_text,response_text,extra_text,extra_pid_text};
  const char* envp[1]={environment};
- const auto child=sosos::user::spawn_sos(image,image_size,arguments,6U,envp,1U);
+ const auto child=sosos::user::spawn_sos_suspended(image,image_size,arguments,6U,envp,1U);
  if(!child.ok()){write_status("SOSOS: FAIL: service spawn\n");return false;}
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX){
+  (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service PID lookup\n");return false;
  }
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
  if(service_id==static_cast<uint16_t>(sosos::service::Service::Input)&&
     !sosos::user::input_grant(static_cast<uint64_t>(child.value)).ok()){
+  (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
   write_status("SOSOS: FAIL: input keyboard capability grant\n");return false;
  }
  if(service_id==static_cast<uint16_t>(sosos::service::Service::Display)&&
     !sosos::user::display_grant(static_cast<uint64_t>(child.value)).ok()){
+  (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
   write_status("SOSOS: FAIL: display capability grant\n");return false;
  }
  if(service_id==static_cast<uint16_t>(sosos::service::Service::FileSystem)&&
     !sosos::user::storage_grant(static_cast<uint64_t>(child.value)).ok()){
+  (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
   write_status("SOSOS: FAIL: filesystem storage capability grant\n");return false;
@@ -89,8 +93,12 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
     (request_endpoint!=0U&&!sosos::user::ipc_transfer(request_endpoint,pid,request_rights).ok())||
     (response_endpoint!=0U&&!sosos::user::ipc_transfer(response_endpoint,pid,response_rights).ok())||
     (extra_endpoint!=0U&&extra_rights!=0U&&!sosos::user::ipc_transfer(extra_endpoint,pid,extra_rights).ok())){
+  (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service capability transfer\n");return false;
+ }
+ if(!sosos::user::resume_process(static_cast<uint64_t>(child.value)).ok()){
+  write_status("SOSOS: FAIL: service resume after capability setup\n");return false;
  }
  alignas(sosos::service::MessageHeader) uint8_t message[64U];
  const auto received=sosos::user::syscall(10U,manager_endpoint,reinterpret_cast<uint64_t>(message),sizeof(message),1000U);
@@ -102,6 +110,7 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   const auto child_status=sosos::user::process_status(static_cast<uint64_t>(child.value),&child_exit);
   write_status("SOSOS: FAIL: service Hello handshake; status=");
   write_number(child_status.value);write_status("exit=");write_number(child_exit);
+  (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
  }
@@ -113,6 +122,7 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  if(!registry->register_service(service_id,pid,manager_endpoint)||
     !registry->set_state(service_id,pid,sosos::services::RegistryState::Running)){
   (void)registry->unregister_service(service_id,pid);
+  (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));write_status("SOSOS: FAIL: service registry insert\n");return false;
  }
@@ -133,17 +143,25 @@ bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager
  if(!self_id.ok()||self_id.value<=0||self_id.value>UINT32_MAX)return false;
  (void)decimal(init_pid_text,static_cast<uint64_t>(self_id.value));
  const char* arguments[8]={"desktop-client",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,login_endpoint_text,init_pid_text};
- const auto child=sosos::user::spawn_sos(sample_image,sample_image_size,arguments,8U,nullptr,0U);
+ const auto child=sosos::user::spawn_sos_suspended(sample_image,sample_image_size,arguments,8U,nullptr,0U);
  if(!child.ok())return false;
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
- if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX)return false;
+ if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX){
+  (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
+  (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
+  (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
+ }
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
  if(!sosos::user::ipc_transfer(display_requests,pid,kSendRight).ok()||
     !sosos::user::ipc_transfer(input_control,pid,kSendRight).ok()||
     !sosos::user::ipc_transfer(manager,pid,kSendRight).ok()||
     !sosos::user::ipc_transfer(login_endpoint,pid,kSendRight).ok()){
+  (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));return false;
+ }
+ if(!sosos::user::resume_process(static_cast<uint64_t>(child.value)).ok()){
+  write_status("SOSOS: FAIL: desktop client resume after capability setup\n");return false;
  }
  bool hello_received=false;
  for(uint32_t attempt=0U;attempt<200000U;++attempt){
@@ -606,7 +624,7 @@ bool shared_memory_smoke_test() noexcept {
  (void)decimal(address_text,shared_address);
  (void)decimal(handle_text,shared_handle);
  const char* arguments[3U]={"shared-test",address_text,handle_text};
- const auto child=sosos::user::spawn_sos(sample_image,sample_image_size,arguments,3U,nullptr,0U);
+ const auto child=sosos::user::spawn_sos_suspended(sample_image,sample_image_size,arguments,3U,nullptr,0U);
  if(!child.ok()){
   (void)sosos::user::shared_revoke(shared_handle);return false;
  }
@@ -614,10 +632,14 @@ bool shared_memory_smoke_test() noexcept {
  const bool mapped=child_id.ok()&&child_id.value>0&&child_id.value<=UINT32_MAX&&
   sosos::user::shared_grant(shared_handle,static_cast<uint32_t>(child_id.value)).ok();
  if(!mapped){
+  (void)sosos::user::resume_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::shared_revoke(shared_handle);
   (void)sosos::user::wait_process(static_cast<uint64_t>(child.value));
   (void)sosos::user::reap_process(static_cast<uint64_t>(child.value));
   return false;
+ }
+ if(!sosos::user::resume_process(static_cast<uint64_t>(child.value)).ok()){
+  (void)sosos::user::shared_revoke(shared_handle);return false;
  }
  bool pin_seen=false;
  for(uint32_t attempt=0U;attempt<100000U;++attempt){
