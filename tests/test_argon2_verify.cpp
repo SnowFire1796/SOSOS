@@ -9,6 +9,10 @@ int main(){
  const char* phc="$argon2id$v=19$m=8192,t=2,p=1$c29tZXNhbHQ$pQ7IRfkMsUxGGo+RCyIPDLbbnN3T5YvcSjt8q11YDUI";
  const uint8_t password[]={'p','a','s','s','w','o','r','d'};
  if(!argon2id_verify_phc(password,sizeof(password),phc,{scratch,sizeof(scratch)}))return 1;
+ const char* bootstrap_phc="$argon2id$v=19$m=24576,t=3,p=1$FaMRoJ8xChZ5zp7G8cAFjQ$njQO1kQVVVVIEkLXrHK7MQPK1JmSoX8EyHwMDLTHKpo";
+ const uint8_t bootstrap_password[]={'6','6','6','1','1','8','1','7','9','6'};
+ if(!argon2id_verify_phc(bootstrap_password,sizeof(bootstrap_password),bootstrap_phc,
+                         {scratch,sizeof(scratch)}))return 9;
  const uint8_t wrong[]={'p','a','s','s','w','o','r','e'};
  if(argon2id_verify_phc(wrong,sizeof(wrong),phc,{scratch,sizeof(scratch)}))return 2;
  if(argon2id_verify_phc(password,sizeof(password),phc,{scratch,1024U}))return 3;
