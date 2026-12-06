@@ -185,7 +185,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
     }else if(login_pending){
      if(pending_secret_handle!=0U)(void)sosos::user::shared_revoke(pending_secret_handle);
      pending_secret_handle=0U;login_pending=false;
-     if(result.status==0){login_success=true;session_locked=false;if(create_mode){username_length=0U;for(auto& byte:username)byte='\0';login_status="ACCOUNT CREATED - ENTER NEXT USER";}else login_status="LOGIN SUCCESSFUL";}
+     if(result.status==0){login_success=true;session_locked=false;if(create_mode){username_length=0U;for(auto& byte:username)byte='\0';password_focus=false;login_status="ACCOUNT CREATED - ENTER NEXT USER";}else login_status="LOGIN SUCCESSFUL";}
      else{login_status=session_locked?"UNLOCK FAILED":(create_mode?"ACCOUNT SETUP FAILED":"LOGIN FAILED");password_length=0U;for(auto& byte:password)byte=0U;}
      (void)request_redraw();
     }
@@ -258,7 +258,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       }else login_status="LOCK REQUEST FAILED";
      }
      if(!login_success||create_mode){
-      if(key=='/'&&!session_locked&&!login_pending&&!session_pending&&((login_success&&!create_mode)||(!password_focus&&username_length==0U&&password_length==0U))){create_mode=!create_mode;password_focus=false;login_status=create_mode?"CREATE STANDARD ACCOUNT":"ENTER YOUR CREDENTIALS";(void)request_redraw();}
+      if(key=='/'&&!session_locked&&!login_pending&&!session_pending&&(login_success||(!password_focus&&username_length==0U&&password_length==0U))){create_mode=!create_mode;password_focus=false;login_status=create_mode?"CREATE STANDARD ACCOUNT":"ENTER YOUR CREDENTIALS";(void)request_redraw();}
       else if(key==9U&&!session_locked&&!session_pending){password_focus=!password_focus;(void)request_redraw();}
       else if(key==8U){
        if(password_focus&&password_length!=0U)password[--password_length]=0U;
