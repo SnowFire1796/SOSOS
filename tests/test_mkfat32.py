@@ -27,4 +27,10 @@ class Fat32ImageTests(unittest.TestCase):
   self.assertEqual(image[data_lba*MODULE.SECTOR:data_lba*MODULE.SECTOR+11],b"native-init")
  def test_rejects_non_83_names(self):
   with self.assertRaises(ValueError): MODULE.build_image({"too-long-name.sos":b"x"})
+ def test_rejects_case_folded_duplicate_names(self):
+  with self.assertRaises(ValueError): MODULE.build_image({"INIT.SOS":b"a","init.sos":b"b"})
+ def test_rejects_non_ascii_names(self):
+  with self.assertRaises(ValueError): MODULE.build_image({"ß.SOS":b"x"})
+ def test_rejects_unbounded_image_geometry(self):
+  with self.assertRaises(ValueError): MODULE.build_image({},MODULE.TOTAL_SECTORS+1)
 if __name__=="__main__": unittest.main()
