@@ -29,7 +29,7 @@ inline constexpr uint32_t kStateFlags = Visible | Minimized | Maximized;
 enum class HitRegion : uint8_t {
     None, Client, TitleBar, CloseButton, ResizeLeft, ResizeRight,
     ResizeTop, ResizeBottom, ResizeTopLeft, ResizeTopRight,
-    ResizeBottomLeft, ResizeBottomRight
+    ResizeBottomLeft, ResizeBottomRight, MinimizeButton, MaximizeButton
 };
 enum class PointerAction : uint8_t { None, Move, Resize };
 
@@ -293,6 +293,10 @@ public:
             if ((best->flags & Closable) != 0U &&
                 local_x >= best->bounds.width - kCloseButtonSize - 4U &&
                 local_x < best->bounds.width - 4U) return HitRegion::CloseButton;
+            if (local_x >= best->bounds.width - 48U &&
+                local_x < best->bounds.width - 28U) return HitRegion::MaximizeButton;
+            if (local_x >= best->bounds.width - 72U &&
+                local_x < best->bounds.width - 52U) return HitRegion::MinimizeButton;
             return HitRegion::TitleBar;
         }
         return HitRegion::Client;
@@ -308,6 +312,13 @@ public:
         if (region == HitRegion::CloseButton) {
             window->close_requested = 1U;
             return true;
+        }
+        if (region == HitRegion::MinimizeButton)
+            return minimize(window->owner_pid, handle);
+        if (region == HitRegion::MaximizeButton) {
+            if ((window->flags & Maximized) != 0U)
+                return restore(window->owner_pid, handle);
+            return maximize(window->owner_pid, handle);
         }
         if (region == HitRegion::TitleBar && (window->flags & Movable) != 0U) {
             pointer_action_ = PointerAction::Move;
