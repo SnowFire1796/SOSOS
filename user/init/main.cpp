@@ -481,8 +481,10 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  }
  volatile uint8_t* password=secret.password;
  for(uint32_t i=0U;i<sizeof(secret.password);++i)password[i]=0U;
- if(authenticated&&!create_mode)
+ if(authenticated&&!create_mode){
   authenticated=begin_or_unlock_session(account,desktop_handle);
+  if(authenticated)write_status("SOSOS: PASS: graphical login session authenticated\n");
+ }
  if(authenticated&&create_mode)
   write_status("SOSOS: PASS: authenticated administrator created a standard account\n");
  if(!create_mode){
