@@ -266,15 +266,11 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     bytes<=sosos::desktop::kSurfaceStrideBytes&&required_pages!=0U&&
     request.x>=-1920&&request.x<=1920&&request.y>=-1080&&request.y<=1080&&slot<sosos::desktop::kMaxClients;
    if(!valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-1,UINT32_MAX,0U);continue;}
-   uint32_t service_z_order=0U;
-   if(!stacking.acquire(slot+1U,&service_z_order)){
-    (void)reply(request.response_endpoint,header->operation,header->request_id,-1,UINT32_MAX,0U);continue;
-   }
    const uint64_t base=sosos::desktop::surface_base(slot);
-   // Client-supplied z_order is deliberately ignored. Only the Display
-   // Service assigns stacking priority until a privileged WM protocol exists.
-   slots[slot]={true,false,0U,sender,request.width,request.height,request.stride,required_pages,request.x,request.y,service_z_order,base,0U,{}};
-   if(!reply(request.response_endpoint,header->operation,header->request_id,0,slot,base)){(void)stacking.release(slot+1U);slots[slot]={};}
+   // Client-supplied z_order is deliberately ignored. The Display Service
+   // assigns stacking priority only when the surface is actually attached.
+   slots[slot]={true,false,0U,sender,request.width,request.height,request.stride,required_pages,request.x,request.y,0U,base,0U,{}};
+   if(!reply(request.response_endpoint,header->operation,header->request_id,0,slot,base))slots[slot]={};
    continue;
   }
   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Attach)&&
@@ -304,6 +300,11 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
 
    const sosos::render::Surface surface{reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(slot.mapping_base)),
     static_cast<uint64_t>(shared.page_count)*1024ULL,slot.width,slot.height,slot.stride};
+   uint32_t service_z_order=0U;
+   if(!stacking.acquire(request.slot+1U,&service_z_order)){
+    (void)reply(request.response_endpoint,header->operation,header->request_id,-3,request.slot,0U);continue;
+   }
+   slot.z_order=service_z_order;
    sosos::display::Handle handle{};
    const bool registered=server.create(sender,surface,&handle);
    const bool configured=registered&&server.set_position(sender,handle,slot.x,slot.y)&&
@@ -311,6 +312,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     server.damage(sender,handle,{0,0,slot.width,slot.height});
    if(!configured){
     if(registered)(void)server.destroy(sender,handle);
+    (void)stacking.release(request.slot+1U);slot.z_order=0U;
     (void)reply(request.response_endpoint,header->operation,header->request_id,-3,request.slot,0U);continue;
    }
    slot.attached=true;slot.pages=shared.page_count;slot.shared_handle=request.shared_handle;slot.surface=handle;
