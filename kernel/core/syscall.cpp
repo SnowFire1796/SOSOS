@@ -80,7 +80,7 @@ InterruptFrame* syscall_dispatch(InterruptFrame* frame) noexcept {
         return frame;
     case user_abi::Syscall::Yield:
         frame->rax=0U;
-        return frame;
+        return scheduler_yield_current(frame);
     case user_abi::Syscall::ConsoleWrite: {
         if (frame->rdx==0U || frame->rdx>128U) {
             frame->rax=static_cast<uint64_t>(kErrorInvalid); return frame;
