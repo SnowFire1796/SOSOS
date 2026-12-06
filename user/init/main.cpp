@@ -623,6 +623,22 @@ bool display_denial_smoke_test() noexcept {
  const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(child.value));
  return waited.ok()&&reaped.ok()&&reaped.value==0;
 }
+bool process_terminate_smoke_test() noexcept {
+ if(sample_image_size==0U)return false;
+ const char* arguments[1U]={"terminate-probe"};
+ const auto terminate_one=[&](bool suspended) noexcept {
+  const auto child=suspended
+   ?sosos::user::spawn_sos_suspended(sample_image,sample_image_size,arguments,1U,nullptr,0U)
+   :sosos::user::spawn_sos(sample_image,sample_image_size,arguments,1U,nullptr,0U);
+  if(!child.ok()||child.value<=0)return false;
+  const uint64_t handle=static_cast<uint64_t>(child.value);
+  if(!sosos::user::terminate_process(handle,-77).ok())return false;
+  const auto waited=sosos::user::wait_process(handle);
+  const auto reaped=sosos::user::reap_process(handle);
+  return waited.ok()&&reaped.ok()&&waited.value==-77&&reaped.value==-77;
+ };
+ return terminate_one(true)&&terminate_one(false);
+}
 bool shared_memory_smoke_test() noexcept {
  constexpr uint64_t shared_address=64ULL*1024ULL*1024ULL*1024ULL+64ULL*1024ULL*1024ULL;
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
@@ -764,6 +780,10 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: FAT32 disk .sos load and execution\n");return 55;
  }
  write_status("SOSOS: PASS: FAT32 disk .sos load and Ring 3 execution\n");
+ if(!process_terminate_smoke_test()){
+  write_status("SOSOS: FAIL: parent-controlled child termination and reaping\n");return 62;
+ }
+ write_status("SOSOS: PASS: parent terminated suspended and running child processes and reaped both\n");
  if(!shared_memory_smoke_test()){
   write_status("SOSOS: FAIL: cross-process shared-memory grant/revoke test\n");return 60;
  }
