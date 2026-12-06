@@ -276,13 +276,13 @@ public:
         Window* window = owned(owner_pid, handle);
         if (window == nullptr || title == nullptr) return false;
         uint32_t length = 0U;
-        while (length < kMaxTitleBytes && title[length] != '\\0') {
+        while (length < kMaxTitleBytes && title[length] != '\0') {
             const unsigned char c = static_cast<unsigned char>(title[length]);
             if (c < 32U || c > 126U) return false;
             ++length;
         }
         if (length == 0U || length == kMaxTitleBytes) return false;
-        for (uint32_t i = 0U; i < kMaxTitleBytes; ++i) window->title[i] = '\\0';
+        for (uint32_t i = 0U; i < kMaxTitleBytes; ++i) window->title[i] = '\0';
         for (uint32_t i = 0U; i < length; ++i) window->title[i] = title[i];
         return true;
     }

@@ -116,7 +116,7 @@ int main() {
     if (display_change.get(display_window) == nullptr ||
         display_change.get(display_window)->title[0] != 'E') return 55;
     if (display_change.set_title(999U, display_window, "Spoofed")) return 56;
-    if (display_change.set_title(501U, display_window, "Invalid\\nTitle")) return 57;
+    if (display_change.set_title(501U, display_window, "Invalid\nTitle")) return 57;
     if (!display_change.maximize(501U, display_window)) return 58;
     if (!display_change.resize_display(1024U, 768U)) return 59;
     const Window* resized_window = display_change.get(display_window);
