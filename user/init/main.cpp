@@ -121,9 +121,10 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
   write_status("SOSOS: FAIL: service resume after capability setup\n");return false;
  }
  alignas(sosos::service::MessageHeader) uint8_t message[64U];
- const auto received=sosos::user::syscall(10U,manager_endpoint,reinterpret_cast<uint64_t>(message),sizeof(message),1000U);
+ uint32_t sender_pid=0U;
+ const auto received=sosos::user::ipc_receive_from(manager_endpoint,message,sizeof(message),&sender_pid,1000U);
  const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(message);
- if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(*header))||
+ if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(*header))||sender_pid!=pid||
     !sosos::service::valid(*header)||header->service!=service_id||
     header->operation!=static_cast<uint16_t>(sosos::service::Operation::Hello)){
   int64_t child_exit=0;
@@ -179,8 +180,9 @@ bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager
  bool hello_received=false;
  for(uint32_t attempt=0U;attempt<200000U;++attempt){
   alignas(8) sosos::service::MessageHeader message{};
-  const auto received=sosos::user::ipc_receive_timed(manager,&message,static_cast<uint32_t>(sizeof(message)),0U);
-  if(received.ok()&&received.value==static_cast<int64_t>(sizeof(message))&&
+  uint32_t sender_pid=0U;
+  const auto received=sosos::user::ipc_receive_from(manager,&message,static_cast<uint32_t>(sizeof(message)),&sender_pid,0U);
+  if(received.ok()&&received.value==static_cast<int64_t>(sizeof(message))&&sender_pid==pid&&
      message.version==sosos::service::kProtocolVersion&&
      message.service==static_cast<uint16_t>(sosos::service::Service::Shell)&&
      message.operation==static_cast<uint16_t>(sosos::service::Operation::Hello)&&
