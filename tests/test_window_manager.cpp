@@ -14,9 +14,8 @@ bool create_window(Manager& manager, uint32_t owner, uint32_t surface,
 int main() {
     using namespace sosos::wm;
     Manager manager;
-    if (manager.initialize(800U, 600U)) return 1;
-    if (!manager.initialize(800U, 600U)) return 2;
-    if (manager.initialize(100U, 100U)) return 3;
+    if (!manager.initialize(800U, 600U)) return 1;
+    if (manager.initialize(100U, 100U)) return 2;
 
     Handle first{}, second{};
     if (!create_window(manager, 10U, 1U, {20, 30, 300U, 200U}, &first)) return 4;
@@ -72,12 +71,12 @@ int main() {
     if (!manager.minimize(11U, second)) return 30;
     second_window = manager.get(second);
     if (second_window == nullptr || (second_window->flags & Minimized) == 0U) return 31;
-    if (manager.hit_test(200, 150, &hit) == HitRegion::None &&
-        manager.get(first) == nullptr) return 32;
+    if (manager.hit_test(200, 150, &hit) != HitRegion::Client ||
+        hit.generation != first.generation) return 32;
     if (!manager.restore(11U, second)) return 33;
     if (!manager.set_visible(11U, second, false)) return 34;
-    if (manager.hit_test(200, 150, &hit) == HitRegion::None &&
-        manager.get(first) == nullptr) return 35;
+    if (manager.hit_test(200, 150, &hit) != HitRegion::Client ||
+        hit.generation != first.generation) return 35;
     if (!manager.set_visible(11U, second, true)) return 36;
 
     const Window* first_window = manager.get(first);
