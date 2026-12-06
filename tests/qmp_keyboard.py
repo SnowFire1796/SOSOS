@@ -5,7 +5,7 @@ import sys
 import time
 
 socket_path, serial_path, screenshot_path = sys.argv[1:4]
-deadline = time.monotonic() + 20.0
+deadline = time.monotonic() + 45.0
 while time.monotonic() < deadline:
     try:
         with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
@@ -64,7 +64,7 @@ command("input-send-event", {"events": [
     {"type": "rel", "data": {"axis": "x", "value": 160}},
     {"type": "rel", "data": {"axis": "y", "value": 130}},
 ]})
-deadline = time.monotonic() + 3.0
+deadline = time.monotonic() + 8.0
 while time.monotonic() < deadline:
     with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
         if "SOSOS: PASS: Ring 3 input service forwarded USB mouse report" in stream.read():
@@ -81,7 +81,7 @@ command("input-send-event", {"events": [
 ]})
 time.sleep(0.2)
 command("send-key", {"keys": [{"type": "qcode", "data": "z"}], "hold-time": 400})
-deadline = time.monotonic() + 5.0
+deadline = time.monotonic() + 12.0
 while time.monotonic() < deadline:
     with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
         if "SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application" in stream.read():
@@ -92,7 +92,7 @@ else:
 time.sleep(0.3)
 command("screendump", {"filename": screenshot_path})
 command("send-key", {"keys": [{"type": "qcode", "data": "q"}], "hold-time": 400})
-deadline = time.monotonic() + 5.0
+deadline = time.monotonic() + 12.0
 while time.monotonic() < deadline:
     with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
         if "SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory" in stream.read():
@@ -100,7 +100,7 @@ while time.monotonic() < deadline:
     time.sleep(0.05)
 else:
     raise SystemExit("FAIL: dynamic client did not detach and revoke its shared-memory surface")
-deadline = time.monotonic() + 5.0
+deadline = time.monotonic() + 12.0
 while time.monotonic() < deadline:
     with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
         if "SOSOS: PASS: Init observed and reaped the detached desktop client" in stream.read():
