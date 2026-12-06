@@ -135,6 +135,24 @@ These are reusable rendering primitives, not yet wired to the live compositor.
 Host regression targets `test-desktop-environment` and `test-desktop-chrome`
 are part of `test-static`.
 
+## Service-owned stacking hardening
+
+The Display and Input service IPC paths no longer accept application-selected
+stacking priority. Display assigns an order when a surface reservation is
+accepted; a client's later Move request changes geometry only. Input assigns
+an order when a process registers and releases it on unregister or failed
+event delivery. The bounded `service::StackingOrder` allocator keeps the
+sequence deterministic and compacts active entries before integer exhaustion.
+
+This closes a concrete focus/occlusion weakness in the current client-owned
+registration protocol: an application cannot request an arbitrarily high
+z-order to place itself above existing surfaces or win pointer hit-testing.
+It is an interim hardening measure, not the final WM authority protocol. A
+trusted WM control endpoint is still required before independent applications
+can ask the WM to focus, stack, move, or resize one another's windows.
+
+The allocator has a host regression test and is included in `test-static`.
+
 ## Honest integration boundary
 
 The Display Service already performs Ring 3 software composition and damage
