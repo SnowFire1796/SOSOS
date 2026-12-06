@@ -157,3 +157,14 @@ overlay, Quick Settings and notification panel. It is intentionally a renderer
 entry point rather than an input/event loop or a claim that the current boot
 session has switched to this shell. Its host test is
 `test-desktop-shell-view`, included in `test-static`.
+
+
+The current login/session client now switches from its authenticated welcome
+card to the software-rendered shell view after successful login. The initial
+session populates a small app catalogue, pinned entries, sample Clock/CPU/Memory
+widget cards, and a welcome notification. Keyboard controls currently include
+`/` for launcher, `S` Quick Settings, `N` notifications, `1`-`8` workspace
+selection, `D` theme switching, `U` administrator account creation, `L` lock,
+and `Q` logout. This remains a single registered client surface: it is not yet
+independent multi-window application hosting, and the sample widgets currently
+show cards rather than live sensor data.

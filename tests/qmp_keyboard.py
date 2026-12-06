@@ -136,7 +136,7 @@ wait_marker("SOSOS: PASS: graphical login session authenticated")
 wait_marker("SOSOS: PASS: graphical desktop shell activated")
 
 # Account creation is available from an authenticated administrator session only.
-press("slash")
+press("u")
 type_text("testuser")
 press("ret")
 type_text("testpass1")

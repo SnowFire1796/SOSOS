@@ -59,14 +59,14 @@ def main():
     width, height, pixels = read_ppm(sys.argv[1])
     accent = pixel(width, pixels, 1, 1)
     background = pixel(width, pixels, 10, 50)
-    client_title = pixel(width, pixels, 150, 120)
+    client_surface = pixel(width, pixels, 150, 120)
     if not close(accent, (116, 151, 255)):
         raise SystemExit(f"FAIL: desktop accent stripe pixel mismatch: {accent}")
     if not close(background, (20, 25, 38)):
         raise SystemExit(f"FAIL: desktop background pixel mismatch: {background}")
-    if not close(client_title, (36, 50, 71)):
-        raise SystemExit(f"FAIL: dynamic Ring 3 client surface pixel mismatch: {client_title}")
-    print(f"PASS: QEMU framebuffer screenshot {width}x{height}; desktop, dynamic client surface, and background pixels verified")
+    if not close(client_surface, (17, 24, 39)):
+        raise SystemExit(f"FAIL: dynamic Ring 3 desktop shell surface pixel mismatch: {client_surface}")
+    print(f"PASS: QEMU framebuffer screenshot {width}x{height}; desktop, dynamic client shell surface, and background pixels verified")
 
 
 if __name__ == "__main__":
