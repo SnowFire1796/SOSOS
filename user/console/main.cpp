@@ -161,6 +161,11 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  sosos::user::FileClient files(requests,responses);
  Context context{&files};
  const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text};
+ sosos::shell::Session session;
+ for(uint32_t i=0U;i<sizeof(session.cwd);++i)session.cwd[i]='\0';
+ session.cwd[0]='/';
+ char line[128];uint32_t used=0U;line[0]='\0';
+ sosos::terminal::Mode terminal_mode=sosos::terminal::Mode::Unix;
  auto show_prompt=[&]() noexcept {
   char text[160U]{};
   if(sosos::terminal::format_prompt(terminal_mode,session.cwd,text,sizeof(text))==sosos::terminal::Error::None){
