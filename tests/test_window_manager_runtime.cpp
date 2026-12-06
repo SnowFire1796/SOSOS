@@ -77,37 +77,46 @@ int main() {
     const Window* moved = runtime.manager().get(second);
     if (moved == nullptr || moved->bounds.x != 130 || moved->bounds.y != 100) return 8;
 
-    if (!runtime.handle_input(mouse(1U, -120, -40))) return 9;
-    if (state.last_owner != 10U || state.delivered == 0U) return 10;
-    if (!runtime.handle_input(key('x'))) return 11;
-    if (state.last_owner != 10U || state.delivered < 2U) return 12;
-    if (!runtime.handle_input(mouse(0U, 0, 0))) return 13;
+    if (!runtime.handle_input(mouse(1U, 249, 189))) return 9;
+    if (!runtime.handle_input(mouse(1U, 20, 15))) return 10;
+    if (!runtime.handle_input(mouse(0U, 0, 0))) return 11;
+    moved = runtime.manager().get(second);
+    if (moved == nullptr || moved->bounds.width != 320U ||
+        moved->bounds.height != 215U) return 12;
 
-    if (!runtime.set_title(10U, first, "ویرایشگر")) return 14;
-    if (runtime.set_title(99U, first, "Spoof")) return 15;
-    if (!runtime.resize_display(1024U, 768U)) return 16;
+    if (!runtime.handle_input(mouse(1U, -389, -244))) return 13;
+    if (state.last_owner != 10U || state.delivered == 0U) return 14;
+    if (!runtime.handle_input(mouse(1U, 730, 520))) return 15;
+    if (state.last_owner != 10U || state.delivered < 2U) return 16;
+    if (!runtime.handle_input(mouse(0U, 0, 0))) return 17;
+    if (!runtime.handle_input(key('x'))) return 18;
+    if (state.last_owner != 10U || state.delivered < 3U) return 19;
 
-    if (!runtime.process_exit(10U)) return 17;
+    if (!runtime.set_title(10U, first, "ویرایشگر")) return 20;
+    if (runtime.set_title(99U, first, "Spoof")) return 21;
+    if (!runtime.resize_display(1024U, 768U)) return 22;
+
+    if (!runtime.process_exit(10U)) return 23;
     if (runtime.manager().get(first) != nullptr || runtime.manager().get(second) == nullptr ||
-        state.removed != 1U) return 18;
+        state.removed != 1U) return 24;
 
-    if (!runtime.handle_input(mouse(1U, 350, 44))) return 19;
-    if (state.close_requests != 1U || state.last_owner != 20U) return 20;
+    if (!runtime.handle_input(mouse(1U, -360, -476))) return 25;
+    if (state.close_requests != 1U || state.last_owner != 20U) return 26;
 
-    if (!runtime.destroy_window(20U, second)) return 21;
-    if (runtime.manager().get(second) != nullptr || state.removed != 2U) return 22;
-    if (runtime.process_exit(20U)) return 23;
+    if (!runtime.destroy_window(20U, second)) return 27;
+    if (runtime.manager().get(second) != nullptr || state.removed != 2U) return 28;
+    if (runtime.process_exit(20U)) return 29;
 
     State failing{};
     failing.fail_apply = true;
     Runtime rejected;
     Backend bad_backend{&failing, apply_window, remove_window, deliver_input, request_close};
-    if (!rejected.initialize(800U, 600U, bad_backend)) return 24;
+    if (!rejected.initialize(800U, 600U, bad_backend)) return 30;
     Handle rejected_handle{};
     if (rejected.create_window(30U, 303U, {10, 10, 200U, 120U},
                                100U, 80U, kCreationFlags, "Rollback", &rejected_handle))
-        return 25;
+        return 31;
     if (rejected.manager().get(rejected_handle) != nullptr || failing.removed != 1U)
-        return 26;
-    return 0;
+        return 32;
+    return 33;
 }
