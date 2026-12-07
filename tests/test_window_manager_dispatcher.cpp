@@ -123,7 +123,11 @@ int main() {
         state.removed != 1U) return 13;
 
     ControlHeader bye{};
-    initialize_control(bye, static_cast<uint16_t>(DispatcherOperation::UnregisterClient), 6U);
+    bye.message = {service::kProtocolVersion, kWindowManagerServiceId,
+        static_cast<uint16_t>(DispatcherOperation::UnregisterClient), 6U,
+        static_cast<uint32_t>(sizeof(ControlHeader) - sizeof(service::MessageHeader)), 0};
+    bye.session_id = 900U;
+    bye.session_generation = 7U;
     if (!dispatcher.handle_request(20U, &bye, sizeof(bye))) return 14;
     if (dispatcher.authority().client(20U) != nullptr) return 15;
     return 0;
