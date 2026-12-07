@@ -105,8 +105,10 @@ int main() {
     if(normal_count!=1U||max_count!=1U||min_count!=1U)return 12;
 
     RecoveryJournal empty_snapshot;
+    if(!empty_snapshot.capture(runtime.manager(),20U,701U)||
+       empty_snapshot.count()!=3U)return 25;
     if(!empty_snapshot.capture(runtime.manager(),99U,701U)||
-       empty_snapshot.count()!=0U||empty_snapshot.application_id()!=701U)return 25;
+       empty_snapshot.count()!=0U||empty_snapshot.application_id()!=701U)return 28;
     uint8_t empty_image[RecoveryJournal::kImageCapacity]{};
     uint32_t empty_length=0U;
     if(!empty_snapshot.serialize(empty_image,sizeof(empty_image),&empty_length)||
