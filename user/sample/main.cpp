@@ -186,7 +186,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!receive_input_reply(response_endpoint,3U,&input_reply)||input_reply.status!=0||
     input_reply.client_id!=client_id)return desktop_failure("Input Register acknowledgement",23);
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
-  static_cast<uint16_t>(sosos::service::Service::Shell),
+  static_cast<uint16_t>(sosos::service::Service::WindowManager),
   static_cast<uint16_t>(sosos::service::Operation::Hello),0xD35U,0U,0};
  if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())return desktop_failure("send Init Hello",24);
  if(!sosos::user::ipc_transfer(response_endpoint,init_pid,1U).ok())return desktop_failure("grant response endpoint to Init",24);
