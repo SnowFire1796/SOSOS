@@ -22,8 +22,9 @@ struct WindowManagerBind {
 };
 constexpr bool valid_window_manager_bind(const WindowManagerBind& bind,
                                          uint16_t service_id,
-                                         uint32_t init_pid) noexcept {
- return bind.header.version==service::kProtocolVersion&&
+                                         uint32_t init_pid,
+                                         uint32_t sender_pid) noexcept {
+ return sender_pid==init_pid&&bind.header.version==service::kProtocolVersion&&
         bind.header.service==service_id&&
         bind.header.operation==static_cast<uint16_t>(AuthorityOperation::Bind)&&
         bind.header.request_id==1U&&
