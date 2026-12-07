@@ -193,6 +193,11 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
   terminate_and_reap_child(child.value);return false;
  }
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
+ const sosos::user_abi::ProcessIdentity wm_identity{
+  1U,1U,sosos::user_abi::kIdentityPermissionViewProcesses,1U,{0U,0U,0U}};
+ if(!sosos::user::identity_set(static_cast<uint64_t>(child.value),&wm_identity).ok()){
+  terminate_and_reap_child(child.value);return false;
+ }
  if(!sosos::user::ipc_transfer(display_requests,pid,kSendRight).ok()||
     !sosos::user::ipc_transfer(input_control,pid,kSendRight).ok()||
     !sosos::user::ipc_transfer(manager,pid,kSendRight).ok()||
@@ -257,7 +262,13 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
     desktop_app_image_size,arguments,6U,nullptr,0U);
  if(!child.ok())return false;
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
- if(!child_id.ok()||child_id.value<=1||child_id.value>UINT32_MAX||
+ if(!child_id.ok()||child_id.value<=1||child_id.value>UINT32_MAX){
+  terminate_and_reap_child(child.value);return false;
+ }
+ const sosos::user_abi::ProcessIdentity app_identity{
+  g_session_account.id,g_session_account.id,g_session_account.permissions,
+  static_cast<uint8_t>(g_session_account.role),{0U,0U,0U}};
+ if(!sosos::user::identity_set(static_cast<uint64_t>(child.value),&app_identity).ok()||
     !sosos::user::ipc_transfer(client_requests,
        static_cast<uint32_t>(child_id.value),kSendRight).ok()||
     !sosos::user::resume_process(static_cast<uint64_t>(child.value)).ok()){
