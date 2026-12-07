@@ -6,13 +6,15 @@ namespace sosos::service::filesystem {
 inline constexpr uint32_t kPathBytes=24U;
 inline constexpr uint32_t kReadChunkBytes=24U;
 inline constexpr uint32_t kWriteChunkBytes=12U;
-struct PathRequest { MessageHeader header;char path[kPathBytes]; };
-struct CreateRequest { MessageHeader header;uint32_t type;char path[24U]; };
-struct OpenRequest { MessageHeader header;uint32_t access;char path[24U]; };
-struct HandleRequest { MessageHeader header;uint32_t handle; };
-struct ReadRequest { MessageHeader header;uint32_t handle;uint32_t offset;uint32_t count; };
-struct WriteRequest { MessageHeader header;uint32_t handle;uint32_t offset;uint32_t count;uint8_t bytes[kWriteChunkBytes]; };
-struct ListRequest { MessageHeader header;char path[24U];uint32_t index; };
+inline constexpr uint32_t kRequestRoutingMagic=0x46535250U;
+struct RequestRouting { uint32_t magic;uint32_t reserved;uint64_t response_endpoint; };
+struct PathRequest { MessageHeader header;RequestRouting routing;char path[kPathBytes]; };
+struct CreateRequest { MessageHeader header;RequestRouting routing;uint32_t type;char path[24U]; };
+struct OpenRequest { MessageHeader header;RequestRouting routing;uint32_t access;char path[24U]; };
+struct HandleRequest { MessageHeader header;RequestRouting routing;uint32_t handle; };
+struct ReadRequest { MessageHeader header;RequestRouting routing;uint32_t handle;uint32_t offset;uint32_t count; };
+struct WriteRequest { MessageHeader header;RequestRouting routing;uint32_t handle;uint32_t offset;uint32_t count;uint8_t bytes[kWriteChunkBytes]; };
+struct ListRequest { MessageHeader header;RequestRouting routing;char path[24U];uint32_t index; };
 struct ReplaceSharedRequest { MessageHeader header;uint32_t bytes;char path[24U];uint64_t shared_handle; };
 struct InfoPayload { uint32_t type;uint32_t size;char name[16U]; };
 inline MessageHeader make_header(Operation operation,uint32_t request_id,uint32_t payload_bytes) noexcept {
@@ -24,13 +26,14 @@ inline bool terminated(const char* value,uint32_t capacity) noexcept {
  return false;
 }
 static_assert(sizeof(MessageHeader)==20U);
-static_assert(sizeof(PathRequest)==44U);
-static_assert(sizeof(CreateRequest)==48U);
-static_assert(sizeof(OpenRequest)==48U);
-static_assert(sizeof(HandleRequest)==24U);
-static_assert(sizeof(ReadRequest)==32U);
-static_assert(sizeof(WriteRequest)==44U);
-static_assert(sizeof(ListRequest)==48U);
+static_assert(sizeof(RequestRouting)==16U);
+static_assert(sizeof(PathRequest)==60U);
+static_assert(sizeof(CreateRequest)==64U);
+static_assert(sizeof(OpenRequest)==64U);
+static_assert(sizeof(HandleRequest)==40U);
+static_assert(sizeof(ReadRequest)==48U);
+static_assert(sizeof(WriteRequest)==60U);
+static_assert(sizeof(ListRequest)==64U);
 static_assert(sizeof(ReplaceSharedRequest)==56U);
 static_assert(sizeof(InfoPayload)==24U);
 }
