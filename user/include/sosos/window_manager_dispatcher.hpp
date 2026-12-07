@@ -236,7 +236,12 @@ public:
             const auto op = static_cast<ControlOperation>(operation);
             if (!valid_window_request(request, op) ||
                 !owns_window(sender_pid, request.window)) return false;
-            return dispatch_window_operation(sender_pid, request.window, op, *client, control);
+            const bool changed = dispatch_window_operation(sender_pid,
+                request.window, op, *client, control);
+            if (changed && op != ControlOperation::Focus &&
+                op != ControlOperation::Damage)
+                (void)persist_checkpoint(*client, sender_pid);
+            return changed;
         }
         if (operation == static_cast<uint16_t>(DispatcherOperation::Move) ||
             operation == static_cast<uint16_t>(DispatcherOperation::Resize)) {
@@ -266,6 +271,7 @@ public:
                         request.bounds.width, request.bounds.height);
                 }
             }
+            if (changed) (void)persist_checkpoint(*client, sender_pid);
             return send_status(*client, control, changed ? 0 : -1);
         }
         if (operation == static_cast<uint16_t>(DispatcherOperation::SetTitle)) {
@@ -274,8 +280,9 @@ public:
             copy_bytes(&request, packet, static_cast<uint32_t>(sizeof(request)));
             if (!valid_title_request(request) ||
                 !owns_window(sender_pid, request.window)) return false;
-            return send_status(*client, control,
-                runtime_.set_title(sender_pid, request.window, request.title) ? 0 : -1);
+            const bool changed = runtime_.set_title(sender_pid, request.window, request.title);
+            if (changed) (void)persist_checkpoint(*client, sender_pid);
+            return send_status(*client, control, changed ? 0 : -1);
         }
         if (operation == static_cast<uint16_t>(DispatcherOperation::SetVisible) ||
             operation == static_cast<uint16_t>(DispatcherOperation::CloseReply)) {
@@ -294,6 +301,7 @@ public:
                 request.value == 1U && changed)
                 (void)authority_.note_window_destroyed(manager_pid_, sender_pid,
                     session_id_, session_generation_);
+            if (changed) (void)persist_checkpoint(*client, sender_pid);
             return send_status(*client, control, changed ? 0 : -1);
         }
         return false;
@@ -314,14 +322,7 @@ public:
         if (client == nullptr) return false;
         const ClientRecord* record = authority_.client(sender_pid);
         if (record == nullptr) return false;
-        if (recovery_enabled_ && client->application_id != 0U) {
-            RecoveryJournal journal;
-            if (recovery_storage_.select_application(recovery_storage_.context,
-                    client->application_id) &&
-                journal.capture(runtime_.manager(), sender_pid, client->application_id) &&
-                journal.save_to_storage(recovery_storage_))
-                ++recovery_saves_;
-        }
+        (void)persist_checkpoint(*client, sender_pid);
         if (record->live_windows != 0U && !runtime_.process_exit(sender_pid))
             return false;
         if (!authority_.client_exited(manager_pid_, sender_pid,
@@ -370,6 +371,17 @@ private:
         for (uint32_t i = 0U; i < bytes; ++i) out[i] = in[i];
     }
 
+    bool persist_checkpoint(DispatcherClient& client, uint32_t owner_pid) noexcept {
+        if (!recovery_enabled_ || client.application_id == 0U) return false;
+        RecoveryJournal journal;
+        if (!recovery_storage_.select_application(recovery_storage_.context,
+                client.application_id) ||
+            !journal.capture(runtime_.manager(), owner_pid, client.application_id) ||
+            !journal.save_to_storage(recovery_storage_)) return false;
+        ++recovery_saves_;
+        return true;
+    }
+
     DispatcherClient* find_client(uint32_t pid) noexcept {
         for (DispatcherClient& client : clients_)
             if (client.active != 0U && client.pid == pid) return &client;
@@ -409,14 +421,7 @@ private:
         const ClientRecord* record = authority_.client(sender_pid);
         if (client == nullptr || record == nullptr || record->live_windows != 0U)
             return false;
-        if (recovery_enabled_ && client->application_id != 0U) {
-            RecoveryJournal empty;
-            if (recovery_storage_.select_application(recovery_storage_.context,
-                    client->application_id) &&
-                empty.capture(runtime_.manager(), sender_pid, client->application_id) &&
-                empty.save_to_storage(recovery_storage_))
-                ++recovery_saves_;
-        }
+        (void)persist_checkpoint(*client, sender_pid);
         if (!authority_.unregister_client(manager_pid_, sender_pid,
                 control.session_id, control.session_generation)) return false;
         const bool sent = send_status(*client, control, 0);
@@ -495,14 +500,7 @@ private:
             return false;
         }
         if (checkpoint != nullptr) ++recovery_restores_;
-        if (recovery_enabled_ && client.application_id != 0U) {
-            RecoveryJournal updated;
-            if (recovery_storage_.select_application(recovery_storage_.context,
-                    client.application_id) &&
-                updated.capture(runtime_.manager(), owner_pid, client.application_id) &&
-                updated.save_to_storage(recovery_storage_))
-                ++recovery_saves_;
-        }
+        (void)persist_checkpoint(client, owner_pid);
         ControlReply reply{};
         reply.control = control;
         reply.control.message.payload_bytes =
