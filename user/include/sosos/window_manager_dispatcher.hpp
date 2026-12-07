@@ -108,7 +108,8 @@ public:
         : authority_{}, runtime_{}, backend_{}, clients_{}, manager_pid_(0U),
           input_pid_(0U), session_id_(0U), session_generation_(0U),
           internal_surface_id_(0U), internal_window_{}, recovery_storage_{},
-          recovery_enabled_(false), initialized_(false) {}
+          recovery_enabled_(false), recovery_saves_(0U), recovery_restores_(0U),
+          initialized_(false) {}
 
     bool initialize(uint32_t manager_pid, uint64_t session_id,
                     uint32_t session_generation, uint32_t input_pid,
@@ -317,8 +318,9 @@ public:
             RecoveryJournal journal;
             if (recovery_storage_.select_application(recovery_storage_.context,
                     client->application_id) &&
-                journal.capture(runtime_.manager(), sender_pid, client->application_id))
-                (void)journal.save_to_storage(recovery_storage_);
+                journal.capture(runtime_.manager(), sender_pid, client->application_id) &&
+                journal.save_to_storage(recovery_storage_))
+                ++recovery_saves_;
         }
         if (record->live_windows != 0U && !runtime_.process_exit(sender_pid))
             return false;
@@ -341,6 +343,8 @@ public:
 
     const Runtime& runtime() const noexcept { return runtime_; }
     const Authority& authority() const noexcept { return authority_; }
+    uint32_t recovery_save_count() const noexcept { return recovery_saves_; }
+    uint32_t recovery_restore_count() const noexcept { return recovery_restores_; }
 
 private:
     Authority authority_;
@@ -355,6 +359,8 @@ private:
     Handle internal_window_;
     RecoveryStorage recovery_storage_;
     bool recovery_enabled_;
+    uint32_t recovery_saves_;
+    uint32_t recovery_restores_;
     bool initialized_;
 
     static void copy_bytes(void* destination, const void* source,
@@ -407,8 +413,9 @@ private:
             RecoveryJournal empty;
             if (recovery_storage_.select_application(recovery_storage_.context,
                     client->application_id) &&
-                empty.capture(runtime_.manager(), sender_pid, client->application_id))
-                (void)empty.save_to_storage(recovery_storage_);
+                empty.capture(runtime_.manager(), sender_pid, client->application_id) &&
+                empty.save_to_storage(recovery_storage_))
+                ++recovery_saves_;
         }
         if (!authority_.unregister_client(manager_pid_, sender_pid,
                 control.session_id, control.session_generation)) return false;
@@ -479,6 +486,7 @@ private:
                 (void)runtime_.destroy_window(owner_pid, window);
                 return false;
             }
+            ++recovery_restores_;
         }
         if (!authority_.note_window_created(manager_pid_, owner_pid,
                 control.session_id, control.session_generation)) {
@@ -489,8 +497,9 @@ private:
             RecoveryJournal updated;
             if (recovery_storage_.select_application(recovery_storage_.context,
                     client.application_id) &&
-                updated.capture(runtime_.manager(), owner_pid, client.application_id))
-                (void)updated.save_to_storage(recovery_storage_);
+                updated.capture(runtime_.manager(), owner_pid, client.application_id) &&
+                updated.save_to_storage(recovery_storage_))
+                ++recovery_saves_;
         }
         ControlReply reply{};
         reply.control = control;
