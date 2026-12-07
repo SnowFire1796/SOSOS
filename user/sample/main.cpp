@@ -70,10 +70,9 @@ bool read_recovery_image(void* raw,uint8_t* output,uint32_t capacity,uint32_t* l
  auto& context=*static_cast<RecoveryFileContext*>(raw);
  if(context.files==nullptr||context.path[0]=='\0')return false;
  sosos::service::filesystem::InfoPayload info{};
- if(!context.files->stat(context.path,&info)||
-    info.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||
-    info.size==0U||info.size>capacity)return false;
- uint32_t handle=0U;if(!context.files->open(context.path,sosos::storage::ReadAccess,&handle))return false;
+ if(!context.files->stat(context.path,&info)||info.size==0U||info.size>capacity)return false;
+ constexpr uint32_t kRecoveryReadAccess=1U;
+ uint32_t handle=0U;if(!context.files->open(context.path,kRecoveryReadAccess,&handle))return false;
  uint32_t offset=0U;bool ok=true;
  while(offset<info.size){
   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
