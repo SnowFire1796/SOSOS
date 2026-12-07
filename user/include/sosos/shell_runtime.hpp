@@ -184,7 +184,8 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  switch(command_id){
  case Builtin::Help:
   if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
-  return emit_line(session,ops,"help ls cd cat mkdir write run ps pwd echo rm rmdir touch cp/copy mv/move grep/findstr wc clear ver true false set unset env export source | ; && || < > >>")?Error::None:Error::InvalidPath;
+  if(!emit_line(session,ops,"help ls cd cat mkdir write run ps pwd echo rm rmdir touch cp/copy mv/move"))return Error::InvalidPath;
+  return emit_line(session,ops,"grep/findstr wc clear ver true false set unset env export source | ; && || < > >>")?Error::None:Error::InvalidPath;
  case Builtin::Ps:
   if(command.argc!=1U||ops.process_list==nullptr)return Error::InvalidPath;
   if(session->capture_output!=0U)return Error::UnsupportedOperator;
