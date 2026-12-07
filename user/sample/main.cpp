@@ -75,8 +75,23 @@ bool receive_wm_control_reply(uint64_t endpoint,uint32_t wm_pid,
 bool send_wm_request(uint64_t endpoint,const void* request,uint32_t bytes) noexcept {
  return sosos::user::ipc_send_timed(endpoint,request,bytes,1000U).ok();
 }
+void append_task_process(char* output,uint32_t capacity,uint32_t* used,
+                         const char* label,uint32_t pid) noexcept {
+ if(output==nullptr||used==nullptr||capacity==0U||*used>=capacity)return;
+ for(uint32_t i=0U;label[i]!='\\0'&&*used+1U<capacity;++i)output[(*used)++]=label[i];
+ if(*used+1U<capacity)output[(*used)++]=':';
+ char digits[10U];uint32_t count=0U,value=pid;
+ do{digits[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<sizeof(digits));
+ while(count!=0U&&*used+1U<capacity)output[(*used)++]=digits[--count];
+ const auto alive=sosos::user::process_alive(pid);
+ const char* state=alive.ok()&&alive.value==1?" +":" -";
+ for(uint32_t i=0U;state[i]!='\\0'&&*used+1U<capacity;++i)output[(*used)++]=state[i];
+ if(*used+1U<capacity)output[(*used)++]=' ';
+ output[*used]='\\0';
+}
 bool render_independent_app(sosos::render::Surface& surface,const char* mode,
-                            const char* editor_text,const char* files_text) noexcept {
+                            const char* editor_text,const char* files_text,
+                            const char* task_text) noexcept {
  if(!sosos::render::fill_rect(surface,{0,0,surface.width,surface.height},0xFF151D2CU)||
     !sosos::render::fill_rect(surface,{0,0,surface.width,42U},0xFF263752U)||
     !sosos::render::fill_rect(surface,{0,42U,surface.width,2U},0xFF7196F8U)||
@@ -95,10 +110,9 @@ bool render_independent_app(sosos::render::Surface& surface,const char* mode,
    sosos::render::draw_text(surface,24,250,"Q CLOSE",0xFF9AAAC4U);
  }
  if(equal_text(mode,"TASK MANAGER")){
-  return sosos::render::draw_text(surface,24,108,"PROCESS             STATE",0xFFFFFFFFU)&&
-   sosos::render::draw_text(surface,24,142,"INIT                RUNNING",0xFFD8E1F2U)&&
-   sosos::render::draw_text(surface,24,176,"WINDOW MANAGER      RUNNING",0xFFD8E1F2U)&&
-   sosos::render::draw_text(surface,24,210,"DISPLAY             RUNNING",0xFFD8E1F2U)&&
+  return sosos::render::draw_text(surface,24,108,"PROCESS : PID + LIVE STATUS",0xFFFFFFFFU)&&
+   sosos::render::draw_text(surface,24,142,task_text,0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,210,"+ RUNNING   - EXITED / UNKNOWN",0xFF9AAAC4U)&&
    sosos::render::draw_text(surface,24,244,"Q CLOSE",0xFF9AAAC4U);
  }
  if(equal_text(mode,"TEXT EDITOR")){
@@ -110,7 +124,7 @@ bool render_independent_app(sosos::render::Surface& surface,const char* mode,
  return false;
 }
 int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept {
- if(argc!=9U||argv==nullptr||!equal_text(argv[0],"desktop-app"))
+ if(argc!=11U||argv==nullptr||!equal_text(argv[0],"desktop-app"))
   return desktop_failure("independent app arguments",60);
  const char* mode=argv[1];
  const uint32_t wm_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
@@ -120,6 +134,8 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  const uint64_t fs_requests=parse_decimal(argv[6]);
  const uint64_t fs_responses=parse_decimal(argv[7]);
  const uint32_t fs_pid=static_cast<uint32_t>(parse_decimal(argv[8]));
+ const uint32_t files_pid=static_cast<uint32_t>(parse_decimal(argv[9]));
+ const uint32_t settings_pid=static_cast<uint32_t>(parse_decimal(argv[10]));
  if(wm_pid<=1U||client_requests==0U||session_id==0U||session_generation==0U)
   return desktop_failure("independent app startup capabilities",61);
  const auto endpoint_result=sosos::user::endpoint_create();
@@ -188,6 +204,14 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  ++request_id;
  char editor_text[64U]="Start typing...";
  char files_text[64U]="Filesystem access unavailable";
+ char task_text[64U]="";
+ uint32_t task_used=0U;
+ if(equal_text(mode,"tasks")){
+  append_task_process(task_text,sizeof(task_text),&task_used,"WM",wm_pid);
+  append_task_process(task_text,sizeof(task_text),&task_used,"FS",fs_pid);
+  append_task_process(task_text,sizeof(task_text),&task_used,"FM",files_pid);
+  append_task_process(task_text,sizeof(task_text),&task_used,"SET",settings_pid);
+ }
  if(equal_text(mode,"files")&&fs_requests!=0U&&fs_responses!=0U&&fs_pid>1U){
   sosos::user::FileClient files(fs_requests,fs_responses);
   uint32_t used=0U;
@@ -206,7 +230,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  const char* app_mode=equal_text(mode,"files")?"FILE MANAGER":
       equal_text(mode,"settings")?"SETTINGS":
       equal_text(mode,"tasks")?"TASK MANAGER":"TEXT EDITOR";
- if(!render_independent_app(surface,app_mode,editor_text,files_text))return 72;
+ if(!render_independent_app(surface,app_mode,editor_text,files_text,task_text))return 72;
  auto damage=[&]() noexcept -> bool {
   sosos::wm::WindowRequest request{};
   request.control.message={sosos::service::kProtocolVersion,
@@ -261,7 +285,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   }else if(equal_text(mode,"editor")&&key>=32U&&key<=126U){
    uint32_t length=0U;while(length+1U<sizeof(editor_text)&&editor_text[length]!='\0')++length;
    if(length+1U<sizeof(editor_text)){editor_text[length]=static_cast<char>(key);editor_text[length+1U]='\0';}
-   if(render_independent_app(surface,"TEXT EDITOR",editor_text,files_text))(void)damage();
+   if(render_independent_app(surface,"TEXT EDITOR",editor_text,files_text,task_text))(void)damage();
   }
   (void)sosos::user::yield();
  }
@@ -695,7 +719,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(argc==9U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
  return 127;
 #else
- if(argc==9U&&argv!=nullptr&&equal_text(argv[0],"desktop-app"))
+ if(argc==11U&&argv!=nullptr&&equal_text(argv[0],"desktop-app"))
   return independent_desktop_app(argc,argv);
  if(argc==1U&&argv!=nullptr&&equal_text(argv[0],"terminate-probe")){for(;;)sosos::user::yield();}
  if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"desktop-client"))return desktop_client(argc,argv);
