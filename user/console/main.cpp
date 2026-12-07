@@ -6,6 +6,7 @@
 #include "sosos/vfs.hpp"
 #include "sosos/sos_image.hpp"
 #include "sosos/input_protocol.hpp"
+#include "sosos/vmm_paging.hpp"
 #include <stdint.h>
 namespace {
 void diagnostic(const char* text) noexcept {
