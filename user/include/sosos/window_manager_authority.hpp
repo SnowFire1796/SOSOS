@@ -21,7 +21,6 @@ struct ControlHeader {
     service::MessageHeader message;
     uint64_t session_id;
     uint32_t session_generation;
-    uint32_t client_pid;
 };
 struct CreateRequest {
     ControlHeader control;
@@ -168,8 +167,7 @@ inline bool valid_control_header(const ControlHeader& control,
            h.service == kWindowManagerServiceId &&
            h.operation == operation && h.request_id != 0U && h.status == 0 &&
            h.payload_bytes + sizeof(service::MessageHeader) <= 64U &&
-           control.session_id != 0U && control.session_generation != 0U &&
-           control.client_pid > 1U;
+           control.session_id != 0U && control.session_generation != 0U;
 }
 
 inline bool valid_create_request(const CreateRequest& request) noexcept {
