@@ -58,6 +58,20 @@ public:
         return true;
     }
 
+    bool adopt_surface(uint32_t owner_pid, uint32_t slot,
+                       uint32_t width, uint32_t height,
+                       uint64_t shared_handle, uint64_t local_base) noexcept {
+        if (manager_pid_ <= 1U || owner_pid <= 1U || slot >= kIpcBackendMaxSurfaces ||
+            width == 0U || height == 0U || shared_handle == 0U ||
+            local_base == 0U || records_[slot].active != 0U) return false;
+        const uint64_t client_base = sosos::desktop::kClientSurfaceBase +
+            static_cast<uint64_t>(slot) * sosos::desktop::kSurfaceStrideBytes;
+        records_[slot] = {owner_pid, slot, width, height, shared_handle,
+            local_base, client_base, 1U, 1U,
+            {0U, 0U, 0U, 0U, 0U, 0U}};
+        return true;
+    }
+
     DispatcherBackend dispatcher_backend() noexcept {
         return {this, create_surface_adapter, remove_surface_adapter,
             apply_window_adapter, damage_surface_adapter, resize_surface_adapter,
