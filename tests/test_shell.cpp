@@ -29,8 +29,10 @@ int main(){
         program.commands[2].connector==sosos::shell::Connector::OnFailure);
  assert(sosos::shell::parse_program("echo 'a;b'",&program)==Error::None&&program.count==1U);
  assert(sosos::shell::parse_program("echo a\\;b",&program)==Error::None&&program.count==1U);
- assert(sosos::shell::parse_program("echo a | cat",&program)==Error::UnsupportedOperator);
- assert(sosos::shell::parse_program("echo a > file",&program)==Error::UnsupportedOperator);
+ assert(sosos::shell::parse_program("echo a | cat",&program)==Error::None&&program.count==1U);
+ assert(sosos::shell::parse_program("echo a > file",&program)==Error::None&&program.count==1U);
+ assert(sosos::shell::parse_program("cat < file | wc",&program)==Error::None&&program.count==1U);
+ assert(sosos::shell::parse_program("echo a >> file",&program)==Error::None&&program.count==1U);
  assert(sosos::shell::parse_program("echo a &&",&program)==Error::Empty);
  return 0;
 }
