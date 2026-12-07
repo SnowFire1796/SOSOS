@@ -162,11 +162,12 @@ wait_marker("SOSOS: DEBUG: graphical account credentials verified", expected_cou
 wait_marker("SOSOS: PASS: graphical login session authenticated", expected_count=2)
 wait_marker("SOSOS: PASS: graphical desktop shell activated", expected_count=2)
 
-# Close the panels opened during the first login before the clean capture.
+# Close the panels opened during the first login and wait for both key events.
 press("s")
-time.sleep(0.25)
+wait_marker("SOSOS: PASS: Quick Settings panel toggle processed", expected_count=2, timeout=5)
 press("n")
-time.sleep(0.4)
+wait_marker("SOSOS: PASS: Notifications panel toggle processed", expected_count=2, timeout=5)
+time.sleep(0.3)
 command("screendump", {"filename": screenshot_path})
 # First Q logs out; second Q exits the unauthenticated Window Manager process.
 press("q")
