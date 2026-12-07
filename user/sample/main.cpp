@@ -61,6 +61,11 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  const auto self=sosos::user::process_self_id();
  if(!self.ok()||self.value<=0||self.value>UINT32_MAX)return desktop_failure("process self-ID",12);
  const uint32_t client_id=static_cast<uint32_t>(self.value);
+ const auto display_delegation=sosos::user::ipc_transfer(display_requests,init_pid,1U);
+ const auto input_delegation=sosos::user::ipc_transfer(input_control,init_pid,1U);
+ if(display_delegation.value!=-2||input_delegation.value!=-2)
+  return desktop_failure("WM endpoint capabilities were unexpectedly delegable",13);
+ diagnostic("SOSOS: PASS: Window Manager Display/Input capabilities are non-delegable\\n");
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::WindowManager),
   static_cast<uint16_t>(sosos::service::Operation::Hello),0xD35U,0U,0};
@@ -383,6 +388,24 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   const auto grant=sosos::user::display_grant(0U);
   const auto present=sosos::user::display_present(nullptr,0U,0U,0U);
   return query.ok()&&grant.value==-2&&present.value==-2?0:4;
+ }
+ if(argc==3U&&argv!=nullptr&&equal_text(argv[0],"service-denied")){
+  const uint64_t display_endpoint=parse_decimal(argv[1]);
+  const uint64_t input_endpoint=parse_decimal(argv[2]);
+  if(display_endpoint==0U||input_endpoint==0U)return 5;
+  const sosos::service::MessageHeader display_probe{sosos::service::kProtocolVersion,
+   static_cast<uint16_t>(sosos::service::Service::Display),
+   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
+  const sosos::service::MessageHeader input_probe{sosos::service::kProtocolVersion,
+   static_cast<uint16_t>(sosos::service::Service::Input),
+   static_cast<uint16_t>(sosos::service::Operation::Hello),1U,0U,0};
+  const auto display_send=sosos::user::ipc_send(display_endpoint,&display_probe,
+   static_cast<uint32_t>(sizeof(display_probe)));
+  const auto input_send=sosos::user::ipc_send(input_endpoint,&input_probe,
+   static_cast<uint32_t>(sizeof(input_probe)));
+  if(display_send.value!=-2||input_send.value!=-2)return 6;
+  diagnostic("SOSOS: PASS: untrusted process denied Display/Input service endpoint sends\\n");
+  return 0;
  }
  if(argc==3U&&argv!=nullptr&&equal_text(argv[0],"shared-test")){
   const uint64_t address=parse_decimal(argv[1]),handle=parse_decimal(argv[2]);
