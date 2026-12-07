@@ -105,7 +105,7 @@ bool read_text_file(void* context,const char* path,char* output,
  }
  const bool closed=files.close(handle);
  if(!ok||!closed)return false;
- output[offset]='\\0';*length=offset;return true;
+ output[offset]='\0';*length=offset;return true;
 }
 bool same_path(const char* left,const char* right) noexcept {
  if(left==nullptr||right==nullptr)return false;uint32_t i=0U;
