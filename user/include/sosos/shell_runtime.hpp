@@ -3,7 +3,7 @@
 #include "sosos/shell.hpp"
 namespace sosos::shell {
 inline constexpr uint32_t kMaxPathBytes=128U;
-enum class Builtin:uint8_t { Help,Ls,Cd,Cat,Mkdir,Write,Run,Ps,Pwd,Echo,Remove,Touch,Copy,Move,Clear,Version,True,False,Set,Unset,Environment,Source,Unknown };
+enum class Builtin:uint8_t { Help,Ls,Cd,Cat,Mkdir,Write,Run,Ps,Pwd,Echo,Remove,Touch,Copy,Move,Grep,Wc,Clear,Version,True,False,Set,Unset,Environment,Source,Unknown };
 struct Session;struct Operations;
 struct Operations {
  void* context;
@@ -20,6 +20,7 @@ struct Operations {
  bool(*source)(void*,const char*,Session*,const Operations*) noexcept;
  bool(*copy)(void*,const char*,const char*) noexcept;
  bool(*move)(void*,const char*,const char*) noexcept;
+ bool(*read_text)(void*,const char*,char*,uint32_t,uint32_t*) noexcept;
 };
 inline constexpr uint32_t kMaxVariables=8U,kVariableNameBytes=16U,kVariableValueBytes=48U;
 struct Variable { char name[kVariableNameBytes];char value[kVariableValueBytes]; };
@@ -42,6 +43,8 @@ inline Builtin identify(const char* name) noexcept {
  if(equal_name(name,"touch"))return Builtin::Touch;
  if(equal_name(name,"cp")||equal_name(name,"copy"))return Builtin::Copy;
  if(equal_name(name,"mv")||equal_name(name,"move"))return Builtin::Move;
+ if(equal_name(name,"grep")||equal_name(name,"findstr"))return Builtin::Grep;
+ if(equal_name(name,"wc"))return Builtin::Wc;
  if(equal_name(name,"clear")||equal_name(name,"cls"))return Builtin::Clear;
  if(equal_name(name,"ver")||equal_name(name,"version"))return Builtin::Version;
  if(equal_name(name,"true"))return Builtin::True;
@@ -164,7 +167,7 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  switch(command_id){
  case Builtin::Help:
   if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
-  return ops.print(ops.context,"help ls cd cat mkdir write run ps pwd echo rm rmdir touch cp/copy mv/move clear ver true false set unset env export source")?Error::None:Error::InvalidPath;
+  return ops.print(ops.context,"help ls cd cat mkdir write run ps pwd echo rm rmdir touch cp/copy mv/move grep/findstr wc clear ver true false set unset env export source")?Error::None:Error::InvalidPath;
  case Builtin::Ps:
   if(command.argc!=1U||ops.process_list==nullptr)return Error::InvalidPath;
   return ops.process_list(ops.context)?Error::None:Error::NotFound;
@@ -213,6 +216,64 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  case Builtin::Touch:
   if(command.argc!=2U||ops.create_file==nullptr||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
   return ops.create_file(ops.context,path)?Error::None:Error::NotFound;
+
+ case Builtin::Grep:{
+  if(command.argc!=3U||ops.read_text==nullptr||ops.print==nullptr)return Error::InvalidPath;
+  if(normalize_path(command.argv[2],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
+  char contents[2049U]{};uint32_t length=0U;
+  if(!ops.read_text(ops.context,path,contents,sizeof(contents),&length)||length>=sizeof(contents))return Error::NotFound;
+  const bool insensitive=equal_name(command.argv[0],"findstr");
+  const char* pattern=command.argv[1];uint32_t pattern_length=0U;
+  while(pattern[pattern_length]!='\\0')++pattern_length;
+  if(pattern_length==0U)return Error::InvalidPath;
+  bool matched=false;uint32_t start=0U;
+  for(uint32_t i=0U;i<=length;++i){
+   if(i!=length&&contents[i]!='\\n'&&contents[i]!='\\r')continue;
+   const uint32_t line_length=i-start;
+   if(line_length>=kMaxLine)return Error::LineTooLong;
+   bool found=false;
+   if(pattern_length<=line_length){
+    for(uint32_t at=0U;at+pattern_length<=line_length&&!found;++at){
+     uint32_t j=0U;
+     for(;j<pattern_length;++j){
+      char a=contents[start+at+j],b=pattern[j];
+      if(insensitive){if(a>='A'&&a<='Z')a=static_cast<char>(a-'A'+'a');if(b>='A'&&b<='Z')b=static_cast<char>(b-'A'+'a');}
+      if(a!=b)break;
+     }
+     found=j==pattern_length;
+    }
+   }
+   if(found){
+    char line[kMaxLine]{};for(uint32_t j=0U;j<line_length;++j)line[j]=contents[start+j];
+    if(!ops.print(ops.context,line))return Error::NotFound;
+    matched=true;
+   }
+   start=i+1U;
+  }
+  return matched?Error::None:Error::NotFound;
+ }
+ case Builtin::Wc:{
+  if(command.argc!=2U||ops.read_text==nullptr||ops.print==nullptr)return Error::InvalidPath;
+  if(normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
+  char contents[2049U]{};uint32_t length=0U;
+  if(!ops.read_text(ops.context,path,contents,sizeof(contents),&length)||length>=sizeof(contents))return Error::NotFound;
+  uint32_t lines=0U,words=0U;bool in_word=false;
+  for(uint32_t i=0U;i<length;++i){
+   const char ch=contents[i];if(ch=='\\n')++lines;
+   const bool whitespace=ch==' '||ch=='\\t'||ch=='\\r'||ch=='\\n';
+   if(!whitespace&&!in_word){++words;in_word=true;}else if(whitespace)in_word=false;
+  }
+  if(length!=0U&&contents[length-1U]!='\\n')++lines;
+  char output[40U]{};uint32_t used=0U;
+  const uint32_t values[3U]={lines,words,length};
+  for(uint32_t value_index=0U;value_index<3U;++value_index){
+   if(value_index!=0U)output[used++]=' ';
+   char digits[10U]{};uint32_t count=0U,value=values[value_index];
+   do{digits[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<sizeof(digits));
+   while(count!=0U)output[used++]=digits[--count];
+  }
+  output[used]='\\0';return ops.print(ops.context,output)?Error::None:Error::NotFound;
+ }
  case Builtin::Copy:case Builtin::Move:{
   if(command.argc!=3U||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
   char destination[kMaxPathBytes]{};
