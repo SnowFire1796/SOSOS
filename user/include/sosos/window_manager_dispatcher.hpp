@@ -480,6 +480,8 @@ private:
             bool restored = true;
             if ((checkpoint->state_flags & Minimized) != 0U)
                 restored = runtime_.minimize(owner_pid, window);
+            else if ((checkpoint->state_flags & Maximized) != 0U)
+                restored = runtime_.maximize(owner_pid, window);
             else if ((checkpoint->state_flags & Visible) == 0U)
                 restored = runtime_.set_visible(owner_pid, window, false);
             if (!restored) {
