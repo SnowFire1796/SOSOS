@@ -99,9 +99,10 @@ public:
             for (uint32_t j = 0U; j < kMaxTitleBytes; ++j) *p++ =
                 static_cast<uint8_t>(r.title[j]);
         }
-        put32(output + 12U, crc32(output + kImageHeaderBytes,
-                                   count_ * kImageRecordBytes));
-        *written = kImageHeaderBytes + count_ * kImageRecordBytes;
+        const uint32_t image_length =
+            kImageHeaderBytes + count_ * kImageRecordBytes;
+        put32(output + 12U, crc32_image(output, image_length));
+        *written = image_length;
         return true;
     }
 
@@ -113,8 +114,7 @@ public:
         const uint32_t app = get32(input + 8U);
         if (count > kMaxWindows || app == 0U ||
             length != kImageHeaderBytes + count * kImageRecordBytes ||
-            get32(input + 12U) != crc32(input + kImageHeaderBytes,
-                                         count * kImageRecordBytes))
+            get32(input + 12U) != crc32_image(input, length))
             return false;
         WindowCheckpoint candidate[kMaxWindows]{};
         for (uint32_t i = 0U; i < count; ++i) {
@@ -238,10 +238,15 @@ private:
             v |= static_cast<uint32_t>(p[i]) << (i * 8U);
         return v;
     }
-    static uint32_t crc32(const uint8_t* data, uint32_t length) noexcept {
+    // Cover the complete image except the checksum field itself. The
+    // previous records-only checksum left application_id/count/header fields
+    // unauthenticated, allowing metadata corruption to retarget a journal.
+    static uint32_t crc32_image(const uint8_t* image, uint32_t length) noexcept {
+        if (image == nullptr || length < kImageHeaderBytes) return 0U;
         uint32_t crc = 0xFFFFFFFFU;
         for (uint32_t i = 0U; i < length; ++i) {
-            crc ^= data[i];
+            if (i >= 12U && i < 16U) continue;
+            crc ^= image[i];
             for (uint32_t bit = 0U; bit < 8U; ++bit)
                 crc = (crc >> 1U) ^ ((crc & 1U) != 0U ? 0xEDB88320U : 0U);
         }
