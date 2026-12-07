@@ -85,25 +85,31 @@ bool create_empty_file(void* context,const char* path) noexcept {
  return files.create(path,1U);
 }
 bool write_file(void* context,const char* path,const char* text) noexcept {
- auto& state=*static_cast<Context*>(context);
- if(path==nullptr||text==nullptr||state.filesystem_pid<=1U)return false;
+ auto& files=*static_cast<Context*>(context)->files;
+ if(path==nullptr||text==nullptr)return false;
  uint32_t length=0U;while(length<8192U&&text[length]!='\0')++length;
  if(length==0U||length>=8192U)return false;
- const uint32_t pages=(length+4095U)/4096U;
- const auto object=sosos::user::shared_create(pages);
- if(!object.ok()||object.value==0)return false;
- const uint64_t handle=static_cast<uint64_t>(object.value);
- constexpr uint64_t save_base=64ULL*1024ULL*1024ULL*1024ULL+768ULL*1024ULL*1024ULL;
- constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|
-                                 sosos::vmm::kNoExecute;
- if(!sosos::user::shared_map(handle,0U,save_base,permissions).ok()){
-  (void)sosos::user::shared_revoke(handle);return false;
+ sosos::service::filesystem::InfoPayload existing{};
+ if(files.stat(path,&existing)){
+  if(existing.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||
+     !files.remove(path))return false;
  }
- auto* destination=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(save_base));
- for(uint32_t i=0U;i<length;++i)destination[i]=static_cast<uint8_t>(text[i]);
- const bool saved=state.files->replace_shared(path,length,handle,state.filesystem_pid);
- const bool revoked=sosos::user::shared_revoke(handle).ok();
- return saved&&revoked;
+ if(!files.create(path,1U))return false;
+ uint32_t handle=0U;
+ if(!files.open(path,sosos::storage::WriteAccess,&handle))return false;
+ bool written=true;
+ for(uint32_t offset=0U;offset<length;){
+  uint32_t amount=length-offset;
+  if(amount>sosos::service::filesystem::kReadChunkBytes)
+   amount=sosos::service::filesystem::kReadChunkBytes;
+  if(!files.write(handle,offset,reinterpret_cast<const uint8_t*>(text+offset),amount)){
+   written=false;break;
+  }
+  offset+=amount;
+ }
+ const bool closed=files.close(handle);
+ if(!written||!closed){(void)files.remove(path);return false;}
+ return true;
 }
 bool run_program(void* context,const char* path) noexcept {
  auto& files=*static_cast<Context*>(context)->files;
