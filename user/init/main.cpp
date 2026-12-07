@@ -415,7 +415,15 @@ bool verify_account_password(void* raw,const uint8_t* password,uint32_t password
  return sosos::identity::argon2id_verify_phc(password,password_bytes,phc,
   {context.scratch,context.capacity});
 }
+bool revoke_shared_retry(uint64_t handle) noexcept {
+ for(uint32_t attempt=0U;attempt<64U;++attempt){
+  if(sosos::user::shared_revoke(handle).ok())return true;
+  (void)sosos::user::yield();
+ }
+ return false;
+}
 bool persist_account_database(uint64_t requests,uint64_t responses,uint32_t filesystem_pid) noexcept {
+ (void)responses;
  uint8_t encoded[sosos::identity::kAccountStoreMaxBytes]{};uint32_t bytes=0U;
  if(!sosos::identity::encode(g_account_database,encoded,sizeof(encoded),&bytes)||bytes==0U)return false;
  const uint32_t pages=(bytes+4095U)/4096U;
@@ -428,48 +436,28 @@ bool persist_account_database(uint64_t requests,uint64_t responses,uint32_t file
  if(sosos::user::shared_map(handle,0U,local_base,permissions).ok()){
   auto* destination=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(local_base));
   for(uint32_t i=0U;i<bytes;++i)destination[i]=encoded[i];
-  if(sosos::user::shared_grant(handle,filesystem_pid).ok()){
-   static uint32_t request_id=0xA000U;
-   static uint64_t account_response_endpoint=0U;
-   static uint32_t account_response_filesystem_pid=0U;
-   // Reuse one private reply endpoint for Init. Recreate its FileSystem grant
-   // after a service restart instead of leaking one endpoint per account save.
-   if(account_response_endpoint==0U){
-    const auto created_endpoint=sosos::user::endpoint_create();
-    if(created_endpoint.ok()&&created_endpoint.value>0)
-     account_response_endpoint=static_cast<uint64_t>(created_endpoint.value);
+  static uint64_t account_response_endpoint=0U;
+  static uint32_t account_response_filesystem_pid=0U;
+  if(account_response_endpoint==0U){
+   const auto endpoint=sosos::user::endpoint_create();
+   if(endpoint.ok()&&endpoint.value>0)
+    account_response_endpoint=static_cast<uint64_t>(endpoint.value);
+  }
+  if(account_response_endpoint!=0U){
+   if(account_response_filesystem_pid!=filesystem_pid){
+    if(sosos::user::ipc_transfer(account_response_endpoint,filesystem_pid,kSendRight).ok())
+     account_response_filesystem_pid=filesystem_pid;
    }
-   if(account_response_endpoint!=0U&&
-      account_response_filesystem_pid!=filesystem_pid&&
-      sosos::user::ipc_transfer(account_response_endpoint,filesystem_pid,kSendRight).ok())
-    account_response_filesystem_pid=filesystem_pid;
-   const uint64_t response_endpoint=
-    account_response_filesystem_pid==filesystem_pid?account_response_endpoint:responses;
-   sosos::service::filesystem::ReplaceSharedRequest request{};
-   request.header=sosos::service::filesystem::make_header(sosos::service::Operation::ReplaceShared,
-     request_id,sizeof(request)-sizeof(request.header));
-   request.shared_handle=handle;request.bytes=bytes;
-   request.response_endpoint_low=static_cast<uint32_t>(response_endpoint);
-   request.response_endpoint_high=static_cast<uint32_t>(response_endpoint>>32U);
-   static constexpr char path[]="/ACCOUNTS.DB";
-   for(uint32_t i=0U;i<sizeof(path);++i)request.path[i]=path[i];
-   if(sosos::user::ipc_send(requests,&request,sizeof(request)).ok()){
-    alignas(8) uint8_t response[64U]{};
-    const auto received=sosos::user::ipc_receive_timed(response_endpoint,response,sizeof(response),5000U);
-    if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::service::MessageHeader))){
-     const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(response);
-     success=sosos::service::valid(*header)&&
-      header->service==static_cast<uint16_t>(sosos::service::Service::FileSystem)&&
-      header->operation==static_cast<uint16_t>(sosos::service::Operation::ReplaceShared)&&
-      header->request_id==request_id&&header->status==0&&header->payload_bytes==0U;
-    }
+   if(account_response_filesystem_pid==filesystem_pid){
+    sosos::user::FileClient files(requests,account_response_endpoint);
+    success=files.replace_shared("/ACCOUNTS.DB",bytes,handle,filesystem_pid);
    }
-   ++request_id;if(request_id==0U)request_id=0xA000U;
   }
  }
- (void)sosos::user::shared_revoke(handle);
- return success;
+ const bool revoked=revoke_shared_retry(handle);
+ return success&&revoked;
 }
+
 sosos::user_abi::ProcessIdentity identity_for_account(const sosos::identity::AccountRecord& account) noexcept {
  return {account.id,account.id,account.permissions,static_cast<uint8_t>(account.role),{0U,0U,0U}};
 }
