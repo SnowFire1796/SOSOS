@@ -60,7 +60,8 @@ public:
 
     DispatcherBackend dispatcher_backend() noexcept {
         return {this, create_surface_adapter, remove_surface_adapter,
-            apply_window_adapter, send_event_adapter, send_reply_adapter};
+            apply_window_adapter, damage_surface_adapter, send_event_adapter,
+            send_reply_adapter};
     }
 
     const IpcSurfaceRecord* surface(uint32_t surface_id) const noexcept {
@@ -156,9 +157,12 @@ private:
         reserve.x = bounds.x;
         reserve.y = bounds.y;
         sosos::desktop::DisplayReply reserved{};
-        if (!transact(reserve, reserve.header.operation, &reserved) ||
-            reserved.slot >= kIpcBackendMaxSurfaces || reserved.mapping_base == 0U ||
-            records_[reserved.slot].active != 0U) return false;
+        if (!transact(reserve, reserve.header.operation, &reserved)) return false;
+        if (reserved.slot >= kIpcBackendMaxSurfaces) return false;
+        if (reserved.mapping_base == 0U || records_[reserved.slot].active != 0U) {
+            (void)cancel_reservation(reserved.slot);
+            return false;
+        }
 
         const uint32_t slot = reserved.slot;
         const uint32_t pages = static_cast<uint32_t>(page_count64);
@@ -261,6 +265,26 @@ private:
         return transact(move, move.header.operation, &reply);
     }
 
+    bool damage_surface(uint32_t owner_pid, uint32_t surface_id) noexcept {
+        if (surface_id == 0U) return false;
+        const uint32_t slot = surface_id - 1U;
+        if (slot >= kIpcBackendMaxSurfaces) return false;
+        const IpcSurfaceRecord& record = records_[slot];
+        if (record.active == 0U || record.attached == 0U ||
+            record.owner_pid != owner_pid) return false;
+        sosos::desktop::DisplayControl damage{};
+        damage.header = {sosos::service::kProtocolVersion,
+            static_cast<uint16_t>(sosos::service::Service::Display),
+            static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage),
+            take_request_id(),
+            static_cast<uint32_t>(sizeof(damage) -
+                sizeof(sosos::service::MessageHeader)), 0};
+        damage.response_endpoint = display_response_;
+        damage.slot = slot;
+        sosos::desktop::DisplayReply reply{};
+        return transact(damage, damage.header.operation, &reply);
+    }
+
     bool send_event(uint32_t, uint64_t endpoint,
                     const ClientEvent& event) noexcept {
         return endpoint != 0U && sosos::user::ipc_send_timed(endpoint, &event,
@@ -288,6 +312,12 @@ private:
     static bool apply_window_adapter(void* context, const Window& window,
                                      bool focused) noexcept {
         return static_cast<IpcBackend*>(context)->apply_window(window, focused);
+    }
+
+    static bool damage_surface_adapter(void* context, uint32_t owner_pid,
+            uint32_t surface_id) noexcept {
+        return static_cast<IpcBackend*>(context)->damage_surface(
+            owner_pid, surface_id);
     }
 
     static bool send_event_adapter(void* context, uint32_t owner_pid,
