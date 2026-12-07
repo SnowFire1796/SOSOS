@@ -26,9 +26,17 @@ struct Backend {
 
 class Runtime {
 public:
+    struct PendingRemoval {
+        uint32_t owner_pid;
+        uint32_t surface_id;
+        uint8_t active;
+        uint8_t reserved[7];
+    };
+
     constexpr Runtime() noexcept
         : manager_{}, backend_{}, client_capture_{}, chrome_capture_{},
-          pointer_x_(0), pointer_y_(0), buttons_(0U), initialized_(false) {}
+          pending_removals_{}, pointer_x_(0), pointer_y_(0), buttons_(0U),
+          initialized_(false) {}
 
     bool initialize(uint32_t width, uint32_t height, Backend backend) noexcept {
         if (backend.context == nullptr || backend.apply_window == nullptr ||
@@ -38,6 +46,7 @@ public:
         backend_ = backend;
         client_capture_ = {};
         chrome_capture_ = {};
+        for (PendingRemoval& pending : pending_removals_) pending = {};
         pointer_x_ = 0;
         pointer_y_ = 0;
         buttons_ = 0U;
@@ -54,13 +63,13 @@ public:
             // A caller may have already reserved a compositor surface before
             // asking the policy manager to allocate its generation-checked
             // window handle. Do not leak that reservation on policy rejection.
-            (void)backend_.remove_window(backend_.context, owner_pid, surface_id);
+            (void)remove_or_defer(owner_pid, surface_id);
             if (output != nullptr) *output = {};
             return false;
         }
         if (sync_all()) return true;
-        (void)backend_.remove_window(backend_.context, owner_pid, surface_id);
         (void)manager_.destroy(owner_pid, *output);
+        (void)remove_or_defer(owner_pid, surface_id);
         *output = {};
         (void)sync_all();
         return false;
@@ -111,6 +120,31 @@ public:
         // Leave unrelated repaint retries to the compositor loop.
         (void)sync_all();
         return true;
+    }
+
+    // Retry compositor/shared-memory cleanup that failed during a
+    // pre-publication rollback. Keep the owner/surface pair until the backend
+    // confirms removal; otherwise a transient IPC failure would orphan it.
+    uint32_t retry_pending_removals() noexcept {
+        if (!initialized_) return 0U;
+        uint32_t remaining = 0U;
+        for (PendingRemoval& pending : pending_removals_) {
+            if (pending.active == 0U) continue;
+            if (backend_.remove_window(backend_.context, pending.owner_pid,
+                                       pending.surface_id)) {
+                pending = {};
+            } else {
+                ++remaining;
+            }
+        }
+        return remaining;
+    }
+
+    uint32_t pending_removal_count() const noexcept {
+        uint32_t count = 0U;
+        for (const PendingRemoval& pending : pending_removals_)
+            if (pending.active != 0U) ++count;
+        return count;
     }
 
     bool resize_display(uint32_t width, uint32_t height) noexcept {
@@ -169,10 +203,22 @@ private:
     Backend backend_;
     Handle client_capture_;
     Handle chrome_capture_;
+    PendingRemoval pending_removals_[kMaxWindows];
     int32_t pointer_x_;
     int32_t pointer_y_;
     uint8_t buttons_;
     bool initialized_;
+
+    bool remove_or_defer(uint32_t owner_pid, uint32_t surface_id) noexcept {
+        if (backend_.remove_window(backend_.context, owner_pid, surface_id))
+            return true;
+        for (PendingRemoval& pending : pending_removals_) {
+            if (pending.active != 0U) continue;
+            pending = {owner_pid, surface_id, 1U, {0U, 0U, 0U, 0U, 0U, 0U, 0U}};
+            return false;
+        }
+        return false;
+    }
 
     bool sync_one(Handle handle) noexcept {
         const Window* window = manager_.get(handle);
