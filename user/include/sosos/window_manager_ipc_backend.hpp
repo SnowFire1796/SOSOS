@@ -25,7 +25,8 @@ struct IpcSurfaceRecord {
     uint64_t client_base;
     uint8_t active;
     uint8_t attached;
-    uint8_t reserved[6];
+    uint8_t focused;
+    uint8_t reserved[5];
 };
 
 // Production Ring 3 backend for the dispatcher. It is intentionally bounded:
@@ -67,8 +68,8 @@ public:
         const uint64_t client_base = sosos::desktop::kClientSurfaceBase +
             static_cast<uint64_t>(slot) * sosos::desktop::kSurfaceStrideBytes;
         records_[slot] = {owner_pid, slot, width, height, shared_handle,
-            local_base, client_base, 1U, 1U,
-            {0U, 0U, 0U, 0U, 0U, 0U}};
+            local_base, client_base, 1U, 1U, 0U,
+            {0U, 0U, 0U, 0U, 0U}};
         return true;
     }
 
@@ -225,8 +226,8 @@ private:
         }
 
         records_[slot] = {owner_pid, slot, bounds.width, bounds.height,
-            shared_handle, local_base, client_base, 1U, 1U,
-            {0U, 0U, 0U, 0U, 0U, 0U}};
+            shared_handle, local_base, client_base, 1U, 1U, 0U,
+            {0U, 0U, 0U, 0U, 0U}};
         *lease = {slot + 1U, 0U, shared_handle, client_base};
         return true;
     }
@@ -257,11 +258,11 @@ private:
         return true;
     }
 
-    bool apply_window(const Window& window, bool) noexcept {
+    bool apply_window(const Window& window, bool focused) noexcept {
         if (window.surface_id == 0U) return false;
         const uint32_t slot = window.surface_id - 1U;
         if (slot >= kIpcBackendMaxSurfaces) return false;
-        const IpcSurfaceRecord& record = records_[slot];
+        IpcSurfaceRecord& record = records_[slot];
         if (record.active == 0U || record.owner_pid != window.owner_pid ||
             record.width != window.bounds.width ||
             record.height != window.bounds.height) return false;
@@ -277,7 +278,24 @@ private:
         move.x = window.bounds.x;
         move.y = window.bounds.y;
         sosos::desktop::DisplayReply reply{};
-        return transact(move, move.header.operation, &reply);
+        if (!transact(move, move.header.operation, &reply)) return false;
+        if (!focused) {
+            record.focused = 0U;
+            return true;
+        }
+        if (record.focused != 0U) return true;
+        sosos::desktop::DisplayControl raise{};
+        raise.header = {sosos::service::kProtocolVersion,
+            static_cast<uint16_t>(sosos::service::Service::Display),
+            static_cast<uint16_t>(sosos::desktop::DisplayOperation::Raise),
+            take_request_id(),
+            static_cast<uint32_t>(sizeof(raise) -
+                sizeof(sosos::service::MessageHeader)), 0};
+        raise.response_endpoint = display_response_;
+        raise.slot = slot;
+        if (!transact(raise, raise.header.operation, &reply)) return false;
+        record.focused = 1U;
+        return true;
     }
 
     bool damage_surface(uint32_t owner_pid, uint32_t surface_id) noexcept {
