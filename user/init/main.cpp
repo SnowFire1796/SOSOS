@@ -209,22 +209,34 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
  (void)decimal(init_pid_text,static_cast<uint64_t>(self_id.value));
  const char* arguments[9]={"window-manager",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,login_endpoint_text,init_pid_text,client_requests_text};
  const auto child=sosos::user::spawn_sos_suspended(image,image_size,arguments,9U,nullptr,0U);
- if(!child.ok())return false;
+ if(!child.ok()){
+  write_status("SOSOS: FAIL: spawn_sos_suspended for Window Manager: ");write_number(child.value);
+  return false;
+ }
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX){
+  write_status("SOSOS: FAIL: obtain Window Manager PID: ");write_number(child_id.value);
   terminate_and_reap_child(child.value);return false;
  }
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
  const sosos::user_abi::ProcessIdentity wm_identity{
   1U,1U,sosos::user_abi::kIdentityPermissionViewProcesses,1U,{0U,0U,0U}};
- if(!sosos::user::identity_set(static_cast<uint64_t>(child.value),&wm_identity).ok()){
+ const auto wm_identity_result=sosos::user::identity_set(static_cast<uint64_t>(child.value),&wm_identity);
+ if(!wm_identity_result.ok()){
+  write_status("SOSOS: FAIL: assign Window Manager process identity: ");write_number(wm_identity_result.value);
   terminate_and_reap_child(child.value);return false;
  }
- if(!sosos::user::ipc_transfer(display_requests,pid,kSendRight).ok()||
-    !sosos::user::ipc_transfer(input_control,pid,kSendRight).ok()||
-    !sosos::user::ipc_transfer(manager,pid,kSendRight).ok()||
-    !sosos::user::ipc_transfer(login_endpoint,pid,kSendRight).ok()||
-     !sosos::user::ipc_transfer(client_requests,pid,kReceiveRight).ok()){
+ const auto display_grant=sosos::user::ipc_transfer(display_requests,pid,kSendRight);
+ const auto input_grant=sosos::user::ipc_transfer(input_control,pid,kSendRight);
+ const auto manager_grant=sosos::user::ipc_transfer(manager,pid,kSendRight);
+ const auto login_grant=sosos::user::ipc_transfer(login_endpoint,pid,kSendRight);
+ const auto clients_grant=sosos::user::ipc_transfer(client_requests,pid,kReceiveRight);
+ if(!display_grant.ok()||!input_grant.ok()||!manager_grant.ok()||
+    !login_grant.ok()||!clients_grant.ok()){
+  write_status("SOSOS: FAIL: grant Window Manager IPC capabilities: ");
+  write_number(display_grant.value);write_number(input_grant.value);
+  write_number(manager_grant.value);write_number(login_grant.value);
+  write_number(clients_grant.value);
   terminate_and_reap_child(child.value);return false;
  }
  if(!sosos::user::resume_process(static_cast<uint64_t>(child.value)).ok()){
