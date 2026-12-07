@@ -17,6 +17,8 @@ struct WindowInputEvent {
 struct Backend {
     void* context;
     bool (*apply_window)(void*, const Window&, bool) noexcept;
+    // Must be idempotent: process-exit cleanup can retry after a partial
+    // backend failure, and an already-removed surface must count as success.
     bool (*remove_window)(void*, uint32_t, uint32_t) noexcept;
     bool (*deliver_input)(void*, uint32_t, const WindowInputEvent&) noexcept;
     bool (*request_close)(void*, uint32_t, Handle) noexcept;
@@ -71,13 +73,17 @@ public:
     bool process_exit(uint32_t owner_pid) noexcept {
         if (!initialized_ || owner_pid == 0U) return false;
         bool found = false;
-        bool removed = true;
         for (uint32_t i = 0U; i < kMaxWindows; ++i) {
             const Window* window = manager_.at(i);
             if (window == nullptr || window->owner_pid != owner_pid) continue;
             found = true;
             if (!backend_.remove_window(backend_.context, owner_pid,
-                                        window->surface_id)) removed = false;
+                                        window->surface_id)) {
+                // Keep the authoritative records and captures intact. Init or
+                // the supervisor may retry cleanup; revoke_owner must never
+                // discard the only record of a surface that may still exist.
+                return false;
+            }
         }
         const Window* client_window = manager_.get(client_capture_);
         const bool release_client_capture =
@@ -89,7 +95,7 @@ public:
         if (release_client_capture) client_capture_ = {};
         if (release_chrome_capture) chrome_capture_ = {};
         if (release_client_capture || release_chrome_capture) buttons_ = 0U;
-        return sync_all() && removed;
+        return sync_all();
     }
 
     bool resize_display(uint32_t width, uint32_t height) noexcept {
