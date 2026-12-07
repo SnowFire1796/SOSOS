@@ -75,7 +75,11 @@ public:
             return false;
         if (!manager_.destroy(owner_pid, handle)) return false;
         clear_capture(handle);
-        return sync_all();
+        // The requested window is already detached and removed from the
+        // authoritative table. A failure to repaint an unrelated surviving
+        // window must not turn a committed destroy into an ambiguous failure.
+        (void)sync_all();
+        return true;
     }
 
     bool process_exit(uint32_t owner_pid) noexcept {
@@ -103,7 +107,10 @@ public:
         if (release_client_capture) client_capture_ = {};
         if (release_chrome_capture) chrome_capture_ = {};
         if (release_client_capture || release_chrome_capture) buttons_ = 0U;
-        return sync_all();
+        // All of this owner's surfaces and policy records are now gone.
+        // Leave unrelated repaint retries to the compositor loop.
+        (void)sync_all();
+        return true;
     }
 
     bool resize_display(uint32_t width, uint32_t height) noexcept {
