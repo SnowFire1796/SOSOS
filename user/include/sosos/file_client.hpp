@@ -86,6 +86,9 @@ private:
  }
  bool transact(const void* request,uint32_t request_bytes,uint32_t id,service::Operation operation,
                uint8_t* payload,uint32_t capacity,uint32_t* payload_bytes) noexcept {
+  if(request_endpoint_==0U||response_endpoint_==0U||request==nullptr||
+     request_bytes<sizeof(service::MessageHeader)||request_bytes>64U||
+     capacity>service::kMaxPayload||(capacity!=0U&&payload==nullptr))return false;
   const auto sent=syscall(9U,request_endpoint_,reinterpret_cast<uint64_t>(request),request_bytes,1000U);
   if(!sent.ok())return false;
   alignas(8) uint8_t response[64U];
