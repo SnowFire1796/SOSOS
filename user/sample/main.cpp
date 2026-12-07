@@ -46,6 +46,7 @@ bool parse_decimal_triplet(const char* text,uint64_t* first,uint64_t* second,
  return parse_decimal_pair(text+length+1U,second,third);
 }
 #endif
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
 struct RecoveryFileContext {
  sosos::user::FileClient* files;
  uint32_t filesystem_pid;
@@ -101,6 +102,7 @@ bool write_recovery_image(void* raw,const uint8_t* input,uint32_t length) noexce
  const bool revoked=sosos::user::shared_revoke(handle).ok();
  return replaced&&revoked;
 }
+#endif
 void diagnostic(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;(void)sosos::user::console_write(text,length);
 }
