@@ -441,7 +441,9 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
     input_reply.client_id!=client_id)return desktop_failure("Input Register acknowledgement",23);
  if(!sosos::user::ipc_transfer(response_endpoint,init_pid,1U).ok())return desktop_failure("grant response endpoint to Init",24);
  diagnostic("SOSOS: PASS: Window Manager registered its session surface with Display and Input services\n");
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
  uint32_t client_liveness_tick=0U;
+#endif
  for(;;){
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
   if(++client_liveness_tick>=1000U){
