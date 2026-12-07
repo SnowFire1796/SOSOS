@@ -72,6 +72,10 @@ for marker in \
   'SOSOS: PASS: Display authenticated exclusive Window Manager capability from Init' \
   'SOSOS: PASS: Input authenticated exclusive Window Manager capability from Init' \
   'SOSOS: PASS: Init bound the dedicated Window Manager PID as the exclusive authority' \
+  'SOSOS: PASS: independent File Manager Ring 3 window ready' \
+  'SOSOS: PASS: independent Settings Ring 3 window ready' \
+  'SOSOS: PASS: independent Task Manager Ring 3 window ready' \
+  'SOSOS: PASS: independent Text Editor Ring 3 window ready' \
   'SOSOS: PASS: Init launched dedicated Ring 3 Window Manager process' \
   'SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application' \
   'SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory' \
