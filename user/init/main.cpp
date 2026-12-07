@@ -54,6 +54,22 @@ uint32_t decimal(char* output,uint64_t value) noexcept {
  for(uint32_t i=0U;i<count;++i)output[i]=reverse[count-i-1U];
  output[count]='\0';return count;
 }
+uint8_t* image_stage() noexcept {
+ return g_image_stage_handle==0U?nullptr:
+  reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(kImageStageBase));
+}
+bool initialize_image_staging() noexcept {
+ if(g_image_stage_handle!=0U)return true;
+ const auto created=sosos::user::shared_create(kImageStagePages);
+ if(!created.ok()||created.value==0)return false;
+ const uint64_t handle=static_cast<uint64_t>(created.value);
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+ if(!sosos::user::shared_map(handle,0U,kImageStageBase,permissions).ok()){
+  (void)sosos::user::shared_revoke(handle);return false;
+ }
+ g_image_stage_handle=handle;
+ return true;
+}
 bool terminate_and_reap_child(int64_t child_handle,int64_t requested_exit_code=125,int64_t* exit_code_out=nullptr) noexcept {
  if(child_handle<=0)return false;
  const uint64_t handle=static_cast<uint64_t>(child_handle);
@@ -258,7 +274,7 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
  (void)decimal(generation_text,session_generation);
  const char* arguments[6]={"desktop-app",mode,wm_text,endpoint_text,
     session_text,generation_text};
- const auto child=sosos::user::spawn_sos_suspended(sample_image,
+ const auto child=sosos::user::spawn_sos_suspended(image_stage(),
     desktop_app_image_size,arguments,6U,nullptr,0U);
  if(!child.ok())return false;
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
@@ -746,7 +762,7 @@ bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  uint32_t offset=0U;bool loaded=true;
  while(offset<info.size){
   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
-  if(!files.read(handle,offset,sample_image+offset,amount,&count)||count!=amount){loaded=false;break;}
+  if(!files.read(handle,offset,image_stage()+offset,amount,&count)||count!=amount){loaded=false;break;}
   offset+=count;
  }
  const bool closed=files.close(handle);if(!loaded||!closed)return false;
@@ -762,27 +778,28 @@ bool load_window_manager_image(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
  sosos::service::filesystem::InfoPayload info{};
  if(!files.stat("/WINMGR.SOS",&info)||info.type!=2U||
-    info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(sample_image))return false;
+    info.size<sizeof(sosos::sos_image::Header)||info.size>kImageStageCapacity||!initialize_image_staging())return false;
  uint32_t handle=0U;
  if(!files.open("/WINMGR.SOS",1U,&handle))return false;
  uint32_t offset=0U;bool loaded=true;
  while(offset<info.size){
   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
-  if(!files.read(handle,offset,sample_image+offset,amount,&count)||count!=amount){
+  if(!files.read(handle,offset,image_stage()+offset,amount,&count)||count!=amount){
    loaded=false;break;
   }
   offset+=count;
  }
  const bool closed=files.close(handle);
  if(!loaded||!closed){sample_image_size=0U;return false;}
- sample_image_size=info.size;
+ window_manager_image_size=info.size;
  return true;
 }
 bool load_desktop_app_image(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
  sosos::service::filesystem::InfoPayload info{};
  if(!files.stat("/SAMPLE.SOS",&info)||info.type!=2U||
-    info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(sample_image))
+    info.size<sizeof(sosos::sos_image::Header)||info.size>kImageStageCapacity||
+    !initialize_image_staging())
   return false;
  uint32_t handle=0U;
  if(!files.open("/SAMPLE.SOS",1U,&handle))return false;
@@ -1094,7 +1111,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: load dedicated Window Manager image from FAT32\n");return 62;
  }
  write_status("SOSOS: PASS: dedicated Window Manager image loaded from FAT32\n");
- if(!start_window_manager(&desktop_handle,&desktop_pid,sample_image,sample_image_size,
+ if(!start_window_manager(&desktop_handle,&desktop_pid,image_stage(),window_manager_image_size,
     static_cast<uint64_t>(manager.value),display.pid,input.pid,
     static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value),
     static_cast<uint64_t>(login_requests.value),static_cast<uint64_t>(wm_clients.value),&registry)){
