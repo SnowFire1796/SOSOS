@@ -269,11 +269,11 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    break;
   }
   case sosos::service::Operation::ReplaceShared:{
-   if(header->payload_bytes!=36U)break;
+   if(header->payload_bytes!=sizeof(sosos::service::filesystem::ReplaceSharedRequest)-sizeof(*header))break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::ReplaceSharedRequest*>(buffer);
    char path[24U];
    if(!copy_path(path,request->path,sizeof(request->path))||!require_path_permission(sender_pid,path,true)||
-      false||request->shared_handle==0U||
+      request->shared_handle==0U||
       request->bytes==0U||request->bytes>8192U)break;
    sosos::user_abi::SharedInfo shared{};
    const uint32_t required_pages=(request->bytes+4095U)/4096U;
