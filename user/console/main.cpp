@@ -25,9 +25,7 @@ uint64_t parse_handle(const char* text) noexcept {
  return value;
 }
 struct Context { sosos::user::FileClient* files;uint32_t filesystem_pid; };
-constexpr uint64_t kRunImageBase=64ULL*1024ULL*1024ULL*1024ULL+832ULL*1024ULL*1024ULL;
-constexpr uint64_t kRunImagePermissions=sosos::vmm::kUser|sosos::vmm::kWritable|
-                                         sosos::vmm::kNoExecute;
+uint8_t executable_image[4096U];
 bool print_text(void*,const char* text) noexcept {
  if(text==nullptr)return false;
  if(text[0]=='C'&&text[1]=='L'&&text[2]=='E'&&text[3]=='A'&&text[4]=='R'&&text[5]=='\0')
@@ -109,46 +107,24 @@ bool run_program(void* context,const char* path) noexcept {
  auto& files=*static_cast<Context*>(context)->files;
  sosos::service::filesystem::InfoPayload info;
  if(!files.stat(path,&info)||info.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||
-    info.size<sizeof(sosos::sos_image::Header)||info.size>sosos::sos_image::kMaxImageBytes){
-  diagnostic("run: invalid executable or image exceeds SOSOS v1 limits\n");return false;
+    info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(executable_image)){
+  diagnostic("run: invalid executable or image exceeds 4096 bytes\n");return false;
  }
- const uint32_t pages=(info.size+4095U)/4096U;
- const auto object=sosos::user::shared_create(pages);
- if(!object.ok()||object.value==0){diagnostic("run: staging allocation failed\n");return false;}
- const uint64_t image_handle=static_cast<uint64_t>(object.value);
- if(!sosos::user::shared_map(image_handle,0U,kRunImageBase,kRunImagePermissions).ok()){
-  (void)sosos::user::shared_revoke(image_handle);
-  diagnostic("run: staging map failed\n");return false;
- }
- uint32_t handle=0U;
- if(!files.open(path,sosos::storage::ReadAccess,&handle)){
-  (void)sosos::user::shared_revoke(image_handle);return false;
- }
+ uint32_t handle=0U;if(!files.open(path,sosos::storage::ReadAccess,&handle))return false;
  uint32_t offset=0U;bool loaded=true;
  while(offset<info.size){
   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
-  auto* destination=reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(kRunImageBase+offset));
-  if(!files.read(handle,offset,destination,amount,&count)||count!=amount){loaded=false;break;}
+  if(!files.read(handle,offset,executable_image+offset,amount,&count)||count!=amount){loaded=false;break;}
   offset+=count;
  }
  const bool closed=files.close(handle);
- if(!loaded||!closed){
-  (void)sosos::user::shared_revoke(image_handle);
-  diagnostic("run: executable read failed\n");return false;
- }
+ if(!loaded||!closed){diagnostic("run: executable read failed\n");return false;}
  const char* arguments[1U]={path};
- const void* image=reinterpret_cast<const void*>(static_cast<uintptr_t>(kRunImageBase));
- const auto child=sosos::user::spawn_sos(image,info.size,arguments,1U,nullptr,0U);
- if(!child.ok()){
-  (void)sosos::user::shared_revoke(image_handle);
-  diagnostic("run: process creation failed\n");return false;
- }
+ const auto child=sosos::user::spawn_sos(executable_image,info.size,arguments,1U,nullptr,0U);
+ if(!child.ok()){diagnostic("run: process creation failed\n");return false;}
  const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
  const auto status=sosos::user::reap_process(static_cast<uint64_t>(child.value));
- const bool revoked=sosos::user::shared_revoke(image_handle).ok();
- if(!waited.ok()||!status.ok()||status.value!=0||!revoked){
-  diagnostic("run: program exited with an error or image cleanup failed\n");return false;
- }
+ if(!waited.ok()||!status.ok()||status.value!=0){diagnostic("run: program exited with an error\n");return false;}
  return true;
 }
 bool process_list(void*) noexcept {
@@ -170,9 +146,9 @@ bool process_list(void*) noexcept {
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
  if(argc<8U){diagnostic("SOSOS: CONSOLE FAIL: argc\n");return 20;}
- const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),events=parse_handle(argv[4]);
+ const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),responses=parse_handle(argv[3]),events=parse_handle(argv[4]);
  const uint64_t filesystem_pid=parse_handle(argv[7]);
- if(manager==0U||requests==0U||events==0U||
+ if(manager==0U||requests==0U||responses==0U||events==0U||
     filesystem_pid<=1U||filesystem_pid>UINT32_MAX){diagnostic("SOSOS: CONSOLE FAIL: endpoint parse\n");return 21;}
  sosos::user_abi::BlockInfo storage_probe{};
  if(sosos::user::block_info(&storage_probe).value!=-2){
@@ -200,15 +176,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(!hello_sent){diagnostic("SOSOS: CONSOLE FAIL: hello send\n");return 22;}
  static constexpr char started[]="SOSOS: PASS: Ring 3 console service started\n";
  if(!sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U)).ok())return 23;
- const auto file_response_result=sosos::user::endpoint_create();
- if(!file_response_result.ok()||file_response_result.value==0){
-  diagnostic("SOSOS: CONSOLE FAIL: private FileSystem response endpoint\n");return 23;
- }
- const uint64_t file_response_endpoint=static_cast<uint64_t>(file_response_result.value);
- if(!sosos::user::ipc_transfer(file_response_endpoint,static_cast<uint32_t>(filesystem_pid),1U).ok()){
-  diagnostic("SOSOS: CONSOLE FAIL: FileSystem response capability grant\n");return 23;
- }
- sosos::user::FileClient files(requests,file_response_endpoint);
+ sosos::user::FileClient files(requests,responses);
  Context context{&files,static_cast<uint32_t>(filesystem_pid)};
  const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text,remove_path,create_empty_file};
  sosos::shell::Session session;
