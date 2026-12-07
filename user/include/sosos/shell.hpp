@@ -3,7 +3,7 @@
 #include <stdint.h>
 namespace sosos::shell {
 inline constexpr uint32_t kMaxLine=128U,kMaxArguments=8U,kMaxArgument=48U;
-enum class Error:uint8_t { None,Empty,LineTooLong,TooManyArguments,ArgumentTooLong,UnterminatedQuote,InvalidPath,NotFound,UnknownCommand };
+enum class Error:uint8_t { None,Empty,LineTooLong,TooManyArguments,ArgumentTooLong,UnterminatedQuote,InvalidPath,NotFound,UnknownCommand,UnsupportedOperator,TooManyCommands };
 struct Command { uint32_t argc;char argv[kMaxArguments][kMaxArgument+1U]; };
 inline Error parse(const char* line,Command* out) noexcept {
  if(line==nullptr||out==nullptr)return Error::Empty;
@@ -40,6 +40,62 @@ inline Error parse(const char* line,Command* out) noexcept {
  }
  return out->argc==0U?Error::Empty:Error::None;
 }
+enum class Connector:uint8_t { Always,OnSuccess,OnFailure };
+struct ProgramCommand { Connector connector;char line[kMaxLine+1U]; };
+struct Program { uint32_t count;ProgramCommand commands[8U]; };
+
+inline Error parse_program(const char* line,Program* output) noexcept {
+ if(line==nullptr||output==nullptr)return Error::Empty;
+ uint32_t length=0U;
+ while(line[length]!='\0'&&length<=kMaxLine)++length;
+ if(length>kMaxLine)return Error::LineTooLong;
+ output->count=0U;
+ uint32_t start=0U;
+ Connector next=Connector::Always;
+ char quote='\0';
+ for(uint32_t pos=0U;pos<=length;){
+  const char current=pos<length?line[pos]:'\0';
+  if(current=='\\'&&pos+1U<length){pos+=2U;continue;}
+  if(quote!='\0'){
+   if(current==quote)quote='\0';
+   ++pos;continue;
+  }
+  if(current=='\''||current=='"'){quote=current;++pos;continue;}
+  uint32_t delimiter=0U;
+  Connector following=Connector::Always;
+  if(current==';'){delimiter=1U;following=Connector::Always;}
+  else if(current=='&'&&pos+1U<length&&line[pos+1U]=='&'){
+   delimiter=2U;following=Connector::OnSuccess;
+  }else if(current=='|'&&pos+1U<length&&line[pos+1U]=='|'){
+   delimiter=2U;following=Connector::OnFailure;
+  }else if(current=='|'||current=='>'||current=='<'){
+   return Error::UnsupportedOperator;
+  }
+  if(delimiter==0U){++pos;continue;}
+  uint32_t first=start,last=pos;
+  while(first<last&&(line[first]==' '||line[first]=='\t'))++first;
+  while(last>first&&(line[last-1U]==' '||line[last-1U]=='\t'))--last;
+  if(first<last){
+   if(output->count>=sizeof(output->commands)/sizeof(output->commands[0]))
+    return Error::TooManyCommands;
+   ProgramCommand& command=output->commands[output->count];
+   command.connector=next;
+   const uint32_t bytes=last-first;
+   for(uint32_t i=0U;i<bytes;++i)command.line[i]=line[first+i];
+   command.line[bytes]='\0';
+   Command parsed{};
+   const Error status=parse(command.line,&parsed);
+   if(status!=Error::None)return status;
+   ++output->count;
+  }else if(delimiter!=1U){
+   return Error::Empty;
+  }
+  pos+=delimiter;start=pos;next=following;
+ }
+ if(quote!='\0')return Error::UnterminatedQuote;
+ return output->count==0U?Error::Empty:Error::None;
+}
+
 inline Error normalize_path(const char* input,const char* cwd,char* output,uint32_t capacity) noexcept {
  if(input==nullptr||cwd==nullptr||output==nullptr||capacity<2U)return Error::InvalidPath;
  char temp[256];uint32_t n=0U;
