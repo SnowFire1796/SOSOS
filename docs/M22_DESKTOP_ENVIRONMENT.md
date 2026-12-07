@@ -196,7 +196,7 @@ The Ring 3 console now exposes two selectable command profiles:
 - STU (SOSOS Terminal Utility): selected by default; enter `cmd` to switch to CSH.
 - CSH (Command Shell): a Windows Command Prompt-inspired command vocabulary; enter `sh` or `bash` to return to STU.
 
-The initial command adapter maps a deliberately bounded subset onto the existing capability-restricted FileSystem and process operations:
+The command adapter maps a growing, deliberately bounded subset onto the existing capability-restricted FileSystem and process operations. In addition to the aliases below, both profiles support session variables and bounded `source` scripts:
 
 | CSH command | SOSOS operation |
 | --- | --- |
@@ -269,18 +269,55 @@ A bounded IPC dispatcher now exists in `user/include/sosos/window_manager_dispat
 **Production integration:** the FAT32-bundled WM executable now instantiates this dispatcher in its event loop. Init provisions a shared client-control endpoint, launches four independent GUI clients, and transfers only the required endpoint capabilities. The production backend allocates/attaches/damages/detaches surfaces and raises focused surfaces through an authenticated Display operation. Live resize is explicitly disabled until a safe buffer replacement and unmap lifecycle exists.
 
 
-## Window crash-recovery journal prototype
+## Persistent Window Manager crash/reboot recovery
 
-`user/include/sosos/window_recovery.hpp` adds a fixed-capacity per-application checkpoint journal. It snapshots window titles, geometry, minimum sizes, creation flags, and minimized/maximized/visibility state before an application is torn down. A restarted process can resolve fresh surface IDs and recreate its windows through the Window Manager runtime. Restoration is transactional: on failure, already-created windows are rolled back and their surfaces are released only after the compositor detach succeeds; the checkpoint remains available for another attempt.
+The recovery journal is now connected to the live Ring 3 Window Manager and
+FileSystem IPC rather than remaining a codec-only prototype.
 
-Init now distinguishes clean app exit from abnormal exit, restarts crashed desktop apps within a bounded budget, and the WM reaps the dead client's surfaces. The Text Editor reloads its last committed `/NOTES.TXT` document through a private FileSystem reply endpoint after restart; QEMU injects an abnormal exit and checks that reload. The `RecoveryJournal` itself is still not wired into the supervisor's capture/restore path, so window geometry, minimized/maximized state, and unsaved in-memory edits are not yet restored. It remains an in-memory Ring 3 component rather than a durable power-loss journal. Its host test is `test-window-recovery`.
+- Each built-in desktop app has a stable application key (File Manager 1,
+  Settings 2, Task Manager 3, Text Editor 4) and its own journal file
+  (\`/WM1.JRN\` through \`/WM4.JRN\`).
+- Init grants the trusted WM a FileSystem request capability and read/write
+  plus protected-system-file permission. The WM creates a private response
+  endpoint for FileSystem IPC. Standard users cannot modify or delete the
+  journal files.
+- The WM captures bounded window geometry, minimum size, creation flags,
+  visibility, and minimized/maximized state when a window is created or its
+  state/geometry changes, and again before dead-client teardown.
+- Checkpoints are serialized with the versioned little-endian format and
+  CRC-32, then written through FileSystem \`ReplaceShared\`. Clean client
+  unregister stores an empty checkpoint so a deliberately closed app is not
+  resurrected.
+- When the same app is launched again, the WM loads its journal, allocates a
+  fresh Display surface, restores the saved placement/state, and refreshes the
+  checkpoint using the new surface identity. Old surface IDs are never reused.
+
+Validation:
+- \`test-window-manager-dispatcher\` simulates a fresh WM instance with the
+  same persistent storage and verifies that a move saved before teardown is
+  restored by the new instance.
+- The QEMU interaction test injects an abnormal Text Editor exit, requires a
+  successful durable checkpoint write, and requires the restarted process to
+  restore its window checkpoint as well as reload the last committed
+  \`/NOTES.TXT\` document through FileSystem IPC.
+- Static image/unit tests and the x86_64 BIOS QEMU end-to-end job passed on
+  commit \`64b9f1e\`.
+
+Current boundary: the built-in desktop apps use one stable journal key and one
+primary window each. Unsaved editor buffer contents are not checkpointed;
+only the last file committed through FileSystem is recovered. QEMU validates
+the disk-backed write/read path and process-crash restart; a separate physical
+power-loss test is not claimed. CRC-32 detects accidental corruption, not
+malicious tampering.
 
 
 ## CSH / STU filesystem command additions
 
 The shared shell runtime routes `rm`, `rmdir`, and `touch` through the FileSystem client. CSH accepts `del`, `erase`, `rd`, `rmdir`, `cls`, and `ver`; STU exposes `clear`, `true`, and `false`. Both profiles now parse bounded command lists with `;`, `&&`, and `||`, including quoted and escaped separators. `touch` creates a missing regular file and succeeds without modifying an existing regular file.
 
-This remains a bounded SOSOS command interpreter, not full CMD or Bash compatibility: pipelines, redirection, shell scripting, variables, globbing, job control, environment expansion, process groups, and many built-ins are not implemented. Those require a richer lexer/parser, process groups, and additional runtime services.
+The shared shell runtime now supports session variables through \`set\`, \`unset\`, \`env\`/\`export\`, expansion using \`$NAME\`, \`\${NAME}\`, and \`%NAME%\` (single-quoted text is not expanded), plus \`source\`/\`.\` for bounded scripts read through FileSystem IPC. Script execution is capped at 2 KiB per file, 127 characters per line, and four nested source levels.
+
+This remains a practical SOSOS shell subset, not full Microsoft CMD or GNU Bash compatibility. Pipelines, input/output redirection, globbing, command substitution, loops/functions, job control, process groups, terminal control sequences, and many native built-ins are not implemented. The profile names are compatibility-inspired vocabularies, not claims of complete behavioral equivalence.
 
 ## Persistent recovery image codec (incremental)
 
@@ -314,7 +351,8 @@ registers after the pointer has already moved. The dispatcher regression test
 covers a deliberately mismatched local origin, and the QEMU scenario exercises
 click-to-focus after login and after an application restart.
 
-The initial Settings window is positioned with a visible strip to the left of
-the desktop shell, matching the exposed strips used by File Manager, Text Editor,
-and Task Manager. The QEMU interaction test clicks those exposed areas rather
-than coordinates occluded by the shell surface.
+The initial Settings window is kept inside the 800×600 desktop at the
+upper-right edge (x=660, y=70, width=140), exposing its content above the
+Task Manager and to the right of the desktop shell. The QEMU interaction test
+uses visible, non-occluded coordinates for Settings, Task Manager, File Manager,
+and Text Editor.
