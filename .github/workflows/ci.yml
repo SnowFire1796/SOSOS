@@ -43,7 +43,7 @@ jobs:
             llvm-addr2line-21 -e build/sosos-kernel.elf -f -C 0x1093a3 || true
             llvm-objdump-21 -d --start-address=0x109300 --stop-address=0x109420 build/sosos-kernel.elf || true
           fi
-          for image in build/init.elf build/console.elf build/input.elf build/display.elf; do
+          for image in build/init.elf build/console.elf build/input.elf build/display.elf build/window_manager.elf; do
             if [ -f "$image" ]; then
               echo "=== $image ==="
               llvm-objdump-21 -d "$image" || true
@@ -142,6 +142,8 @@ jobs:
             build/font.sos
             build/filesystem.elf
             build/filesystem.sos
+            build/window_manager.elf
+            build/window_manager.sos
             build/storage.img
             build/serial.log
             build/sosos.ppm
