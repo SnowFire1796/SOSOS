@@ -21,7 +21,8 @@ enum class DispatcherOperation : uint16_t {
     Restore = static_cast<uint16_t>(ControlOperation::Restore),
     SetTitle = static_cast<uint16_t>(ControlOperation::SetTitle),
     SetVisible = static_cast<uint16_t>(ControlOperation::SetVisible),
-    CloseReply = static_cast<uint16_t>(ControlOperation::CloseReply)
+    CloseReply = static_cast<uint16_t>(ControlOperation::CloseReply),
+    Damage = static_cast<uint16_t>(ControlOperation::Damage)
 };
 
 enum class ClientEventKind : uint16_t { Input = 1U, CloseRequest = 2U };
@@ -81,6 +82,7 @@ struct DispatcherBackend {
     bool (*create_surface)(void*, uint32_t, const Rect&, SurfaceLease*) noexcept;
     bool (*remove_surface)(void*, uint32_t, uint32_t) noexcept;
     bool (*apply_window)(void*, const Window&, bool) noexcept;
+    bool (*damage_surface)(void*, uint32_t, uint32_t) noexcept;
     bool (*send_event)(void*, uint32_t, uint64_t, const ClientEvent&) noexcept;
     bool (*send_reply)(void*, uint64_t, const ControlReply&) noexcept;
 };
@@ -108,7 +110,8 @@ public:
             manager_pid == input_pid || session_id == 0U ||
             session_generation == 0U || backend.context == nullptr ||
             backend.create_surface == nullptr || backend.remove_surface == nullptr ||
-            backend.apply_window == nullptr || backend.send_event == nullptr ||
+            backend.apply_window == nullptr || backend.damage_surface == nullptr ||
+            backend.send_event == nullptr ||
             backend.send_reply == nullptr) return false;
         backend_ = backend;
         manager_pid_ = manager_pid;
@@ -157,7 +160,8 @@ public:
             operation == static_cast<uint16_t>(DispatcherOperation::Focus) ||
             operation == static_cast<uint16_t>(DispatcherOperation::Minimize) ||
             operation == static_cast<uint16_t>(DispatcherOperation::Maximize) ||
-            operation == static_cast<uint16_t>(DispatcherOperation::Restore)) {
+            operation == static_cast<uint16_t>(DispatcherOperation::Restore) ||
+            operation == static_cast<uint16_t>(DispatcherOperation::Damage)) {
             if (packet_bytes != sizeof(WindowRequest)) return false;
             WindowRequest request{};
             copy_bytes(&request, packet, static_cast<uint32_t>(sizeof(request)));
@@ -363,6 +367,10 @@ private:
             changed = runtime_.maximize(owner_pid, window);
         } else if (operation == ControlOperation::Restore) {
             changed = runtime_.restore(owner_pid, window);
+        } else if (operation == ControlOperation::Damage) {
+            const Window* current = runtime_.manager().get(window);
+            changed = current != nullptr && backend_.damage_surface(
+                backend_.context, owner_pid, current->surface_id);
         }
         return send_status(client, control, changed ? 0 : -1);
     }
