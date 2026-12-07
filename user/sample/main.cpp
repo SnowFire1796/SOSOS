@@ -5,6 +5,8 @@
 #include "sosos/input_protocol.hpp"
 #include "sosos/input_router.hpp"
 #include "sosos/vmm_paging.hpp"
+#include "sosos/window_manager_dispatcher.hpp"
+#include "sosos/window_manager_ipc_backend.hpp"
 #include <stdint.h>
 namespace {
 bool equal_text(const char* left,const char* right) noexcept {
@@ -56,6 +58,10 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  const uint64_t display_requests=parse_decimal(argv[3]),input_control=parse_decimal(argv[4]),manager=parse_decimal(argv[5]);
  const uint64_t login_endpoint=parse_decimal(argv[6]);
  const uint64_t init_pid_value=parse_decimal(argv[7]);
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
+ const uint64_t client_requests=parse_decimal(argv[8]);
+ if(client_requests==0U)return desktop_failure("missing WM client-control endpoint",11);
+#endif
  if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U||login_endpoint==0U||init_pid_value==0U||init_pid_value>UINT32_MAX)return desktop_failure("invalid startup arguments",11);
  const uint32_t init_pid=static_cast<uint32_t>(init_pid_value);
  const auto self=sosos::user::process_self_id();
@@ -186,6 +192,22 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!sosos::user::ipc_send(display_requests,&attach,static_cast<uint32_t>(sizeof(attach))).ok())return desktop_failure("send Display Attach",20);
  sosos::desktop::DisplayReply attach_reply{};
  if(!receive_display_reply(response_endpoint,2U,&attach_reply)||attach_reply.status!=0)return desktop_failure("Display Attach acknowledgement",21);
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
+ if(!surface_backend.adopt_surface(client_id,reserve_reply.slot,width,height,
+      shared_handle,local_base))return desktop_failure("adopt shell surface into WM backend",21);
+ sosos::wm::Dispatcher wm_dispatcher;
+ const uint64_t session_id=(static_cast<uint64_t>(client_id)<<32U)|0x4D3232U;
+ if(!wm_dispatcher.initialize(client_id,session_id,1U,input_pid,800U,600U,
+      surface_backend.dispatcher_backend())||
+    !wm_dispatcher.set_internal_surface_id(client_id,reserve_reply.slot+1U)||
+    !wm_dispatcher.register_internal_client(client_id,response_endpoint,response_endpoint))
+  return desktop_failure("initialize live WM dispatcher",21);
+ sosos::wm::Handle shell_window{};
+ if(!wm_dispatcher.create_internal_window(client_id,{x,y,width,height},80U,80U,
+      sosos::wm::Movable|sosos::wm::Closable,"SOSOS Shell",&shell_window))
+  return desktop_failure("register shell surface with live WM",21);
+ diagnostic("SOSOS: PASS: WM dispatcher owns shell window and per-window Display backend\n");
+#endif
  sosos::desktop::InputRegister input{
   {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Input),
    static_cast<uint16_t>(sosos::desktop::InputOperation::Register),3U,
