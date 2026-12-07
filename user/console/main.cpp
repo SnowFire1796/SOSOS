@@ -27,6 +27,8 @@ struct Context { sosos::user::FileClient* files; };
 uint8_t executable_image[4096U];
 bool print_text(void*,const char* text) noexcept {
  if(text==nullptr)return false;
+ if(text[0]=='C'&&text[1]=='L'&&text[2]=='E'&&text[3]=='A'&&text[4]=='R'&&text[5]=='\0')
+  return sosos::user::console_write("\x1B[2J\x1B[H",7U).ok();
  uint32_t n=0U;while(text[n]!='\0')++n;
  if(!sosos::user::console_write(text,n).ok())return false;
  return sosos::user::console_write("\n",1U).ok();
