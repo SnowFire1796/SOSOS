@@ -204,6 +204,23 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!receive_display_reply(response_endpoint,2U,&attach_reply)||attach_reply.status!=0)return desktop_failure("Display Attach acknowledgement",21);
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
  if(!surface_backend.adopt_surface(client_id,reserve_reply.slot,width,height,
+      shared_handle,local_base))
+  return desktop_failure("adopt shell surface into WM backend",21);
+ sosos::wm::Dispatcher wm_dispatcher;
+ const uint64_t session_id=(static_cast<uint64_t>(client_id)<<32U)|0x4D3232U;
+ if(!wm_dispatcher.initialize(client_id,session_id,1U,input_pid,800U,600U,
+      surface_backend.dispatcher_backend())||
+    !wm_dispatcher.set_internal_surface_id(client_id,reserve_reply.slot+1U)||
+    !wm_dispatcher.register_internal_client(client_id,response_endpoint,response_endpoint))
+  return desktop_failure("initialize live WM dispatcher",21);
+ sosos::wm::Handle shell_window{};
+ if(!wm_dispatcher.create_internal_window(client_id,{x,y,width,height},80U,80U,
+      sosos::wm::Movable|sosos::wm::Closable,"SOSOS Shell",&shell_window))
+  return desktop_failure("register shell surface with live WM",21);
+ diagnostic("SOSOS: PASS: WM dispatcher owns shell window and Display backend\n");
+#endif
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
+ if(!surface_backend.adopt_surface(client_id,reserve_reply.slot,width,height,
       shared_handle,local_base))return desktop_failure("adopt shell surface into WM backend",21);
  sosos::wm::Dispatcher wm_dispatcher;
  const uint64_t session_id=(static_cast<uint64_t>(client_id)<<32U)|0x4D3232U;
