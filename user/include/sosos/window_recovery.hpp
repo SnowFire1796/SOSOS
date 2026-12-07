@@ -245,11 +245,12 @@ private:
             return false;
         bool terminated = false;
         for (uint32_t i = 0U; i < kMaxTitleBytes; ++i) {
-            if (r.title[i] == '\\0') { terminated = i != 0U; break; }
+            if (r.title[i] == '\0') { terminated = i != 0U; break; }
         }
         return terminated;
     }
-\n    static void copy_title(char* out, const char* in) noexcept {
+
+    static void copy_title(char* out, const char* in) noexcept {
         uint32_t i = 0U;
         while (i + 1U < kMaxTitleBytes && in[i] != '\0') {
             out[i] = in[i]; ++i;
