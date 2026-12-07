@@ -125,6 +125,29 @@ int main() {
     if (rejected.manager().get(rejected_handle) != nullptr || failing.removed != 1U)
         return 32;
 
+    // A repaint failure on a surviving window cannot make an already
+    // committed destroy ambiguous to the IPC dispatcher.
+    State repaint{};
+    Runtime committed;
+    Backend repaint_backend{&repaint, apply_window, remove_window,
+                            deliver_input, request_close};
+    if (!committed.initialize(800U, 600U, repaint_backend)) return 40;
+    Handle committed_first{}, committed_second{};
+    if (!committed.create_window(80U, 801U, {10, 10, 220U, 140U},
+                                 100U, 80U, kCreationFlags, "Committed A",
+                                 &committed_first)) return 41;
+    if (!committed.create_window(81U, 802U, {250, 10, 220U, 140U},
+                                 100U, 80U, kCreationFlags, "Committed B",
+                                 &committed_second)) return 42;
+    repaint.fail_apply = true;
+    if (!committed.destroy_window(80U, committed_first)) return 43;
+    if (committed.manager().get(committed_first) != nullptr ||
+        repaint.removed != 1U) return 44;
+    repaint.fail_apply = false;
+    if (!committed.process_exit(81U)) return 45;
+    if (committed.manager().get(committed_second) != nullptr ||
+        repaint.removed != 2U) return 46;
+
     // A failed compositor detach must not erase the WM's only ownership
     // record. The supervisor can retry; already-detached surfaces are safe
     // because Backend::remove_window is explicitly idempotent.
