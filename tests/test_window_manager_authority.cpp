@@ -1,6 +1,7 @@
 #include "sosos/window_manager_authority.hpp"
 
 int main() {
+    using namespace sosos;
     using namespace sosos::wm;
     Authority authority;
     if (authority.bind(42U, 9001U, 3U)) return 1;
