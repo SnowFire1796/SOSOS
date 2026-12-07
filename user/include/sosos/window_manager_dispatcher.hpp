@@ -185,6 +185,7 @@ public:
                        uint32_t packet_bytes) noexcept {
         if (!initialized_ || sender_pid <= 1U || packet == nullptr ||
             packet_bytes < sizeof(ControlHeader) || packet_bytes > 64U) return false;
+        (void)runtime_.retry_pending_removals();
         ControlHeader control{};
         copy_bytes(&control, packet, static_cast<uint32_t>(sizeof(control)));
         const uint16_t operation = control.message.operation;
@@ -283,9 +284,11 @@ public:
 
     bool handle_input(uint32_t sender_pid,
                       const sosos::input::RoutedEvent& event) noexcept {
-        return initialized_ && sender_pid == input_pid_ &&
-            event.target_client == manager_pid_ &&
-            sosos::input::valid(event.event) && runtime_.handle_input(event.event);
+        if (!initialized_ || sender_pid != input_pid_ ||
+            event.target_client != manager_pid_ ||
+            !sosos::input::valid(event.event)) return false;
+        (void)runtime_.retry_pending_removals();
+        return runtime_.handle_input(event.event);
     }
 
     bool process_exit(uint32_t sender_pid) noexcept {
@@ -304,6 +307,7 @@ public:
 
     void reap_dead_clients() noexcept {
         if (!initialized_) return;
+        (void)runtime_.retry_pending_removals();
         for (const DispatcherClient& client : clients_) {
             if (client.active == 0U || client.pid == manager_pid_) continue;
             const auto alive = sosos::user::process_alive(client.pid);
