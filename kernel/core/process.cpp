@@ -322,10 +322,10 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  sos_image::Header header{};
  if(!sos_image::validate(image,image_size,&header)||
     !valid_launch_strings(argv,argc)||!valid_launch_strings(envp,envc)){
-  serial_write("SOSOS: ERROR: ProcessSpawnSos image or argv validation failed\\n");return 0U;
+  serial_write("SOSOS: ERROR: ProcessSpawnSos image or argv validation failed\n");return 0U;
  }
  if(!ensure_process_capacity(process_capacity==0U?4U:process_capacity)){
-  serial_write("SOSOS: ERROR: ProcessSpawnSos process table growth failed\\n");return 0U;
+  serial_write("SOSOS: ERROR: ProcessSpawnSos process table growth failed\n");return 0U;
  }
  uint32_t index=0U;
  while(index<process_capacity&&processes[index].used)++index;
@@ -335,7 +335,7 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  ProcessSlot& process=processes[index];
  if(process.generation==0U)process.generation=1U;
  const AddressSpaceHandle space=address_space_create();
- if(space==0U){serial_write("SOSOS: ERROR: ProcessSpawnSos address-space allocation failed\\n");return 0U;}
+ if(space==0U){serial_write("SOSOS: ERROR: ProcessSpawnSos address-space allocation failed\n");return 0U;}
  constexpr uint64_t rw_user_nx=vmm::kUser|vmm::kWritable|vmm::kNoExecute;
  constexpr uint64_t ro_user_nx=vmm::kUser|vmm::kNoExecute;
  const uint64_t data_bytes=static_cast<uint64_t>(header.data_size)+header.bss_size;
@@ -352,18 +352,18 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  uint64_t initial_rsp=0U;
  if(ok)ok=build_initial_user_stack(space,header.stack_pages,argv,argc,envp,envc,&initial_rsp);
  if(!ok){
-  serial_write("SOSOS: ERROR: ProcessSpawnSos user mapping/image/stack setup failed\\n");
+  serial_write("SOSOS: ERROR: ProcessSpawnSos user mapping/image/stack setup failed\n");
   if(!address_space_destroy(space))(void)address_space_destroy(space);
   return 0U;
  }
  const uint32_t new_process_id=allocate_process_id();
  if(new_process_id==0U){
-  serial_write("SOSOS: ERROR: ProcessSpawnSos PID allocation failed\\n");
+  serial_write("SOSOS: ERROR: ProcessSpawnSos PID allocation failed\n");
   if(!address_space_destroy(space))(void)address_space_destroy(space);
   return 0U;
  }
  if(!address_space_mark_process_owned(space)){
-  serial_write("SOSOS: ERROR: ProcessSpawnSos address-space ownership failed\\n");
+  serial_write("SOSOS: ERROR: ProcessSpawnSos address-space ownership failed\n");
   if(!address_space_destroy(space))(void)address_space_destroy(space);
   return 0U;
  }
