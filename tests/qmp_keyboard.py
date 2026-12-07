@@ -62,9 +62,15 @@ if not help_seen:
 
 def send_shell_line(value):
     qcodes = {" ": "spc", "/": "slash", ".": "dot"}
+    shifted = {"|": "backslash", ">": "dot", "<": "comma"}
     for character in value:
-        command("send-key", {"keys": [{"type": "qcode", "data": qcodes.get(character, character)}],
-                             "hold-time": 120})
+        if character in shifted:
+            command("send-key", {"keys": [{"type": "qcode", "data": "shift"},
+                                           {"type": "qcode", "data": shifted[character]}],
+                                 "hold-time": 120})
+        else:
+            command("send-key", {"keys": [{"type": "qcode", "data": qcodes.get(character, character)}],
+                                 "hold-time": 120})
         time.sleep(0.16)
     command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 400})
 
@@ -113,6 +119,15 @@ send_shell_line("grep sososcopy /qmpcopy3.txt")
 wait_serial_count("sososcopy", 5)
 send_shell_line("wc /qmpcopy3.txt")
 wait_serial_count("1 1 9", 1)
+
+send_shell_line("echo qmpdata | wc")
+wait_serial_count("1 1 8", 1)
+send_shell_line("echo qmpdata > /qmpout.txt")
+send_shell_line("cat < /qmpout.txt | wc")
+wait_serial_count("1 1 8", 2)
+send_shell_line("echo more >> /qmpout.txt")
+send_shell_line("wc /qmpout.txt")
+wait_serial_count("2 2 13", 1)
 
 command("input-send-event", {"events": [
     {"type": "rel", "data": {"axis": "x", "value": 100}},
