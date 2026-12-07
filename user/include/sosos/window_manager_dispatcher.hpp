@@ -277,7 +277,11 @@ private:
                 control.session_id, control.session_generation)) return false;
         *slot = {sender_pid, request.response_endpoint, request.event_endpoint,
             1U, {0U, 0U, 0U, 0U, 0U, 0U, 0U}};
-        return send_status(*slot, control, 0);
+        if (send_status(*slot, control, 0)) return true;
+        (void)authority_.unregister_client(manager_pid_, sender_pid,
+            session_id_, session_generation_);
+        *slot = {};
+        return false;
     }
 
     bool unregister_client(uint32_t sender_pid, const void* packet,
