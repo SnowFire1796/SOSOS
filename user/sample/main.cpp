@@ -415,6 +415,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
     diagnostic("SOSOS: WARN: WM destroy request send failed\\n");
    }
   }else if(equal_text(mode,"settings")&&(key=='t'||key=='T')){
+    diagnostic("SOSOS: DEBUG: Settings received t key\n");
    light_theme=!light_theme;
    if(render_independent_app(surface,"SETTINGS",editor_text,files_text,task_text,
        editor_status,light_theme)){
