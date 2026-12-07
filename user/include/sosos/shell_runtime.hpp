@@ -369,7 +369,7 @@ struct CompoundStage { char line[kMaxLine+1U]; };
 struct CompoundSyntax {
  uint32_t count;CompoundStage stages[4U];
  char input_path[kMaxPathBytes];char output_path[kMaxPathBytes];
- uint8_t has_input;uint8_t has_output;uint8_t append_output;uint8_t has_operator;
+ uint32_t output_stage;uint8_t has_input;uint8_t has_output;uint8_t append_output;uint8_t has_operator;
 };
 inline Error parse_compound(const char* line,CompoundSyntax* syntax) noexcept {
  if(line==nullptr||syntax==nullptr)return Error::Empty;
@@ -377,6 +377,7 @@ inline Error parse_compound(const char* line,CompoundSyntax* syntax) noexcept {
  if(length>kMaxLine)return Error::LineTooLong;
  *syntax={};char quote='\0';uint32_t used=0U;
  auto finish_stage=[&]() noexcept -> Error {
+  if(syntax->count>=4U)return Error::TooManyCommands;
   while(used!=0U&&(syntax->stages[syntax->count].line[used-1U]==' '||
         syntax->stages[syntax->count].line[used-1U]=='\t'))--used;
   uint32_t first=0U;while(first<used&&(syntax->stages[syntax->count].line[first]==' '||
@@ -389,6 +390,7 @@ inline Error parse_compound(const char* line,CompoundSyntax* syntax) noexcept {
   ++syntax->count;used=0U;return Error::None;
  };
  for(uint32_t pos=0U;pos<length;){
+  if(syntax->count>=4U)return Error::TooManyCommands;
   const char current=line[pos];
   if(current=='\\'&&pos+1U<length){
    if(used+2U>=sizeof(syntax->stages[0].line))return Error::LineTooLong;
@@ -429,7 +431,7 @@ inline Error parse_compound(const char* line,CompoundSyntax* syntax) noexcept {
    if(target_quote!='\0'||target_size==0U)return Error::InvalidPath;
    target[target_size]='\0';
    if(input){if(syntax->count!=0U)return Error::UnsupportedOperator;syntax->has_input=1U;for(uint32_t i=0U;i<=target_size;++i)syntax->input_path[i]=target[i];}
-   else{syntax->has_output=1U;syntax->append_output=append?1U:0U;syntax->output_path[0]='\0';for(uint32_t i=0U;i<=target_size;++i)syntax->output_path[i]=target[i];}
+   else{syntax->has_output=1U;syntax->append_output=append?1U:0U;syntax->output_stage=syntax->count;for(uint32_t i=0U;i<=target_size;++i)syntax->output_path[i]=target[i];}
    continue;
   }
   if(used+1U>=sizeof(syntax->stages[0].line))return Error::LineTooLong;
@@ -437,7 +439,7 @@ inline Error parse_compound(const char* line,CompoundSyntax* syntax) noexcept {
  }
  if(quote!='\0')return Error::UnterminatedQuote;
  const Error final_status=finish_stage();if(final_status!=Error::None)return final_status;
- if(syntax->has_output!=0U&&syntax->count==0U)return Error::Empty;
+ if(syntax->has_output!=0U&&(syntax->count==0U||syntax->output_stage!=syntax->count-1U))return Error::UnsupportedOperator;
  return Error::None;
 }
 inline Error execute_compound(const char* line,Session* session,const Operations& ops) noexcept {
@@ -500,7 +502,7 @@ inline Error execute_program(const char* line,Session* session,
       (command.connector==Connector::OnSuccess&&previous==Error::None)||
       (command.connector==Connector::OnFailure&&previous!=Error::None);
   if(!should_run)continue;
-  previous=execute(command.line,session,ops);
+  previous=execute_compound(command.line,session,ops);
  }
  return previous;
 }
