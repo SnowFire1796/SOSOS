@@ -374,6 +374,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
    return 99;
   }
   if(key=='q'||key=='Q'){
+   diagnostic("SOSOS: DEBUG: independent app received close key\\n");
    sosos::wm::WindowRequest destroy{};
    destroy.control.message={sosos::service::kProtocolVersion,
     sosos::wm::kWindowManagerServiceId,
@@ -382,10 +383,16 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
    destroy.control.session_id=session_id;destroy.control.session_generation=session_generation;
    destroy.window=window_handle;
    sosos::wm::ControlReply result{};
-   if(send_wm_request(client_requests,&destroy,static_cast<uint32_t>(sizeof(destroy)))&&
-      receive_wm_control_reply(endpoint,wm_pid,destroy.control.message.request_id,
-       static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),&result))
+   if(!send_wm_request(client_requests,&destroy,static_cast<uint32_t>(sizeof(destroy)))){
+    diagnostic("SOSOS: WARN: WM destroy request send failed\\n");
+   }else if(!receive_wm_control_reply(endpoint,wm_pid,destroy.control.message.request_id,
+       static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),&result)){
+    diagnostic("SOSOS: WARN: WM destroy acknowledgement timed out\\n");
+   }else{
+    running=true;
+    diagnostic("SOSOS: DEBUG: WM destroyed independent app window\\n");
     running=false;
+   }
   }else if(equal_text(mode,"settings")&&(key=='t'||key=='T')){
    light_theme=!light_theme;
    if(render_independent_app(surface,"SETTINGS",editor_text,files_text,task_text,
