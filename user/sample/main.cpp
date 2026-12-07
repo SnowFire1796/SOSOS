@@ -123,6 +123,13 @@ bool load_editor_file(sosos::user::FileClient& files,char* output,
  output[amount]='\0';
  return true;
 }
+bool revoke_shared_retry(uint64_t handle) noexcept {
+ for(uint32_t attempt=0U;attempt<64U;++attempt){
+  if(sosos::user::shared_revoke(handle).ok())return true;
+  (void)sosos::user::yield();
+ }
+ return false;
+}
 bool save_editor_file(sosos::user::FileClient& files,const char* text,
                        uint32_t filesystem_pid) noexcept {
  if(text==nullptr||filesystem_pid<=1U)return false;
@@ -142,7 +149,7 @@ bool save_editor_file(sosos::user::FileClient& files,const char* text,
  auto* destination=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(save_base));
  for(uint32_t i=0U;i<length;++i)destination[i]=static_cast<uint8_t>(text[i]);
  const bool saved=files.replace_shared("/NOTES.TXT",length,handle,filesystem_pid);
- const bool revoked=sosos::user::shared_revoke(handle).ok();
+ const bool revoked=revoke_shared_retry(handle);
  return saved&&revoked;
  }
 void append_task_process(char* output,uint32_t capacity,uint32_t* used,
