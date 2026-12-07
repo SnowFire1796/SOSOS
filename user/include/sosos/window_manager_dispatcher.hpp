@@ -141,9 +141,11 @@ public:
     }
 
     bool configure_recovery(const RecoveryStorage& storage) noexcept {
-        if (initialized_ || storage.context == nullptr || storage.read == nullptr ||
+        if (storage.context == nullptr || storage.read == nullptr ||
             storage.write == nullptr || storage.select_application == nullptr)
             return false;
+        for (const DispatcherClient& client : clients_)
+            if (client.active != 0U && client.application_id != 0U) return false;
         recovery_storage_ = storage;
         recovery_enabled_ = true;
         return true;
