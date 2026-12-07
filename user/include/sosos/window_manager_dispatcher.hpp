@@ -486,13 +486,13 @@ private:
                 (void)runtime_.destroy_window(owner_pid, window);
                 return false;
             }
-            ++recovery_restores_;
         }
         if (!authority_.note_window_created(manager_pid_, owner_pid,
                 control.session_id, control.session_generation)) {
             (void)runtime_.destroy_window(owner_pid, window);
             return false;
         }
+        if (checkpoint != nullptr) ++recovery_restores_;
         if (recovery_enabled_ && client.application_id != 0U) {
             RecoveryJournal updated;
             if (recovery_storage_.select_application(recovery_storage_.context,
