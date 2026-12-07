@@ -281,7 +281,6 @@ public:
             if (!valid_title_request(request) ||
                 !owns_window(sender_pid, request.window)) return false;
             const bool changed = runtime_.set_title(sender_pid, request.window, request.title);
-            if (changed) (void)persist_checkpoint(*client, sender_pid);
             return send_status(*client, control, changed ? 0 : -1);
         }
         if (operation == static_cast<uint16_t>(DispatcherOperation::SetVisible) ||
@@ -301,7 +300,8 @@ public:
                 request.value == 1U && changed)
                 (void)authority_.note_window_destroyed(manager_pid_, sender_pid,
                     session_id_, session_generation_);
-            if (changed) (void)persist_checkpoint(*client, sender_pid);
+            if (changed && operation == static_cast<uint16_t>(DispatcherOperation::SetVisible))
+                (void)persist_checkpoint(*client, sender_pid);
             return send_status(*client, control, changed ? 0 : -1);
         }
         return false;
