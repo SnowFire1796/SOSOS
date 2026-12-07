@@ -55,6 +55,10 @@ inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity
   else if(equal(verb,"write"))replacement="write";
   else if(equal(verb,"pwd"))replacement="pwd";
   else if(equal(verb,"echo"))replacement="echo";
+  else if(equal(verb,"rm")||equal(verb,"rmdir"))replacement="rm";
+  else if(equal(verb,"touch"))replacement="touch";
+  else if(equal(verb,"del")||equal(verb,"erase")||equal(verb,"rm")||equal(verb,"rmdir")||equal(verb,"rd"))replacement="rm";
+  else if(equal(verb,"touch"))replacement="touch";
  }else{
   if(equal(verb,"ls"))replacement="ls";
   else if(equal(verb,"cd"))replacement="cd";
