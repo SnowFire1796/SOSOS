@@ -68,16 +68,18 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
                    uint64_t request_endpoint,uint8_t request_rights,
                    uint64_t response_endpoint,uint8_t response_rights,
                    sosos::services::Registry* registry,uint64_t extra_endpoint=0U,uint8_t extra_rights=0U,
-                   uint32_t extra_pid=0U) noexcept {
+                   uint32_t extra_pid=0U,uint64_t extra2_endpoint=0U,uint8_t extra2_rights=0U,
+                   uint32_t extra2_pid=0U) noexcept {
  if(instance==nullptr||image==nullptr||image_size==0U||name==nullptr||environment==nullptr||registry==nullptr||manager_endpoint==0U)return false;
- char manager_text[24],request_text[24],response_text[24],extra_text[24],extra_pid_text[24];
+ char manager_text[24],request_text[24],response_text[24],extra_text[24],extra_pid_text[24],extra2_text[24],extra2_pid_text[24];
  (void)decimal(manager_text,manager_endpoint);
  (void)decimal(request_text,request_endpoint);
  (void)decimal(response_text,response_endpoint);
  (void)decimal(extra_text,extra_endpoint);(void)decimal(extra_pid_text,extra_pid);
- const char* arguments[6]={name,manager_text,request_text,response_text,extra_text,extra_pid_text};
+ (void)decimal(extra2_text,extra2_endpoint);(void)decimal(extra2_pid_text,extra2_pid);
+ const char* arguments[8]={name,manager_text,request_text,response_text,extra_text,extra_pid_text,extra2_text,extra2_pid_text};
  const char* envp[1]={environment};
- const auto child=sosos::user::spawn_sos_suspended(image,image_size,arguments,6U,envp,1U);
+ const auto child=sosos::user::spawn_sos_suspended(image,image_size,arguments,8U,envp,1U);
  if(!child.ok()){write_status("SOSOS: FAIL: service spawn\n");return false;}
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX){
@@ -114,7 +116,8 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  if(!sosos::user::ipc_transfer(manager_endpoint,pid,kSendRight).ok()||
     (request_endpoint!=0U&&!sosos::user::ipc_transfer(request_endpoint,pid,request_rights).ok())||
     (response_endpoint!=0U&&!sosos::user::ipc_transfer(response_endpoint,pid,response_rights).ok())||
-    (extra_endpoint!=0U&&extra_rights!=0U&&!sosos::user::ipc_transfer(extra_endpoint,pid,extra_rights).ok())){
+    (extra_endpoint!=0U&&extra_rights!=0U&&!sosos::user::ipc_transfer(extra_endpoint,pid,extra_rights).ok())||
+    (extra2_endpoint!=0U&&extra2_rights!=0U&&!sosos::user::ipc_transfer(extra2_endpoint,pid,extra2_rights).ok())){
   terminate_and_reap_child(child.value);write_status("SOSOS: FAIL: service capability transfer\n");return false;
  }
  if(!sosos::user::resume_process(static_cast<uint64_t>(child.value)).ok()){
@@ -147,6 +150,17 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  }
  instance->handle=child.value;instance->pid=pid;instance->manager_endpoint=manager_endpoint;instance->service_id=service_id;
  return true;
+}
+bool send_window_manager_bind(uint64_t endpoint,uint16_t service_id,
+                             uint32_t manager_pid,uint32_t init_pid) noexcept {
+ if(endpoint==0U||manager_pid<=1U||init_pid<=1U)return false;
+ const uint64_t session_id=(static_cast<uint64_t>(manager_pid)<<32U)|0x4D3232U;
+ const sosos::desktop::WindowManagerBind bind{
+  {sosos::service::kProtocolVersion,service_id,
+   static_cast<uint16_t>(sosos::desktop::AuthorityOperation::Bind),1U,
+   static_cast<uint32_t>(sizeof(sosos::desktop::WindowManagerBind)-sizeof(sosos::service::MessageHeader)),0},
+  manager_pid,1U,session_id,init_pid,0U};
+ return sosos::user::ipc_send(endpoint,&bind,static_cast<uint32_t>(sizeof(bind))).ok();
 }
 bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager,
                              uint32_t display_pid,uint32_t input_pid,
@@ -186,7 +200,7 @@ bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager
   const auto received=sosos::user::ipc_receive_from(manager,&message,static_cast<uint32_t>(sizeof(message)),&sender_pid,0U);
   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(message))&&sender_pid==pid&&
      message.version==sosos::service::kProtocolVersion&&
-     message.service==static_cast<uint16_t>(sosos::service::Service::Shell)&&
+     message.service==static_cast<uint16_t>(sosos::service::Service::WindowManager)&&
      message.operation==static_cast<uint16_t>(sosos::service::Operation::Hello)&&
      message.request_id==0xD35U&&message.payload_bytes==0U&&message.status==0){hello_received=true;break;}
   int64_t exit_code=0;const auto status=sosos::user::process_status(static_cast<uint64_t>(child.value),&exit_code);
@@ -789,8 +803,14 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto display_requests=sosos::user::endpoint_create();
  const auto input_control=sosos::user::endpoint_create();
  const auto font_requests=sosos::user::endpoint_create();
+ const auto display_bind=sosos::user::endpoint_create();
+ const auto input_bind=sosos::user::endpoint_create();
+ const auto init_self=sosos::user::process_self_id();
+ if(!init_self.ok()||init_self.value<=1||init_self.value>UINT32_MAX){write_status("SOSOS: FAIL: Init PID lookup for WM authority\n");return 50;}
+ const uint32_t init_pid=static_cast<uint32_t>(init_self.value);
  if(!manager.ok()||!login_requests.ok()||!requests.ok()||!responses.ok()||!events.ok()||
-    !display_requests.ok()||!input_control.ok()||!font_requests.ok()){write_status("SOSOS: FAIL: Init endpoint allocation\n");return 50;}
+    !display_requests.ok()||!input_control.ok()||!font_requests.ok()||
+    !display_bind.ok()||!input_bind.ok()){write_status("SOSOS: FAIL: Init endpoint allocation\n");return 50;}
  const uintptr_t fs_start=reinterpret_cast<uintptr_t>(sosos_filesystem_service_start);
  const uintptr_t fs_end=reinterpret_cast<uintptr_t>(sosos_filesystem_service_end);
  const uintptr_t console_start=reinterpret_cast<uintptr_t>(sosos_console_service_start);
@@ -842,7 +862,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  write_status("SOSOS: PASS: owner-scoped shared memory, child mapping, pin-protected read, denied revoke while pinned, unpin, and teardown\n");
  while(!start_service(&input,sosos_input_service_start,static_cast<uint32_t>(input_end-input_start),
        "input","SERVICE=input",static_cast<uint16_t>(sosos::service::Service::Input),static_cast<uint64_t>(manager.value),
-       static_cast<uint64_t>(events.value),kSendRight,static_cast<uint64_t>(input_control.value),kReceiveRight,&registry)){
+       static_cast<uint64_t>(events.value),kSendRight,static_cast<uint64_t>(input_control.value),kReceiveRight,&registry,
+       static_cast<uint64_t>(input_bind.value),kReceiveRight,init_pid)){
   if(++input_restarts>=3U){write_status("SOSOS: FATAL: input service startup retry limit reached\n");for(;;)delay(10000U);}
   delay(100000U);
  }
@@ -863,7 +884,9 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  write_status("SOSOS: PASS: independent Ring 3 Font Service registered with bounded glyph cache\n");
  while(!start_service(&display,sosos_display_service_start,static_cast<uint32_t>(display_end-display_start),
        "display","SERVICE=display",static_cast<uint16_t>(sosos::service::Service::Display),static_cast<uint64_t>(manager.value),
-       static_cast<uint64_t>(display_requests.value),kReceiveRight,0U,0U,&registry,static_cast<uint64_t>(font_requests.value),kSendRight,font.pid)){
+       static_cast<uint64_t>(display_requests.value),kReceiveRight,0U,0U,&registry,
+       static_cast<uint64_t>(font_requests.value),kSendRight,font.pid,
+       static_cast<uint64_t>(display_bind.value),kReceiveRight,init_pid)){
   if(++display_restarts>=3U){write_status("SOSOS: FATAL: display service startup retry limit reached\n");for(;;)delay(10000U);}
   delay(100000U);
  }
@@ -938,6 +961,13 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
     static_cast<uint64_t>(login_requests.value))){
   write_status("SOSOS: FAIL: dynamic Ring 3 desktop client registration\n");return 62;
  }
+ if(!send_window_manager_bind(static_cast<uint64_t>(display_bind.value),
+      static_cast<uint16_t>(sosos::service::Service::Display),desktop_pid,init_pid)||
+    !send_window_manager_bind(static_cast<uint64_t>(input_bind.value),
+      static_cast<uint16_t>(sosos::service::Service::Input),desktop_pid,init_pid)){
+  write_status("SOSOS: FAIL: Init could not bind the trusted Window Manager identity\n");return 62;
+ }
+ write_status("SOSOS: PASS: Init bound the desktop session process as the exclusive Window Manager authority\n");
  write_status("SOSOS: PASS: Init launched dynamic Ring 3 desktop client\n");
  write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, and font services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
