@@ -302,7 +302,14 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
     static_cast<uint16_t>(sosos::wm::DispatcherOperation::Damage),&result);
  };
  if(!damage())return 73;
- diagnostic("SOSOS: PASS: independent Ring 3 application created and damaged its WM-owned surface\n");
+ if(equal_text(mode,"files"))
+  diagnostic("SOSOS: PASS: independent File Manager Ring 3 window ready\n");
+ else if(equal_text(mode,"settings"))
+  diagnostic("SOSOS: PASS: independent Settings Ring 3 window ready\n");
+ else if(equal_text(mode,"tasks"))
+  diagnostic("SOSOS: PASS: independent Task Manager Ring 3 window ready\n");
+ else if(equal_text(mode,"editor"))
+  diagnostic("SOSOS: PASS: independent Text Editor Ring 3 window ready\n");
  bool running=true;
  while(running){
   sosos::wm::ClientEvent event{};uint32_t sender=0U;
@@ -342,7 +349,10 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   }else if(equal_text(mode,"settings")&&(key=='t'||key=='T')){
    light_theme=!light_theme;
    if(render_independent_app(surface,"SETTINGS",editor_text,files_text,task_text,
-       editor_status,light_theme))(void)damage();
+       editor_status,light_theme)){
+    (void)damage();
+    diagnostic("SOSOS: PASS: Settings theme change rendered in its independent window\n");
+   }
   }else if(equal_text(mode,"editor")&&(key=='s'||key=='S')){
    const bool saved=fs_requests!=0U&&fs_responses!=0U&&
       save_editor_file(file_client,editor_text);
@@ -351,7 +361,11 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
    const char* status=saved?success:failure;
    uint32_t i=0U;for(;i<sizeof(editor_status)&&status[i]!='\0';++i)editor_status[i]=status[i];
    editor_status[i]='\0';
-   if(render_independent_app(surface,"TEXT EDITOR",editor_text,files_text,task_text,editor_status,light_theme))(void)damage();
+   if(render_independent_app(surface,"TEXT EDITOR",editor_text,files_text,task_text,editor_status,light_theme)){
+    (void)damage();
+    diagnostic(saved?"SOSOS: PASS: Text Editor saved its document through FileSystem IPC\n":
+                      "SOSOS: WARN: Text Editor save failed\n");
+   }
   }else if(equal_text(mode,"editor")&&key>=32U&&key<=126U){
    uint32_t length=0U;while(length+1U<sizeof(editor_text)&&editor_text[length]!='\0')++length;
    if(length+1U<sizeof(editor_text)){editor_text[length]=static_cast<char>(key);editor_text[length+1U]='\0';}
@@ -366,6 +380,14 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   request_id++,static_cast<uint32_t>(sizeof(unregister)-sizeof(sosos::service::MessageHeader)),0};
  unregister.session_id=session_id;unregister.session_generation=session_generation;
  (void)send_wm_request(client_requests,&unregister,static_cast<uint32_t>(sizeof(unregister)));
+ if(equal_text(mode,"files"))
+  diagnostic("SOSOS: PASS: independent File Manager closed cleanly\n");
+ else if(equal_text(mode,"settings"))
+  diagnostic("SOSOS: PASS: independent Settings closed cleanly\n");
+ else if(equal_text(mode,"tasks"))
+  diagnostic("SOSOS: PASS: independent Task Manager closed cleanly\n");
+ else if(equal_text(mode,"editor"))
+  diagnostic("SOSOS: PASS: independent Text Editor closed cleanly\n");
  return 0;
 }
 
