@@ -224,11 +224,11 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
   if(!ops.read_text(ops.context,path,contents,sizeof(contents),&length)||length>=sizeof(contents))return Error::NotFound;
   const bool insensitive=equal_name(command.argv[0],"findstr");
   const char* pattern=command.argv[1];uint32_t pattern_length=0U;
-  while(pattern[pattern_length]!='\\0')++pattern_length;
+  while(pattern[pattern_length]!='\0')++pattern_length;
   if(pattern_length==0U)return Error::InvalidPath;
   bool matched=false;uint32_t start=0U;
   for(uint32_t i=0U;i<=length;++i){
-   if(i!=length&&contents[i]!='\\n'&&contents[i]!='\\r')continue;
+   if(i!=length&&contents[i]!='\n'&&contents[i]!='\r')continue;
    const uint32_t line_length=i-start;
    if(line_length>=kMaxLine)return Error::LineTooLong;
    bool found=false;
@@ -259,11 +259,11 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
   if(!ops.read_text(ops.context,path,contents,sizeof(contents),&length)||length>=sizeof(contents))return Error::NotFound;
   uint32_t lines=0U,words=0U;bool in_word=false;
   for(uint32_t i=0U;i<length;++i){
-   const char ch=contents[i];if(ch=='\\n')++lines;
-   const bool whitespace=ch==' '||ch=='\\t'||ch=='\\r'||ch=='\\n';
+   const char ch=contents[i];if(ch=='\n')++lines;
+   const bool whitespace=ch==' '||ch=='\t'||ch=='\r'||ch=='\n';
    if(!whitespace&&!in_word){++words;in_word=true;}else if(whitespace)in_word=false;
   }
-  if(length!=0U&&contents[length-1U]!='\\n')++lines;
+  if(length!=0U&&contents[length-1U]!='\n')++lines;
   char output[40U]{};uint32_t used=0U;
   const uint32_t values[3U]={lines,words,length};
   for(uint32_t value_index=0U;value_index<3U;++value_index){
@@ -272,7 +272,7 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
    do{digits[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<sizeof(digits));
    while(count!=0U)output[used++]=digits[--count];
   }
-  output[used]='\\0';return ops.print(ops.context,output)?Error::None:Error::NotFound;
+  output[used]='\0';return ops.print(ops.context,output)?Error::None:Error::NotFound;
  }
  case Builtin::Copy:case Builtin::Move:{
   if(command.argc!=3U||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
