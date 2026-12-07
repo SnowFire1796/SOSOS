@@ -44,7 +44,7 @@ Shared-memory pixel buffers remain the data plane. IPC carries bounded control m
 
 ### M22-B — Compositor and input integration
 
-- A host-testable Window Manager runtime coordinates policy with compositor/input backends through explicit callbacks. It routes keyboard input to the focused window, captures pointer input during client interaction and window dragging, synchronizes focus/geometry, forwards close requests, and cleans up all windows on owner exit. This is the integration seam; the production IPC backend and service wiring remain subsequent work.
+- A host-testable Window Manager runtime coordinates policy with compositor/input backends through explicit callbacks. Init now also issues a one-time capability-backed binding to Display and Input; both services authenticate Init's kernel-reported PID and accept their control channel only from the bound desktop-session authority PID. The current login/shell process is the authority host for this interim step. The Window Manager runtime itself is not yet the live production dispatcher, and the authority host is not yet a standalone WM executable.
 
 - Make the Window Manager the sole authority for window geometry, stacking, and focus.
 - Route pointer down/move/up with capture to the active window.
