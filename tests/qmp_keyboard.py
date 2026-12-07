@@ -247,7 +247,7 @@ wait_marker("SOSOS: PASS: Text Editor restored saved document from FileSystem")
 click_at(120, 230)
 press("q")
 wait_marker("SOSOS: PASS: independent Text Editor closed cleanly")
-click_at(100, 200)  # exposed Settings strip left of the desktop shell
+click_at(900, 200)  # exposed Settings strip to the right of Task Manager
 wait_marker("SOSOS: DEBUG: WM click focus: Settings", timeout=12)
 time.sleep(0.25)
 press("t")
