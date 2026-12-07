@@ -1084,6 +1084,11 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: load dedicated Window Manager image from FAT32\n");return 62;
  }
  write_status("SOSOS: PASS: dedicated Window Manager image loaded from FAT32\n");
+ if(!load_desktop_app_image(static_cast<uint64_t>(requests.value),
+     static_cast<uint64_t>(responses.value))){
+  write_status("SOSOS: FAIL: load independent desktop app image from FAT32\n");return 62;
+ }
+ write_status("SOSOS: PASS: independent Ring 3 desktop app image loaded from FAT32\n");
  if(!start_window_manager(&desktop_handle,&desktop_pid,sample_image,sample_image_size,
     static_cast<uint64_t>(manager.value),display.pid,input.pid,
     static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value),
@@ -1104,6 +1109,37 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   if(desktop_handle!=0&&desktop_pid!=0U)
    (void)handle_login_request(static_cast<uint64_t>(login_requests.value),desktop_pid,desktop_handle,
     static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),filesystem.pid);
+  if(g_session.state==sosos::identity::SessionState::Active&&!g_desktop_apps_started){
+   if(launch_desktop_apps(desktop_pid,static_cast<uint64_t>(wm_clients.value)))
+    write_status("SOSOS: PASS: File Manager, Settings, Task Manager, and Text Editor launched as independent Ring 3 processes\n");
+   else write_status("SOSOS: WARN: one or more independent desktop apps could not be launched\n");
+  }else if((g_session.state==sosos::identity::SessionState::Ended||
+            g_session.state==sosos::identity::SessionState::Empty)&&g_desktop_apps_started){
+   stop_desktop_apps();
+   write_status("SOSOS: PASS: independent desktop applications stopped at session end\n");
+  }
+  if(g_desktop_apps_started&&g_session.state==sosos::identity::SessionState::Active){
+   for(uint32_t app=0U;app<kDesktopAppCount;++app){
+    if(g_desktop_app_handles[app]==0)continue;
+    int64_t app_exit=0;
+    const auto app_status=sosos::user::process_status(
+       static_cast<uint64_t>(g_desktop_app_handles[app]),&app_exit);
+    if(app_status.ok()&&app_status.value==1){
+     (void)sosos::user::wait_process(static_cast<uint64_t>(g_desktop_app_handles[app]));
+     (void)sosos::user::reap_process(static_cast<uint64_t>(g_desktop_app_handles[app]));
+     g_desktop_app_handles[app]=0;g_desktop_app_pids[app]=0U;
+     if(g_desktop_app_restarts[app]<3U){
+      ++g_desktop_app_restarts[app];
+      const uint64_t session_id=(static_cast<uint64_t>(desktop_pid)<<32U)|0x4D3232U;
+      if(start_desktop_app(&g_desktop_app_handles[app],&g_desktop_app_pids[app],
+          kDesktopAppModes[app],desktop_pid,static_cast<uint64_t>(wm_clients.value),
+          session_id,1U))
+       write_status("SOSOS: PASS: crashed desktop app restarted in the active session\n");
+      else write_status("SOSOS: WARN: desktop app restart attempt failed\n");
+     }else write_status("SOSOS: WARN: desktop app restart budget exhausted\n");
+    }
+   }
+  }
   const auto fs_live=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
   if(fs_live.ok()&&fs_live.value==1){
    reap_service(&filesystem,&registry);
