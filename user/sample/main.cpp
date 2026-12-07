@@ -103,7 +103,7 @@ bool load_editor_file(sosos::user::FileClient& files,char* output,
                        uint32_t capacity) noexcept {
  if(output==nullptr||capacity<2U)return false;
  sosos::service::filesystem::InfoPayload info{};
- if(!files.stat("/NOTES.TXT",&info)||info.type!=1U)return false;
+ if(!files.stat("/NOTES.TXT",&info)||info.type!=2U)return false;
  uint32_t amount=info.size;
  if(amount>=capacity)amount=capacity-1U;
  uint32_t handle=0U;
