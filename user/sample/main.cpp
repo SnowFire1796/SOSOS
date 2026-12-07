@@ -256,10 +256,10 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       if(key=='/'){shell_view.launcher_open=static_cast<uint8_t>(shell_view.launcher_open==0U);shell_changed=true;}
       else if(key=='s'||key=='S'){
        shell_view.quick_settings_open=static_cast<uint8_t>(shell_view.quick_settings_open==0U);
-       diagnostic("SOSOS: PASS: Quick Settings panel toggle processed\\n");shell_changed=true;
+       diagnostic("SOSOS: PASS: Quick Settings panel toggle processed\n");shell_changed=true;
       }else if(key=='n'||key=='N'){
        shell_view.notifications_open=static_cast<uint8_t>(shell_view.notifications_open==0U);
-       diagnostic("SOSOS: PASS: Notifications panel toggle processed\\n");shell_changed=true;
+       diagnostic("SOSOS: PASS: Notifications panel toggle processed\n");shell_changed=true;
       }
       else if(key>='1'&&key<='8'){shell_changed=desktop_state.switch_workspace(static_cast<uint32_t>(key-'1'));}
       else if(key=='d'||key=='D'){
