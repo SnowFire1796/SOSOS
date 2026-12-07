@@ -422,10 +422,12 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
  // Kernel stacks must be mapped in the canonical kernel root, not only in
  // the currently running parent's private CR3.
  if(parent_handle!=0U&&!address_space_activate_kernel()){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos kernel address-space activation failed\\n");
   (void)process_destroy(handle);return 0U;
  }
  const uint64_t thread=thread_create_context(process_task_entry,handle);
  if(thread==0U){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos thread/stack allocation failed\\n");
   serial_write("SOSOS: ERROR: process_spawn thread allocation failed\n");
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
   (void)process_destroy(handle);return 0U;
@@ -456,7 +458,7 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
      current_slot<process_capacity)
      ?encode(current_slot,processes[current_slot].generation):0U;
  const ProcessHandle handle=process_create_sos(image,image_size,argv,argc,envp,envc);
- if(handle==0U)return 0U;
+ if(handle==0U){serial_write("SOSOS: ERROR: ProcessSpawnSos process image construction failed\\n");return 0U;}
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process))return 0U;
  if(parent_handle!=0U&&!address_space_activate_kernel()){
@@ -474,12 +476,14 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
  process->thread_handle=thread;
  process->launch_suspended=start_suspended;
  if(start_suspended&&!thread_suspend(thread)){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos launch suspension failed\\n");
   (void)thread_terminate(thread);process->thread_finished=true;
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
   if(!process_destroy(handle))process->parent_pid=0U;
   return 0U;
  }
  if(!address_space_sync_kernel_mappings(process->address_space)){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos kernel mapping synchronization failed\\n");
   (void)thread_terminate(thread);process->thread_finished=true;
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
   if(!process_destroy(handle))process->parent_pid=0U;
