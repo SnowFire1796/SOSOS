@@ -77,6 +77,27 @@ int main() {
 
     if (!runtime.handle_input(mouse(1U, 150, 90))) return 5;
     if (runtime.manager().focused().generation != second.generation) return 51;
+    // Minimize and maximize titlebar controls must execute, not merely focus.
+    State chrome_state{};
+    Runtime chrome;
+    Backend chrome_backend{&chrome_state, apply_window, remove_window,
+                           deliver_input, request_close};
+    if (!chrome.initialize(800U, 600U, chrome_backend)) return 52;
+    Handle chrome_first{}, chrome_second{};
+    if (!chrome.create_window(40U, 401U, {100, 100, 300U, 200U},
+            120U, 80U, kCreationFlags, "Chrome A", &chrome_first)) return 53;
+    if (!chrome.create_window(41U, 402U, {450, 100, 300U, 200U},
+            120U, 80U, kCreationFlags, "Chrome B", &chrome_second)) return 54;
+    if (!chrome.handle_input(mouse(1U, 688, 110))) return 55;
+    (void)chrome.handle_input(mouse(0U, 0, 0));
+    const Window* minimized = chrome.manager().get(chrome_second);
+    if (minimized == nullptr || (minimized->flags & Minimized) == 0U ||
+        chrome.manager().focused().generation != chrome_first.generation) return 56;
+    if (!chrome.handle_input(mouse(1U, -326, 0))) return 57;
+    (void)chrome.handle_input(mouse(0U, 0, 0));
+    const Window* maximized = chrome.manager().get(chrome_first);
+    if (maximized == nullptr || (maximized->flags & Maximized) == 0U ||
+        maximized->bounds.width != 800U || maximized->bounds.height != 600U) return 58;
     if (!runtime.handle_input(mouse(1U, 30, 20))) return 6;
     if (!runtime.handle_input(mouse(0U, 0, 0))) return 7;
     const Window* moved = runtime.manager().get(second);
