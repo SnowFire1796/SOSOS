@@ -4,8 +4,8 @@ int main() {
     using namespace sosos;
     using namespace sosos::wm;
     Authority authority;
-    if (authority.bind(42U, 9001U, 3U)) return 1;
-    if (!authority.bind(42U, 9001U, 3U)) return 2;
+    if (!authority.bind(42U, 9001U, 3U)) return 1;
+    if (authority.bind(42U, 9001U, 3U)) return 2;
     if (authority.bind(43U, 9002U, 4U)) return 3;
     if (!authority.authorize_manager(42U, 9001U, 3U)) return 4;
     if (authority.authorize_manager(7U, 9001U, 3U)) return 5;
