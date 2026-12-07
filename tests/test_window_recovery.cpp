@@ -6,10 +6,13 @@ struct State {
     bool fail_apply=false;
     uint8_t image[sosos::wm::RecoveryJournal::kImageCapacity]{};
     uint32_t image_length=0U;
+    bool report_oversized_length=false;
 };
 bool storage_read(void* p,uint8_t* out,uint32_t capacity,uint32_t* length) noexcept {
     auto& s=*static_cast<State*>(p);
-    if(out==nullptr||length==nullptr||s.image_length==0U||s.image_length>capacity)return false;
+    if(out==nullptr||length==nullptr||s.image_length==0U)return false;
+    if(s.report_oversized_length){*length=capacity+1U;return true;}
+    if(s.image_length>capacity)return false;
     for(uint32_t i=0U;i<s.image_length;++i)out[i]=s.image[i];
     *length=s.image_length;return true;
 }
@@ -83,6 +86,9 @@ int main() {
     state.image_length=saved_length-1U;
     if(restored_from_disk.load_from_storage(storage)||restored_from_disk.count()!=3U)return 22;
     state.image_length=saved_length;
+    state.report_oversized_length=true;
+    if(restored_from_disk.load_from_storage(storage)||restored_from_disk.count()!=3U)return 24;
+    state.report_oversized_length=false;
     journal=restored_from_disk;
     if(!runtime.process_exit(10U))return 7;
     RecoveryOperations ops{&state,resolve,release};
