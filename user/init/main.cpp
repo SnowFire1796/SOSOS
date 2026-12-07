@@ -202,15 +202,24 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
     init_pid==0U||registry==nullptr){
   write_status("SOSOS: FAIL: invalid Window Manager startup parameters\n");return false;
  }
- char display_text[24],input_text[24],display_endpoint_text[24],input_endpoint_text[24],manager_text[24],init_pid_text[24],login_endpoint_text[24],client_requests_text[24];
+ char display_text[24],input_text[24],display_endpoint_text[24],input_endpoint_text[24],manager_text[24],init_pid_text[24],login_endpoint_text[24],client_requests_text[24],init_clients_text[48];
  (void)decimal(display_text,display_pid);(void)decimal(input_text,input_pid);
  (void)decimal(display_endpoint_text,display_requests);(void)decimal(input_endpoint_text,input_control);
  (void)decimal(manager_text,manager);
  (void)decimal(login_endpoint_text,login_endpoint);
-  (void)decimal(client_requests_text,client_requests);
+ (void)decimal(client_requests_text,client_requests);
  (void)decimal(init_pid_text,init_pid);
- const char* arguments[9]={"window-manager",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,login_endpoint_text,init_pid_text,client_requests_text};
- const auto child=sosos::user::spawn_sos_suspended(image,image_size,arguments,9U,nullptr,0U);
+ uint32_t pair_index=0U;
+ for(;init_pid_text[pair_index]!='\0'&&pair_index+1U<sizeof(init_clients_text);++pair_index)
+  init_clients_text[pair_index]=init_pid_text[pair_index];
+ if(pair_index+1U>=sizeof(init_clients_text))return false;
+ init_clients_text[pair_index++]=':';
+ uint32_t endpoint_index=0U;
+ for(;client_requests_text[endpoint_index]!='\0'&&pair_index+1U<sizeof(init_clients_text);++endpoint_index)
+  init_clients_text[pair_index++]=client_requests_text[endpoint_index];
+ init_clients_text[pair_index]='\0';
+ const char* arguments[8]={"window-manager",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,login_endpoint_text,init_clients_text};
+ const auto child=sosos::user::spawn_sos_suspended(image,image_size,arguments,8U,nullptr,0U);
  if(!child.ok()){
   write_status("SOSOS: FAIL: spawn_sos_suspended for Window Manager: ");write_number(child.value);
   return false;
