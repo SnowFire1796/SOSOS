@@ -98,7 +98,7 @@ int main() {
     const Window* maximized = chrome.manager().get(chrome_first);
     if (maximized == nullptr || (maximized->flags & Maximized) == 0U ||
         maximized->bounds.width != 800U || maximized->bounds.height != 600U) return 58;
-    if (!chrome.handle_input(mouse(1U, 0, 0))) return 59;
+    if (!chrome.handle_input(mouse(1U, 400, -100))) return 59;
     (void)chrome.handle_input(mouse(0U, 0, 0));
     const Window* restored = chrome.manager().get(chrome_first);
     if (restored == nullptr || (restored->flags & Maximized) != 0U ||
