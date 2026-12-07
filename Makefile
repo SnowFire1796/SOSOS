@@ -49,7 +49,7 @@ $(BUILD_DIR)/sample.elf: $(BUILD_DIR)/sample.o $(BUILD_DIR)/user_crt0.o $(BUILD_
 $(BUILD_DIR)/sample.sos: $(BUILD_DIR)/sample.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@ --stack-pages=8
 
-$(BUILD_DIR)/window_manager.o: user/sample/main.cpp user/include/sosos/runtime.hpp user/include/sosos/desktop_protocol.hpp user/include/sosos/software_renderer.hpp user/include/sosos/input_protocol.hpp user/include/sosos/input_router.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/user_abi.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/window_manager.o: user/sample/main.cpp user/include/sosos/runtime.hpp user/include/sosos/desktop_protocol.hpp user/include/sosos/software_renderer.hpp user/include/sosos/input_protocol.hpp user/include/sosos/input_router.hpp user/include/sosos/window_manager_dispatcher.hpp user/include/sosos/window_manager_runtime.hpp user/include/sosos/window_manager.hpp user/include/sosos/window_recovery.hpp user/include/sosos/file_client.hpp user/include/sosos/file_service_protocol.hpp user/include/sosos/service_protocol.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/user_abi.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -DSOSOS_WINDOW_MANAGER_IMAGE=1 -c $< -o $@
 $(BUILD_DIR)/window_manager.elf: $(BUILD_DIR)/window_manager.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/window_manager.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
