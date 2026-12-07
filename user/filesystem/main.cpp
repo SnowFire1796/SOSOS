@@ -74,7 +74,7 @@ bool require_path_permission(uint32_t pid,const char* path,bool write) noexcept 
    return has_permission(pid,kManageUsers);
   if(write&&sosos::service::filesystem::is_temporary_path(
       path,sosos::service::filesystem::kCanonicalPathBytes))
-   return has_permission(pid,kLaunchApps);
+   return has_permission(pid,kLaunchApps)||has_permission(pid,kWriteFiles);
   return has_permission(pid,write?kWriteFiles:kReadFiles);
  }
 void reclaim_dead_handles(sosos::storage::Vfs& vfs) noexcept {
