@@ -13,7 +13,7 @@ Replace the current single-surface desktop landing screen with a real, independe
 - The desktop protocol already supports Display Reserve/Attach/Move/Damage/Detach and Input Register/Unregister.
 - The Font Service provides a bounded glyph cache; Unicode text code includes UTF-8 decoding, Arabic presentation shaping, grapheme handling, and a bounded Unicode bidirectional implementation.
 - The UI runtime provides a bounded widget tree, hit testing, focus navigation, and accessibility event records.
-- Init supervises the system services and launches a dedicated FAT32-bundled Ring 3 Window Manager executable after boot. The initial WM image is built from the existing desktop-session implementation with a WM-only entry point; it currently owns the login/shell surface and is not yet a full multi-window shell.
+- Init supervises the system services and launches a dedicated FAT32-bundled Ring 3 Window Manager. The WM process now runs the production `Dispatcher` event loop, adopts the shell surface, authenticates independent clients, allocates their shared-memory surfaces through the Display IPC backend, routes input, and reaps dead clients. Live resize remains fail-closed because the shared-buffer replacement/unmap protocol is not implemented.
 
 ## Architecture target
 
@@ -44,7 +44,7 @@ Shared-memory pixel buffers remain the data plane. IPC carries bounded control m
 
 ### M22-B — Compositor and input integration
 
-- A host-testable Window Manager runtime coordinates policy with compositor/input backends through explicit callbacks. Init now starts a separate FAT32-bundled WM executable, grants it only Send rights to the Display and Input request endpoints, and binds its PID to both services through Init-only receive endpoints. Display/Input authenticate the kernel-reported Init sender and reject requests from any other PID. The executable currently hosts the existing single-surface login/shell UI; the host-tested runtime is not yet the live multi-window IPC dispatcher.
+- Init starts the FAT32-bundled WM executable, grants it Send rights to Display/Input and a Receive right to the WM-client endpoint, and binds its PID to both services through Init-only endpoints. The live WM event loop now instantiates the host-tested `Dispatcher` with a production Display IPC backend. Display/Input authenticate the kernel-reported Init sender; application window requests are authenticated by kernel-reported sender PID and session-bound registration.
 
 - Make the Window Manager the sole authority for window geometry, stacking, and focus.
 - Route pointer down/move/up with capture to the active window.
@@ -259,7 +259,7 @@ crash recovery remain unfinished.
 - Text Editor provides a fixed 8 KiB UTF-8 buffer, rejects malformed/overlong UTF-8 and embedded NUL, performs code-point-aware backspace, and uses injected file read/write operations. Failed writes preserve the dirty state.
 - Settings supports validated theme previews, persistence through an injected callback, and rollback to the last committed theme.
 
-These are application logic components only. They are not yet standalone Ring 3 executables, do not draw interactive windows, and do not by themselves establish production FileSystem or process-manager IPC wiring. The regression test is `test-desktop-apps`, included in `test-static`.
+These cores are now hosted by separate Ring 3 app processes. File Manager and Text Editor receive only FileSystem IPC capabilities; Task Manager receives process-view permission and bounded process metadata; Settings runs independently with a local theme preview. Their feature sets remain intentionally minimal and are not yet complete desktop applications. The regression test is `test-desktop-apps`, included in `test-static`.
 
 ## Window Manager IPC authority envelope
 
@@ -267,7 +267,7 @@ The WM control envelope carries the generic service header first, followed by se
 
 A bounded IPC dispatcher now exists in `user/include/sosos/window_manager_dispatcher.hpp`. It validates authenticated client registration, session-bound requests, per-client window quotas, ownership on every window operation, and routes focused input/close events to the registered client's event endpoint. It connects the existing policy/runtime through injected surface, compositor, event, and reply backends. Its host regression test is `test-window-manager-dispatcher`, included in `test-static`.
 
-**Production integration boundary:** this dispatcher is now a real, compiled, host-tested service component, but it is not yet the event loop used by the FAT32-bundled WM executable. Init has not yet provisioned a shared client-control endpoint or launched independent GUI clients through it. The Display backend still needs a production surface allocator/resize lifecycle, and Input events still need to be routed through this dispatcher in the live WM process.
+**Production integration:** the FAT32-bundled WM executable now instantiates this dispatcher in its event loop. Init provisions a shared client-control endpoint, launches four independent GUI clients, and transfers only the required endpoint capabilities. The production backend allocates/attaches/damages/detaches surfaces and raises focused surfaces through an authenticated Display operation. Live resize is explicitly disabled until a safe buffer replacement and unmap lifecycle exists.
 
 
 ## Window crash-recovery journal prototype
@@ -279,9 +279,9 @@ The supervisor must still invoke capture before owner teardown and invoke restor
 
 ## CSH / STU filesystem command additions
 
-The shared shell runtime now routes `rm`, `rmdir`, and `touch` through the FileSystem client. CSH accepts the common `del`, `erase`, `rd`, and `rmdir` spellings; STU accepts `rm`, `rmdir`, and `touch`. `touch` creates a missing regular file and succeeds without modifying an existing regular file. It does not yet update modification timestamps.
+The shared shell runtime routes `rm`, `rmdir`, and `touch` through the FileSystem client. CSH accepts `del`, `erase`, `rd`, `rmdir`, `cls`, and `ver`; STU exposes `clear`, `true`, and `false`. Both profiles now parse bounded command lists with `;`, `&&`, and `||`, including quoted and escaped separators. `touch` creates a missing regular file and succeeds without modifying an existing regular file.
 
-This remains a small command interpreter, not full CMD or Bash compatibility: pipelines, redirection, shell scripting, variables, globbing, job control, environment expansion, and many built-ins are not implemented. Those require a richer lexer/parser, process groups, and additional runtime services.
+This remains a bounded SOSOS command interpreter, not full CMD or Bash compatibility: pipelines, redirection, shell scripting, variables, globbing, job control, environment expansion, process groups, and many built-ins are not implemented. Those require a richer lexer/parser, process groups, and additional runtime services.
 
 ## Persistent recovery image codec (incremental)
 
