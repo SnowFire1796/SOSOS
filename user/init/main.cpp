@@ -344,9 +344,8 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
  const bool uses_filesystem=equal_text(mode,"files")||equal_text(mode,"editor");
  const bool file_capabilities=!uses_filesystem||
-    (fs_requests!=0U&&fs_responses!=0U&&fs_pid>1U&&
-     sosos::user::ipc_transfer(fs_requests,pid,kSendRight).ok()&&
-     sosos::user::ipc_transfer(fs_responses,pid,kReceiveRight).ok());
+    (fs_requests!=0U&&fs_pid>1U&&
+     sosos::user::ipc_transfer(fs_requests,pid,kSendRight).ok());
  if(!file_capabilities||
     !sosos::user::identity_set(static_cast<uint64_t>(child.value),&app_identity).ok()||
     !sosos::user::ipc_transfer(client_requests,pid,kSendRight).ok()||
