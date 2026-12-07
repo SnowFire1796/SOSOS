@@ -8,35 +8,35 @@ struct Command { uint32_t argc;char argv[kMaxArguments][kMaxArgument+1U]; };
 inline Error parse(const char* line,Command* out) noexcept {
  if(line==nullptr||out==nullptr)return Error::Empty;
  uint32_t length=0U;
- while(line[length]!='\\0'&&length<=kMaxLine)++length;
+ while(line[length]!='\0'&&length<=kMaxLine)++length;
  if(length>kMaxLine)return Error::LineTooLong;
  out->argc=0U;
  uint32_t pos=0U;
- while(line[pos]==' '||line[pos]=='\\t')++pos;
- while(line[pos]!='\\0'&&line[pos]!='\\n'&&line[pos]!='\\r'){
+ while(line[pos]==' '||line[pos]=='\t')++pos;
+ while(line[pos]!='\0'&&line[pos]!='\n'&&line[pos]!='\r'){
   if(out->argc==kMaxArguments)return Error::TooManyArguments;
   uint32_t n=0U;
-  char quote='\\0';
+  char quote='\0';
   bool token_started=false;
-  while(line[pos]!='\\0'&&line[pos]!='\\n'&&line[pos]!='\\r'){
+  while(line[pos]!='\0'&&line[pos]!='\n'&&line[pos]!='\r'){
    const char c=line[pos];
-   if(quote!='\\0'){
-    if(c==quote){quote='\\0';token_started=true;++pos;continue;}
-    if(c=='\\\\'&&quote=='"'&&line[pos+1U]!='\\0'&&line[pos+1U]!='\\n'&&line[pos+1U]!='\\r')++pos;
+   if(quote!='\0'){
+    if(c==quote){quote='\0';token_started=true;++pos;continue;}
+    if(c=='\\'&&quote=='"'&&line[pos+1U]!='\0'&&line[pos+1U]!='\n'&&line[pos+1U]!='\r')++pos;
    }else{
-    if(c==' '||c=='\\t')break;
-    if(c=='\\''||c=='"'){quote=c;token_started=true;++pos;continue;}
-    if(c=='\\\\'&&line[pos+1U]!='\\0'&&line[pos+1U]!='\\n'&&line[pos+1U]!='\\r')++pos;
+    if(c==' '||c=='\t')break;
+    if(c=='\''||c=='"'){quote=c;token_started=true;++pos;continue;}
+    if(c=='\\'&&line[pos+1U]!='\0'&&line[pos+1U]!='\n'&&line[pos+1U]!='\r')++pos;
    }
    if(n==kMaxArgument)return Error::ArgumentTooLong;
    out->argv[out->argc][n++]=line[pos++];
    token_started=true;
   }
-  if(quote!='\\0')return Error::UnterminatedQuote;
+  if(quote!='\0')return Error::UnterminatedQuote;
   if(!token_started)return Error::Empty;
-  out->argv[out->argc][n]='\\0';
+  out->argv[out->argc][n]='\0';
   ++out->argc;
-  while(line[pos]==' '||line[pos]=='\\t')++pos;
+  while(line[pos]==' '||line[pos]=='\t')++pos;
  }
  return out->argc==0U?Error::Empty:Error::None;
 }
