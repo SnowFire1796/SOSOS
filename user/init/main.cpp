@@ -1004,7 +1004,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
       static_cast<uint16_t>(sosos::service::Service::Input),desktop_pid,init_pid)){
   write_status("SOSOS: FAIL: Init could not bind the trusted Window Manager identity\n");return 62;
  }
- write_status("SOSOS: PASS: Init bound the desktop session process as the exclusive Window Manager authority\n");
+ write_status("SOSOS: PASS: Init bound the dedicated Window Manager PID as the exclusive authority\n");
  write_status("SOSOS: PASS: Init launched dedicated Ring 3 Window Manager process\n");
  write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, font, and Window Manager services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
