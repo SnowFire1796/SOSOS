@@ -459,7 +459,7 @@ inline Error execute_compound(const char* line,Session* session,const Operations
   session->output_size=0U;session->output[0]='\0';session->capture_output=1U;
   const Error status=execute(syntax.stages[stage].line,session,ops);
   session->capture_output=previous_capture;
-  if(status!=Error::None)return status;
+  if(status!=Error::None&&!(stage+1U<syntax.count&&status==Error::NotFound))return status;
   if(stage+1U<syntax.count){
    if(session->output_size>=sizeof(session->input))return Error::ArgumentTooLong;
    session->input_size=session->output_size;
