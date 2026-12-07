@@ -119,16 +119,16 @@ bool save_editor_file(sosos::user::FileClient& files,const char* text) noexcept 
 void append_task_process(char* output,uint32_t capacity,uint32_t* used,
                          const char* label,uint32_t pid) noexcept {
  if(output==nullptr||used==nullptr||capacity==0U||*used>=capacity)return;
- for(uint32_t i=0U;label[i]!='\\0'&&*used+1U<capacity;++i)output[(*used)++]=label[i];
+ for(uint32_t i=0U;label[i]!='\0'&&*used+1U<capacity;++i)output[(*used)++]=label[i];
  if(*used+1U<capacity)output[(*used)++]=':';
  char digits[10U];uint32_t count=0U,value=pid;
  do{digits[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<sizeof(digits));
  while(count!=0U&&*used+1U<capacity)output[(*used)++]=digits[--count];
  const auto alive=sosos::user::process_alive(pid);
  const char* state=alive.ok()&&alive.value==1?" +":" -";
- for(uint32_t i=0U;state[i]!='\\0'&&*used+1U<capacity;++i)output[(*used)++]=state[i];
+ for(uint32_t i=0U;state[i]!='\0'&&*used+1U<capacity;++i)output[(*used)++]=state[i];
  if(*used+1U<capacity)output[(*used)++]=' ';
- output[*used]='\\0';
+ output[*used]='\0';
 }
 bool render_independent_app(sosos::render::Surface& surface,const char* mode,
                             const char* editor_text,const char* files_text,
