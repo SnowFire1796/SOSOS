@@ -178,8 +178,9 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    for(uint32_t i=0U;i<sizeof(routing);++i)
     reinterpret_cast<uint8_t*>(&routing)[i]=buffer[sizeof(*header)+i];
    if(routing.magic==sosos::service::filesystem::kRequestRoutingMagic){
-    if(routing.reserved!=0U||routing.response_endpoint==0U)continue;
-    reply_endpoint=routing.response_endpoint;
+    const uint64_t routed=sosos::service::filesystem::routed_response_endpoint(routing);
+    if(routed==0U)continue;
+    reply_endpoint=routed;
    }
   }
   if(operation==sosos::service::Operation::CrashTest&&header->request_id==0xF532U&&header->payload_bytes==0U){
@@ -189,21 +190,21 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   int32_t status=-1;uint32_t reply_bytes=0U;alignas(8) uint8_t output[24U]{};
   switch(operation){
   case sosos::service::Operation::Create:{
-   if(header->payload_bytes!=44U)break;
+   if(header->payload_bytes!=40U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::CreateRequest*>(buffer);
    char path[24U];if(request->type>1U||!copy_path(path,request->path,sizeof(request->path))||
       !require_path_permission(sender_pid,path,true))break;
    status=vfs.create(path,request->type)?0:-1;break;
   }
   case sosos::service::Operation::Remove:{
-   if(header->payload_bytes!=40U)break;
+   if(header->payload_bytes!=36U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::PathRequest*>(buffer);
    char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||
       !require_path_permission(sender_pid,path,true))break;
    status=vfs.remove(path)?0:-1;break;
   }
   case sosos::service::Operation::Stat:{
-   if(header->payload_bytes!=40U)break;
+   if(header->payload_bytes!=36U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::PathRequest*>(buffer);
    char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||
       !require_path_permission(sender_pid,path,false))break;
@@ -213,7 +214,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    break;
   }
   case sosos::service::Operation::Open:{
-   if(header->payload_bytes!=44U)break;
+   if(header->payload_bytes!=40U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::OpenRequest*>(buffer);
    char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||request->access==0U||request->access>3U||
       !require_path_permission(sender_pid,path,(request->access&2U)!=0U)||
@@ -227,13 +228,13 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    break;
   }
   case sosos::service::Operation::Close:{
-   if(header->payload_bytes!=20U)break;
+   if(header->payload_bytes!=16U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::HandleRequest*>(buffer);
    if(!owns_handle(request->handle,sender_pid))break;
    status=vfs.close(request->handle)?0:-1;if(status==0)forget_handle(request->handle);break;
   }
   case sosos::service::Operation::Read:{
-   if(header->payload_bytes!=28U)break;
+   if(header->payload_bytes!=24U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::ReadRequest*>(buffer);
    if(request->count>sosos::service::filesystem::kReadChunkBytes||!owns_handle(request->handle,sender_pid)||!handle_permission_allowed(request->handle,sender_pid)||
       !has_permission(sender_pid,kReadFiles))break;
@@ -242,14 +243,14 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    break;
   }
   case sosos::service::Operation::Write:{
-   if(header->payload_bytes!=40U)break;
+   if(header->payload_bytes!=36U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::WriteRequest*>(buffer);
    if(request->count>sosos::service::filesystem::kWriteChunkBytes||!owns_handle(request->handle,sender_pid)||!handle_permission_allowed(request->handle,sender_pid)||
       !has_permission(sender_pid,kWriteFiles))break;
    status=vfs.write(request->handle,request->offset,request->bytes,request->count)?0:-1;break;
   }
   case sosos::service::Operation::List:{
-   if(header->payload_bytes!=44U)break;
+   if(header->payload_bytes!=40U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::ListRequest*>(buffer);
    char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||
       !require_path_permission(sender_pid,path,false))break;
