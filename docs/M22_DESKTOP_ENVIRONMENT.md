@@ -236,3 +236,20 @@ dedicated WM binary, transfer a WM-only control endpoint, or route live Display/
 operations through this policy. The existing single-client login desktop remains the
 boot-time UI. Independent application windows and end-to-end crash recovery therefore
 remain unfinished until that service wiring and QEMU interaction tests are implemented.
+
+
+## Application-core prototypes (not yet independent processes)
+
+`user/include/sosos/desktop_apps.hpp` adds bounded host-testable cores for three of the planned applications:
+
+- Task Manager snapshots process metadata transactionally, rejects duplicate or malformed process records, selects processes by PID plus generation (to prevent PID-reuse mistakes), and routes termination through an injected privileged operation.
+- Text Editor provides a fixed 8 KiB UTF-8 buffer, rejects malformed/overlong UTF-8 and embedded NUL, performs code-point-aware backspace, and uses injected file read/write operations. Failed writes preserve the dirty state.
+- Settings supports validated theme previews, persistence through an injected callback, and rollback to the last committed theme.
+
+These are application logic components only. They are not yet standalone Ring 3 executables, do not draw interactive windows, and do not by themselves establish production FileSystem or process-manager IPC wiring. The regression test is `test-desktop-apps`, included in `test-static`.
+
+## Window Manager IPC authority envelope
+
+The WM control envelope carries the generic service header first, followed by session ID and generation, and is packed to keep the full control header at 32 bytes. This keeps current create/title/window requests within the existing 64-byte IPC transport. Header validation is shared with the generic service protocol; malformed service IDs, operation IDs, request IDs, payload lengths, and session metadata are rejected. The authority model also prevents unregistering clients while they still own windows and authenticates process-exit cleanup as a WM-originated action.
+
+This is still a host-side authority policy and wire-format foundation. It is not a running Window Manager server until Init starts it with dedicated capabilities and the Display/Input request paths validate its sender identity.
