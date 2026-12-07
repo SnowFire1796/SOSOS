@@ -84,6 +84,54 @@ bool create_empty_file(void* context,const char* path) noexcept {
   return info.type==static_cast<uint32_t>(sosos::storage::FileType::File);
  return files.create(path,1U);
 }
+bool same_path(const char* left,const char* right) noexcept {
+ if(left==nullptr||right==nullptr)return false;uint32_t i=0U;
+ while(left[i]!='\\0'&&left[i]==right[i])++i;return left[i]==right[i];
+}
+bool copy_file(void* context,const char* source,const char* destination) noexcept {
+ if(context==nullptr||source==nullptr||destination==nullptr||same_path(source,destination))return false;
+ auto& files=*static_cast<Context*>(context)->files;
+ sosos::service::filesystem::InfoPayload source_info{},destination_info{};
+ if(!files.stat(source,&source_info)||
+    source_info.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||
+    files.stat(destination,&destination_info))return false;
+ if(!files.create(destination,1U))return false;
+ uint32_t input=0U,output=0U;
+ if(!files.open(source,sosos::storage::ReadAccess,&input)||
+    !files.open(destination,sosos::storage::WriteAccess,&output)){
+  if(input!=0U)(void)files.close(input);
+  if(output!=0U)(void)files.close(output);
+  (void)files.remove(destination);return false;
+ }
+ uint32_t offset=0U;bool ok=true;
+ while(offset<source_info.size){
+  uint8_t bytes[sosos::service::filesystem::kReadChunkBytes]{};uint32_t count=0U;
+  uint32_t amount=source_info.size-offset;
+  if(amount>sizeof(bytes))amount=static_cast<uint32_t>(sizeof(bytes));
+  if(!files.read(input,offset,bytes,amount,&count)||count!=amount){ok=false;break;}
+  for(uint32_t written=0U;written<count;){
+   uint32_t chunk=count-written;
+   if(chunk>sosos::service::filesystem::kWriteChunkBytes)
+    chunk=sosos::service::filesystem::kWriteChunkBytes;
+   if(!files.write(output,offset+written,bytes+written,chunk)){ok=false;break;}
+   written+=chunk;
+  }
+  if(!ok)break;
+  offset+=count;
+ }
+ const bool input_closed=files.close(input),output_closed=files.close(output);
+ if(!ok||!input_closed||!output_closed){(void)files.remove(destination);return false;}
+ return true;
+}
+bool move_file(void* context,const char* source,const char* destination) noexcept {
+ if(context==nullptr||source==nullptr||destination==nullptr||same_path(source,destination))return false;
+ auto& files=*static_cast<Context*>(context)->files;
+ if(!copy_file(context,source,destination))return false;
+ if(files.remove(source))return true;
+ // Preserve the original on a failed source removal; the copied destination
+ // is intentionally retained rather than risking loss of the source bytes.
+ return false;
+}
 bool write_file(void* context,const char* path,const char* text) noexcept {
  auto& files=*static_cast<Context*>(context)->files;
  if(path==nullptr||text==nullptr)return false;
@@ -241,7 +289,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(!sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U)).ok())return 23;
  sosos::user::FileClient files(requests,responses);
  Context context{&files,static_cast<uint32_t>(filesystem_pid)};
- const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text,remove_path,create_empty_file,source_file};
+ const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text,remove_path,create_empty_file,source_file,copy_file,move_file};
  sosos::shell::Session session{};
  for(uint32_t i=0U;i<sizeof(session.cwd);++i)session.cwd[i]='\0';
  session.cwd[0]='/';
