@@ -288,7 +288,7 @@ public:
             event.target_client != manager_pid_ ||
             !sosos::input::valid(event.event)) return false;
         (void)runtime_.retry_pending_removals();
-        return runtime_.handle_input(event.event);
+        return runtime_.handle_routed_input(event);
     }
 
     bool process_exit(uint32_t sender_pid) noexcept {
