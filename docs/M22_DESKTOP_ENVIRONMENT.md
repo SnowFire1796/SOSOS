@@ -211,3 +211,28 @@ The initial command adapter maps a deliberately bounded subset onto the existing
 STU currently exposes the existing `ls`, `cd`, `cat`, `mkdir`, `ps`, `run`, `write`, and `help` commands. The profile parser preserves argument text and rejects unknown verbs rather than silently interpreting them as another operation. Regression coverage is in `tests/test_terminal_profiles.cpp` (`make test-terminal-profiles`), included in `test-static`.
 
 **Compatibility boundary:** these are command-profile adapters, not complete Windows CMD or GNU Bash implementations. Windows drive-letter path semantics, environment variables, batch files, shell expansion, pipelines, redirection, job control, POSIX process semantics, terminal control sequences, and the full native command sets are not implemented. Both profiles currently execute through the same SOSOS user-space service APIs and VFS namespace. The names CSH and STU are SOSOS product names; no Microsoft or GNU source code is copied.
+
+
+## Session-bound Window Manager authority policy
+
+`user/include/sosos/window_manager_authority.hpp` now defines a bounded, host-testable
+authorization policy for the future WM control endpoint. A manager instance is bound
+to one process ID and one authenticated session ID/generation; rebinding an active
+authority is rejected. Manager-only operations require the bound sender and matching
+session tuple. Application registration is performed by that manager, and application
+requests are accepted only when the kernel-reported IPC sender PID matches the claimed
+client PID and that PID is registered in the same session. Per-client live-window
+accounting is bounded, and process-exit/unregister/revoke paths clear the records.
+
+The header also defines a versioned, bounded control request shape and validates
+operation-specific fields before dispatch. The host regression test
+`test-window-manager-authority` covers manager spoofing, session-generation mismatch,
+client PID spoofing, duplicate registration, quota enforcement, stale client cleanup,
+malformed requests, and authority revocation.
+
+**Integration boundary:** this is the authorization policy and wire contract, not yet
+the production Window Manager service. The current Init process does not yet spawn a
+dedicated WM binary, transfer a WM-only control endpoint, or route live Display/Input
+operations through this policy. The existing single-client login desktop remains the
+boot-time UI. Independent application windows and end-to-end crash recovery therefore
+remain unfinished until that service wiring and QEMU interaction tests are implemented.
