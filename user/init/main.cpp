@@ -989,9 +989,9 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  write_status("SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering\n");
  if(!load_window_manager_image(static_cast<uint64_t>(requests.value),
      static_cast<uint64_t>(responses.value))){
-  write_status("SOSOS: FAIL: load dedicated Window Manager image from FAT32\\n");return 62;
+  write_status("SOSOS: FAIL: load dedicated Window Manager image from FAT32\n");return 62;
  }
- write_status("SOSOS: PASS: dedicated Window Manager image loaded from FAT32\\n");
+ write_status("SOSOS: PASS: dedicated Window Manager image loaded from FAT32\n");
  if(!start_window_manager(&desktop_handle,&desktop_pid,sample_image,sample_image_size,
     static_cast<uint64_t>(manager.value),display.pid,input.pid,
     static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value),
