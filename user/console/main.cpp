@@ -87,8 +87,8 @@ bool create_empty_file(void* context,const char* path) noexcept {
 bool append_text_file(void* context,const char* path,const char* text) noexcept {
  if(context==nullptr||path==nullptr||text==nullptr)return false;
  auto& files=*static_cast<Context*>(context)->files;
- uint32_t length=0U;while(length<2048U&&text[length]!='\0')++length;
- if(length>=2048U)return false;
+ uint32_t length=0U;while(length<2049U&&text[length]!='\0')++length;
+ if(length>=2049U)return false;
  sosos::service::filesystem::InfoPayload info{};uint32_t offset=0U;
  if(files.stat(path,&info)){
   if(info.type!=static_cast<uint32_t>(sosos::storage::FileType::File))return false;
