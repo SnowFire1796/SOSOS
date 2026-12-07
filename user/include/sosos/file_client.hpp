@@ -50,6 +50,23 @@ public:
   *handle=static_cast<uint32_t>(payload[0])|(static_cast<uint32_t>(payload[1])<<8U)|(static_cast<uint32_t>(payload[2])<<16U)|(static_cast<uint32_t>(payload[3])<<24U);
   return *handle!=0U;
  }
+ bool replace_shared(const char* path,uint32_t bytes,uint64_t shared_handle,
+                     uint32_t filesystem_pid) noexcept {
+  if(bytes==0U||bytes>8192U||shared_handle==0U||filesystem_pid<=1U)
+   return false;
+  service::filesystem::ReplaceSharedRequest request{};
+  if(!copy_path(request.path,path))return false;
+  if(!sosos::user::shared_grant(shared_handle,filesystem_pid).ok())return false;
+  request.bytes=bytes;
+  request.response_endpoint_low=static_cast<uint32_t>(response_endpoint_);
+  request.response_endpoint_high=static_cast<uint32_t>(response_endpoint_>>32U);
+  request.shared_handle=shared_handle;
+  const uint32_t id=next_id();
+  request.header=service::filesystem::make_header(service::Operation::ReplaceShared,
+      id,sizeof(request)-sizeof(request.header));
+  return transact(&request,sizeof(request),id,service::Operation::ReplaceShared,
+                  nullptr,0U,nullptr);
+ }
  bool close(uint32_t handle) noexcept {
   service::filesystem::HandleRequest request;request.routing=service::filesystem::make_request_routing(response_endpoint_);request.handle=handle;
   const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Close,id,sizeof(request)-sizeof(request.header));
