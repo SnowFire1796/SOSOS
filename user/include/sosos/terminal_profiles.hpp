@@ -63,6 +63,10 @@ inline Error translate_single(const char* line,Mode mode,char* output,uint32_t c
   else if(equal(verb,"ver")||equal(verb,"version"))replacement="ver";
   else if(equal(verb,"true"))replacement="true";
   else if(equal(verb,"false"))replacement="false";
+  else if(equal(verb,"set")||equal(verb,"export"))replacement="set";
+  else if(equal(verb,"env"))replacement="env";
+  else if(equal(verb,"unset"))replacement="unset";
+  else if(equal(verb,"source")||equal(verb,"."))replacement="source";
  }else{
   if(equal(verb,"ls"))replacement="ls";
   else if(equal(verb,"cd"))replacement="cd";
@@ -79,6 +83,10 @@ inline Error translate_single(const char* line,Mode mode,char* output,uint32_t c
   else if(equal(verb,"clear"))replacement="clear";
   else if(equal(verb,"true"))replacement="true";
   else if(equal(verb,"false"))replacement="false";
+  else if(equal(verb,"set")||equal(verb,"export"))replacement="set";
+  else if(equal(verb,"env"))replacement="env";
+  else if(equal(verb,"unset"))replacement="unset";
+  else if(equal(verb,"source")||equal(verb,"."))replacement="source";
  }
  if(replacement==nullptr)return Error::UnknownCommand;
  uint32_t out=0U;for(uint32_t i=0U;replacement[i]!='\0';++i){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=replacement[i];}
