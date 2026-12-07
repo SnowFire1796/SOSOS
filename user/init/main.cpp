@@ -688,6 +688,26 @@ bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  const auto status=sosos::user::reap_process(static_cast<uint64_t>(child.value));
  return waited.ok()&&status.ok()&&status.value==0;
 }
+bool load_window_manager_image(uint64_t requests,uint64_t responses) noexcept {
+ sosos::user::FileClient files(requests,responses);
+ sosos::service::filesystem::InfoPayload info{};
+ if(!files.stat("/WINDOWMGR.SOS",&info)||info.type!=2U||
+    info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(sample_image))return false;
+ uint32_t handle=0U;
+ if(!files.open("/WINDOWMGR.SOS",1U,&handle))return false;
+ uint32_t offset=0U;bool loaded=true;
+ while(offset<info.size){
+  uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
+  if(!files.read(handle,offset,sample_image+offset,amount,&count)||count!=amount){
+   loaded=false;break;
+  }
+  offset+=count;
+ }
+ const bool closed=files.close(handle);
+ if(!loaded||!closed){sample_image_size=0U;return false;}
+ sample_image_size=info.size;
+ return true;
+}
 bool display_denial_smoke_test() noexcept {
  if(sample_image_size==0U)return false;
  const char* arguments[1U]={"display-denied"};
