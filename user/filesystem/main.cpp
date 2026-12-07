@@ -203,7 +203,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    status=vfs.create(path,request->type)?0:-1;break;
   }
   case sosos::service::Operation::Remove:{
-   if(header->payload_bytes!=sizeof(sosos::service::filesystem::ReplaceSharedRequest)-sizeof(*header))break;
+   if(header->payload_bytes!=36U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::PathRequest*>(buffer);
    char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||
       !require_path_permission(sender_pid,path,true))break;
