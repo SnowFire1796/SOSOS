@@ -21,6 +21,17 @@ uint64_t parse_decimal(const char* text) noexcept {
   if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
  return value;
 }
+bool parse_decimal_pair(const char* text,uint64_t* first,uint64_t* second) noexcept {
+ if(text==nullptr||first==nullptr||second==nullptr)return false;
+ char prefix[24U]{};uint32_t length=0U;
+ while(text[length]!='\0'&&text[length]!=':'&&length+1U<sizeof(prefix)){
+  prefix[length]=text[length];++length;
+ }
+ if(text[length]!=':'||length==0U)return false;
+ prefix[length]='\0';
+ *first=parse_decimal(prefix);*second=parse_decimal(text+length+1U);
+ return *first!=0U&&*second!=0U;
+}
 void diagnostic(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;(void)sosos::user::console_write(text,length);
 }
@@ -398,10 +409,13 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  const uint32_t input_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t display_requests=parse_decimal(argv[3]),input_control=parse_decimal(argv[4]),manager=parse_decimal(argv[5]);
  const uint64_t login_endpoint=parse_decimal(argv[6]);
- const uint64_t init_pid_value=parse_decimal(argv[7]);
+ uint64_t init_pid_value=0U;
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
- const uint64_t client_requests=parse_decimal(argv[8]);
- if(client_requests==0U)return desktop_failure("missing WM client-control endpoint",11);
+ uint64_t client_requests=0U;
+ if(!parse_decimal_pair(argv[7],&init_pid_value,&client_requests))
+  return desktop_failure("invalid Init PID / WM client endpoint pair",11);
+#else
+ init_pid_value=parse_decimal(argv[7]);
 #endif
  if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U||login_endpoint==0U||init_pid_value==0U||init_pid_value>UINT32_MAX)return desktop_failure("invalid startup arguments",11);
  const uint32_t init_pid=static_cast<uint32_t>(init_pid_value);
@@ -808,7 +822,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
- if(argc==9U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
+ if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
  return 127;
 #else
  if(argc==11U&&argv!=nullptr&&equal_text(argv[0],"desktop-app"))
