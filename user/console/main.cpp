@@ -88,12 +88,13 @@ bool append_text_file(void* context,const char* path,const char* text) noexcept 
  if(context==nullptr||path==nullptr||text==nullptr)return false;
  auto& files=*static_cast<Context*>(context)->files;
  uint32_t length=0U;while(length<2048U&&text[length]!='\0')++length;
- if(length==0U||length>=2048U)return false;
+ if(length>=2048U)return false;
  sosos::service::filesystem::InfoPayload info{};uint32_t offset=0U;
  if(files.stat(path,&info)){
   if(info.type!=static_cast<uint32_t>(sosos::storage::FileType::File))return false;
   offset=info.size;
  }else if(!files.create(path,1U))return false;
+ if(length==0U)return true;
  uint32_t handle=0U;if(!files.open(path,sosos::storage::WriteAccess,&handle))return false;
  bool ok=true;
  for(uint32_t written=0U;written<length;){
@@ -183,7 +184,7 @@ bool write_file(void* context,const char* path,const char* text) noexcept {
  auto& files=*static_cast<Context*>(context)->files;
  if(path==nullptr||text==nullptr)return false;
  uint32_t length=0U;while(length<8192U&&text[length]!='\0')++length;
- if(length==0U||length>=8192U)return false;
+ if(length>=8192U)return false;
  sosos::service::filesystem::InfoPayload existing{};
  if(files.stat(path,&existing)){
   if(existing.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||
