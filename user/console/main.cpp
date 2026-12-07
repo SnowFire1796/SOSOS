@@ -86,7 +86,7 @@ bool create_empty_file(void* context,const char* path) noexcept {
 }
 bool same_path(const char* left,const char* right) noexcept {
  if(left==nullptr||right==nullptr)return false;uint32_t i=0U;
- while(left[i]!='\\0'&&left[i]==right[i])++i;return left[i]==right[i];
+ while(left[i]!='\0'&&left[i]==right[i])++i;return left[i]==right[i];
 }
 bool copy_file(void* context,const char* source,const char* destination) noexcept {
  if(context==nullptr||source==nullptr||destination==nullptr||same_path(source,destination))return false;
