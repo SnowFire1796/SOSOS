@@ -307,7 +307,12 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    const auto* shared_bytes=reinterpret_cast<const volatile uint8_t*>(
       static_cast<uintptr_t>(kReplaceSharedBase));
    for(uint32_t i=0U;i<request->bytes;++i)replace_shared_buffer[i]=shared_bytes[i];
-   if(!sosos::user::shared_unpin(request->shared_handle).ok()){status=-1;break;}
+   bool unpinned=false;
+   for(uint32_t attempt=0U;attempt<8U&&!unpinned;++attempt){
+    unpinned=sosos::user::shared_unpin(request->shared_handle).ok();
+    if(!unpinned)(void)sosos::user::yield();
+   }
+   if(!unpinned){status=-1;break;}
    status=vfs.replace(path,replace_shared_buffer,request->bytes)?0:-1;
    break;
   }
