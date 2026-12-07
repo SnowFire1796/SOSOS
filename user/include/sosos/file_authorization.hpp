@@ -7,7 +7,7 @@ inline bool is_root_file_path(const char* path,uint32_t capacity,
                               const char* expected,uint32_t expected_bytes) noexcept {
     if(path==nullptr||capacity==0U||expected==nullptr||expected_bytes==0U)return false;
     uint32_t length=0U;
-    while(length<capacity&&path[length]!='\0')++length;
+    while(length<capacity&&path[length]!=0)++length;
     if(length==capacity||length==0U)return false;
     uint32_t starts[24U]{},sizes[24U]{},count=0U,cursor=0U;
     while(cursor<length){
