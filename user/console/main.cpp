@@ -84,6 +84,29 @@ bool create_empty_file(void* context,const char* path) noexcept {
   return info.type==static_cast<uint32_t>(sosos::storage::FileType::File);
  return files.create(path,1U);
 }
+bool read_text_file(void* context,const char* path,char* output,
+                   uint32_t capacity,uint32_t* length) noexcept {
+ if(context==nullptr||path==nullptr||output==nullptr||capacity==0U||length==nullptr)return false;
+ auto& files=*static_cast<Context*>(context)->files;
+ sosos::service::filesystem::InfoPayload info{};
+ if(!files.stat(path,&info)||
+    info.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||
+    info.size>=capacity)return false;
+ uint32_t handle=0U;if(!files.open(path,sosos::storage::ReadAccess,&handle))return false;
+ uint32_t offset=0U;bool ok=true;
+ while(offset<info.size){
+  uint32_t amount=info.size-offset;
+  if(amount>sosos::service::filesystem::kReadChunkBytes)
+   amount=sosos::service::filesystem::kReadChunkBytes;
+  uint32_t count=0U;
+  if(!files.read(handle,offset,reinterpret_cast<uint8_t*>(output+offset),amount,&count)||
+     count!=amount){ok=false;break;}
+  offset+=count;
+ }
+ const bool closed=files.close(handle);
+ if(!ok||!closed)return false;
+ output[offset]='\\0';*length=offset;return true;
+}
 bool same_path(const char* left,const char* right) noexcept {
  if(left==nullptr||right==nullptr)return false;uint32_t i=0U;
  while(left[i]!='\0'&&left[i]==right[i])++i;return left[i]==right[i];
@@ -290,7 +313,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(!sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U)).ok())return 23;
  sosos::user::FileClient files(requests,responses);
  Context context{&files,static_cast<uint32_t>(filesystem_pid)};
- const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text,remove_path,create_empty_file,source_file,copy_file,move_file};
+ const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text,remove_path,create_empty_file,source_file,copy_file,move_file,read_text_file};
  sosos::shell::Session session{};
  for(uint32_t i=0U;i<sizeof(session.cwd);++i)session.cwd[i]='\0';
  session.cwd[0]='/';
