@@ -355,6 +355,23 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    (void)reply(request.response_endpoint,header->operation,header->request_id,presented?0:-1,request.slot,0U);
    continue;
   }
+  if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Raise)&&
+     received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayControl))){
+   sosos::desktop::DisplayControl request{};
+   for(uint32_t i=0U;i<sizeof(request);++i)
+    reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
+   const bool valid=request.slot<sosos::desktop::kMaxClients&&
+    slots[request.slot].reserved&&slots[request.slot].attached&&
+    slots[request.slot].owner_pid==sender;
+   uint32_t next_order=0U;
+   const bool raised=valid&&stacking.raise(request.slot+1U,&next_order)&&
+    server.set_z_order(sender,slots[request.slot].surface,next_order);
+   if(raised)slots[request.slot].z_order=next_order;
+   const bool presented=raised&&redraw();
+   (void)reply(request.response_endpoint,header->operation,
+    header->request_id,presented?0:-1,request.slot,0U);
+   continue;
+  }
   if((header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage)||
       header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)||
       header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Cancel))&&
