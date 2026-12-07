@@ -369,6 +369,10 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   if(event.kind!=sosos::wm::ClientEventKind::Input||
      !sosos::input::valid(event.input)||event.input.type!=sosos::input::EventType::Key)continue;
   const uint8_t key=event.input.ascii;
+  if(equal_text(mode,"editor")&&key=='x')
+   diagnostic("SOSOS: DEBUG: Text Editor received x key\\n");
+  if(equal_text(mode,"editor")&&key=='s')
+   diagnostic("SOSOS: DEBUG: Text Editor received s key\\n");
   if(equal_text(mode,"editor")&&key=='!'){
    diagnostic("SOSOS: TEST: Text Editor abnormal-exit injection\n");
    return 99;
