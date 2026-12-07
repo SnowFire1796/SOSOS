@@ -343,6 +343,10 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       sosos::desktop::InputReply input_ack{};
       if(!receive_input_reply(response_endpoint,4U,&input_ack)||input_ack.status!=0)return desktop_failure("Input Unregister acknowledgement",26);
       diagnostic("SOSOS: DEBUG: Input Unregister acknowledged\n");
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
+      if(!wm_dispatcher.destroy_internal_window(client_id,shell_window))
+       return desktop_failure("destroy shell window through WM dispatcher",27);
+#else
       sosos::desktop::DisplayControl detach{
        {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
         static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach),5U,
@@ -358,6 +362,9 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        return desktop_failure("revoke pending login secret",29);
       if(!sosos::user::shared_revoke(shared_handle).ok())
        return desktop_failure("revoke detached desktop surface",29);
+#endif
+      if(pending_secret_handle!=0U&&!sosos::user::shared_revoke(pending_secret_handle).ok())
+       return desktop_failure("revoke pending login secret",29);
       diagnostic("SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory\n");
       return 0;
      }
@@ -429,7 +436,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
- if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
+ if(argc==9U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
  return 127;
 #else
  if(argc==1U&&argv!=nullptr&&equal_text(argv[0],"terminate-probe")){for(;;)sosos::user::yield();}
