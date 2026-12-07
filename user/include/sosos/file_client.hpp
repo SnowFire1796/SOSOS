@@ -11,7 +11,8 @@ public:
  bool stat(const char* path,service::filesystem::InfoPayload* info) noexcept {
   if(info==nullptr)return false;service::filesystem::PathRequest request;
   if(!copy_path(request.path,path))return false;
-  const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Stat,id,sizeof(request.path));
+  request.routing={service::filesystem::kRequestRoutingMagic,0U,response_endpoint_};
+  const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Stat,id,sizeof(request)-sizeof(request.header));
   uint8_t payload[24U];uint32_t bytes=0U;
   if(!transact(&request,sizeof(request),id,service::Operation::Stat,payload,sizeof(payload),&bytes)||bytes!=sizeof(*info))return false;
   copy_bytes(info,payload,sizeof(*info));return true;
@@ -19,18 +20,21 @@ public:
  bool create(const char* path,uint32_t type) noexcept {
   service::filesystem::CreateRequest request;
   if(!copy_path(request.path,path))return false;
+  request.routing={service::filesystem::kRequestRoutingMagic,0U,response_endpoint_};
   request.type=type;const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Create,id,sizeof(request)-sizeof(request.header));
   return transact(&request,sizeof(request),id,service::Operation::Create,nullptr,0U,nullptr);
  }
  bool remove(const char* path) noexcept {
   service::filesystem::PathRequest request;
   if(!copy_path(request.path,path))return false;
-  const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Remove,id,sizeof(request.path));
+  request.routing={service::filesystem::kRequestRoutingMagic,0U,response_endpoint_};
+  const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Remove,id,sizeof(request)-sizeof(request.header));
   return transact(&request,sizeof(request),id,service::Operation::Remove,nullptr,0U,nullptr);
  }
  bool list(const char* path,uint32_t index,service::filesystem::InfoPayload* info) noexcept {
   if(info==nullptr)return false;service::filesystem::ListRequest request;
   if(!copy_path(request.path,path))return false;
+  request.routing={service::filesystem::kRequestRoutingMagic,0U,response_endpoint_};
   request.index=index;const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::List,id,sizeof(request)-sizeof(request.header));
   uint8_t payload[24U];uint32_t bytes=0U;
   if(!transact(&request,sizeof(request),id,service::Operation::List,payload,sizeof(payload),&bytes)||bytes!=sizeof(*info))return false;
@@ -39,6 +43,7 @@ public:
  bool open(const char* path,uint32_t access,uint32_t* handle) noexcept {
   if(handle==nullptr)return false;service::filesystem::OpenRequest request;
   if(!copy_path(request.path,path))return false;
+  request.routing={service::filesystem::kRequestRoutingMagic,0U,response_endpoint_};
   request.access=access;const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Open,id,sizeof(request)-sizeof(request.header));
   uint8_t payload[4U];uint32_t bytes=0U;
   if(!transact(&request,sizeof(request),id,service::Operation::Open,payload,sizeof(payload),&bytes)||bytes!=sizeof(uint32_t))return false;
@@ -46,13 +51,13 @@ public:
   return *handle!=0U;
  }
  bool close(uint32_t handle) noexcept {
-  service::filesystem::HandleRequest request;request.handle=handle;
-  const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Close,id,sizeof(uint32_t));
+  service::filesystem::HandleRequest request;request.routing={service::filesystem::kRequestRoutingMagic,0U,response_endpoint_};request.handle=handle;
+  const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Close,id,sizeof(request)-sizeof(request.header));
   return transact(&request,sizeof(request),id,service::Operation::Close,nullptr,0U,nullptr);
  }
  bool read(uint32_t handle,uint32_t offset,uint8_t* output,uint32_t capacity,uint32_t* bytes_read) noexcept {
   if(output==nullptr||bytes_read==nullptr||capacity>service::filesystem::kReadChunkBytes)return false;
-  service::filesystem::ReadRequest request;request.handle=handle;request.offset=offset;request.count=capacity;
+  service::filesystem::ReadRequest request;request.routing={service::filesystem::kRequestRoutingMagic,0U,response_endpoint_};request.handle=handle;request.offset=offset;request.count=capacity;
   const uint32_t id=next_id();request.header=service::filesystem::make_header(service::Operation::Read,id,sizeof(request)-sizeof(request.header));
   uint32_t bytes=0U;
   if(!transact(&request,sizeof(request),id,service::Operation::Read,output,capacity,&bytes))return false;
@@ -60,7 +65,7 @@ public:
  }
  bool write(uint32_t handle,uint32_t offset,const uint8_t* input,uint32_t count) noexcept {
   if((input==nullptr&&count!=0U)||count>service::filesystem::kWriteChunkBytes)return false;
-  service::filesystem::WriteRequest request;
+  service::filesystem::WriteRequest request;request.routing={service::filesystem::kRequestRoutingMagic,0U,response_endpoint_};
   for(uint32_t i=0U;i<service::filesystem::kWriteChunkBytes;++i)request.bytes[i]=0U;
   request.handle=handle;request.offset=offset;request.count=count;
   for(uint32_t i=0U;i<count;++i)request.bytes[i]=input[i];
