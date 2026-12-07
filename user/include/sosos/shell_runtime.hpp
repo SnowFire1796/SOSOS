@@ -101,5 +101,21 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  }
  return Error::Empty;
 }
+inline Error execute_program(const char* line,Session* session,
+                             const Operations& ops) noexcept {
+ Program program{};
+ const Error parsed=parse_program(line,&program);
+ if(parsed!=Error::None)return parsed;
+ Error previous=Error::None;
+ for(uint32_t i=0U;i<program.count;++i){
+  const ProgramCommand& command=program.commands[i];
+  const bool should_run=command.connector==Connector::Always||
+      (command.connector==Connector::OnSuccess&&previous==Error::None)||
+      (command.connector==Connector::OnFailure&&previous!=Error::None);
+  if(!should_run)continue;
+  previous=execute(command.line,session,ops);
+ }
+ return previous;
+}
 }
 #endif
