@@ -349,18 +349,26 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    continue;
   }
   if((header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage)||
-      header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach))&&
+      header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)||
+      header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Cancel))&&
      received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayControl))){
    sosos::desktop::DisplayControl request{};for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
-   const bool valid=request.slot<sosos::desktop::kMaxClients&&slots[request.slot].reserved&&
-    slots[request.slot].attached&&slots[request.slot].owner_pid==sender;
+   const bool slot_owned=request.slot<sosos::desktop::kMaxClients&&
+    slots[request.slot].reserved&&slots[request.slot].owner_pid==sender;
+   const bool attached=slot_owned&&slots[request.slot].attached;
+   const bool unattached=slot_owned&&!slots[request.slot].attached;
    bool done=false;
-   if(valid&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage))
+   if(attached&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage))
     done=server.damage(sender,slots[request.slot].surface,{0,0,slots[request.slot].width,slots[request.slot].height})&&redraw();
-   if(valid&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)){
+   if(attached&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)){
     done=server.destroy(sender,slots[request.slot].surface);
     if(done){(void)stacking.release(request.slot+1U);slots[request.slot]={};}
     done=done&&redraw();
+   }
+   // A failed Attach can leave a reservation without a compositor surface.
+   // Only its owner (the authenticated WM) may cancel that exact reservation.
+   if(unattached&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Cancel)){
+    slots[request.slot]={};done=true;
    }
    (void)reply(request.response_endpoint,header->operation,header->request_id,done?0:-1,request.slot,0U);
   }
