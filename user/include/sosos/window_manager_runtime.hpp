@@ -100,6 +100,22 @@ public:
         return initialized_ && manager_.focus(handle) && sync_all();
     }
 
+    bool minimize(uint32_t owner_pid, Handle handle) noexcept {
+        return initialized_ && manager_.minimize(owner_pid, handle) && sync_all();
+    }
+
+    bool maximize(uint32_t owner_pid, Handle handle) noexcept {
+        return initialized_ && manager_.maximize(owner_pid, handle) && sync_all();
+    }
+
+    bool restore(uint32_t owner_pid, Handle handle) noexcept {
+        return initialized_ && manager_.restore(owner_pid, handle) && sync_all();
+    }
+
+    bool set_visible(uint32_t owner_pid, Handle handle, bool visible) noexcept {
+        return initialized_ && manager_.set_visible(owner_pid, handle, visible) && sync_all();
+    }
+
     bool set_title(uint32_t owner_pid, Handle handle, const char* title) noexcept {
         return initialized_ && manager_.set_title(owner_pid, handle, title) &&
                sync_one(handle);
