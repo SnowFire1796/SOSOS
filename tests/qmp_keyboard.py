@@ -258,7 +258,8 @@ click_at(720, 220)  # wide exposed Task Manager strip to the right of the shell
 wait_marker("SOSOS: DEBUG: WM click focus: Task Manager", timeout=12)
 press("q")
 wait_marker("SOSOS: PASS: independent Task Manager closed cleanly")
-click_at(120, 120)
+click_at(100, 90)  # exposed File Manager titlebar strip above the shell
+wait_marker("SOSOS: DEBUG: WM click focus: File Manager", timeout=12)
 press("q")
 wait_marker("SOSOS: PASS: independent File Manager closed cleanly")
 wait_marker("SOSOS: PASS: desktop application exited cleanly and remains closed", expected_count=4)
