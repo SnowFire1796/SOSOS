@@ -93,6 +93,7 @@ inline Error parse_program(const char* line,Program* output) noexcept {
   pos+=delimiter;start=pos;next=following;
  }
  if(quote!='\0')return Error::UnterminatedQuote;
+ if(start==length&&next!=Connector::Always)return Error::Empty;
  return output->count==0U?Error::Empty:Error::None;
 }
 
