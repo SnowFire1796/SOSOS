@@ -75,7 +75,7 @@ public:
     DispatcherBackend dispatcher_backend() noexcept {
         return {this, create_surface_adapter, remove_surface_adapter,
             apply_window_adapter, damage_surface_adapter, resize_surface_adapter,
-            send_event_adapter,
+            supports_resize_adapter, send_event_adapter,
             send_reply_adapter};
     }
 
@@ -300,6 +300,8 @@ private:
         return transact(damage, damage.header.operation, &reply);
     }
 
+    bool supports_resize() const noexcept { return false; }
+
     bool resize_surface(uint32_t, uint32_t, uint32_t,
                         uint32_t) noexcept {
         // A live resize must replace the shared buffer and notify the client
@@ -347,6 +349,10 @@ private:
             uint32_t surface_id, uint32_t width, uint32_t height) noexcept {
         return static_cast<IpcBackend*>(context)->resize_surface(
             owner_pid, surface_id, width, height);
+    }
+
+    static bool supports_resize_adapter(void* context) noexcept {
+        return static_cast<IpcBackend*>(context)->supports_resize();
     }
 
     static bool send_event_adapter(void* context, uint32_t owner_pid,
