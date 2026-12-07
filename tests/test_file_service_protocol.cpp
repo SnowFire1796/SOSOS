@@ -11,8 +11,9 @@ int main(){
  assert(header.service==static_cast<uint16_t>(Service::FileSystem));
  assert(header.operation==static_cast<uint16_t>(Operation::Stat));
  assert(header.request_id==42U&&header.payload_bytes==sizeof(RequestRouting)+kPathBytes);
- const RequestRouting routing{kRequestRoutingMagic,0U,0x1234U};
- assert(routing.magic==kRequestRoutingMagic&&routing.response_endpoint==0x1234U);
+ const RequestRouting routing=make_request_routing(0x1234U);
+ assert(routing.magic==kRequestRoutingMagic&&
+        routed_response_endpoint(routing)==0x1234U);
  auto invalid=header;invalid.payload_bytes=kMaxPayload+1U;assert(!valid(invalid));
  invalid=header;invalid.version=0U;assert(!valid(invalid));
  invalid=header;invalid.service=99U;assert(!valid(invalid));
@@ -20,9 +21,9 @@ int main(){
  const char invalid_path[4]={'/','t','m','p'};
  assert(terminated(valid_path,sizeof(valid_path)));
  assert(!terminated(invalid_path,sizeof(invalid_path)));
- assert(sizeof(PathRequest)==60U&&sizeof(CreateRequest)==64U&&
-        sizeof(OpenRequest)==64U&&sizeof(HandleRequest)==40U&&
-        sizeof(ReadRequest)==48U&&sizeof(WriteRequest)==60U&&
-        sizeof(ListRequest)==64U);
+ assert(sizeof(PathRequest)==56U&&sizeof(CreateRequest)==60U&&
+        sizeof(OpenRequest)==60U&&sizeof(HandleRequest)==36U&&
+        sizeof(ReadRequest)==44U&&sizeof(WriteRequest)==56U&&
+        sizeof(ListRequest)==60U);
  return 0;
 }
