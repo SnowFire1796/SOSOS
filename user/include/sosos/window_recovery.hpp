@@ -31,6 +31,12 @@ struct RecoveryOperations {
 
 class RecoveryJournal {
 public:
+    static constexpr uint32_t kImageHeaderBytes = 16U;
+    static constexpr uint32_t kImageRecordBytes = 84U;
+    static constexpr uint32_t kImageCapacity =
+        kImageHeaderBytes + kMaxWindows * kImageRecordBytes;
+    static constexpr uint32_t kImageMagic = 0x524D5753U;
+    static constexpr uint16_t kImageVersion = 1U;
     RecoveryJournal() noexcept : records_{}, count_(0U), application_id_(0U) {}
 
     bool capture(const Manager& manager, uint32_t owner_pid,
@@ -147,7 +153,8 @@ public:
         return storage.read(storage.context, image, sizeof(image), &length) &&
                deserialize(image, length);
     }
-\n    bool restore(Runtime& runtime, uint32_t new_owner_pid,
+
+    bool restore(Runtime& runtime, uint32_t new_owner_pid,
                  uint32_t application_id, const RecoveryOperations& ops) noexcept {
         if (count_ == 0U || application_id == 0U ||
             application_id != application_id_ || new_owner_pid <= 1U ||
