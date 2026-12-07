@@ -106,6 +106,17 @@ public:
         return initialized_ && manager_.focus(handle) && sync_all();
     }
 
+    bool move_window(uint32_t owner_pid, Handle handle,
+                     int32_t x, int32_t y) noexcept {
+        return initialized_ && manager_.move(owner_pid, handle, x, y) && sync_all();
+    }
+
+    bool resize_window(uint32_t owner_pid, Handle handle,
+                       uint32_t width, uint32_t height) noexcept {
+        return initialized_ && manager_.resize(owner_pid, handle, width, height) &&
+               sync_all();
+    }
+
     bool minimize(uint32_t owner_pid, Handle handle) noexcept {
         return initialized_ && manager_.minimize(owner_pid, handle) && sync_all();
     }
