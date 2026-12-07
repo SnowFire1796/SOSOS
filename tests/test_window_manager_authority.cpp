@@ -23,6 +23,9 @@ int main() {
     if (authority.note_window_created(42U, 100U, 9001U, 3U)) return 17;
     if (authority.client(100U)->live_windows != kAuthorityMaxWindowsPerClient) return 18;
     if (!authority.note_window_destroyed(42U, 100U, 9001U, 3U)) return 19;
+    if (authority.unregister_client(42U, 100U, 9001U, 3U)) return 36;
+    for (uint32_t i = 1U; i < kAuthorityMaxWindowsPerClient; ++i)
+        if (!authority.note_window_destroyed(42U, 100U, 9001U, 3U)) return 37;
     if (!authority.unregister_client(42U, 100U, 9001U, 3U)) return 20;
     if (authority.client(100U) != nullptr) return 21;
     if (!authority.register_client(42U, 101U, 9001U, 3U)) return 22;
