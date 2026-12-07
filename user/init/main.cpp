@@ -31,6 +31,13 @@ struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;u
 uint8_t sample_image[131072U];
 uint8_t desktop_app_image[131072U];
 uint32_t desktop_app_image_size=0U;
+constexpr uint32_t kDesktopAppCount=4U;
+int64_t g_desktop_app_handles[kDesktopAppCount]{};
+uint32_t g_desktop_app_pids[kDesktopAppCount]{};
+uint8_t g_desktop_app_restarts[kDesktopAppCount]{};
+bool g_desktop_apps_started=false;
+static constexpr const char* kDesktopAppModes[kDesktopAppCount]={
+ "files","settings","tasks","editor"};
 uint32_t sample_image_size=0U;
 sosos::identity::AccountDatabase g_account_database{};
 sosos::identity::LoginThrottleTable<sosos::identity::kMaxAccounts+1U> g_login_throttle{};
@@ -233,6 +240,55 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
   terminate_and_reap_child(child.value);return false;
  }
  *handle=child.value;*process_pid=pid;return true;
+}
+bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
+                       const char* mode,uint32_t wm_pid,
+                       uint64_t client_requests,uint64_t session_id,
+                       uint32_t session_generation) noexcept {
+ if(handle==nullptr||process_pid==nullptr||mode==nullptr||
+    desktop_app_image_size==0U||wm_pid<=1U||client_requests==0U||
+    session_id==0U||session_generation==0U)return false;
+ char wm_text[24],endpoint_text[24],session_text[24],generation_text[24];
+ (void)decimal(wm_text,wm_pid);(void)decimal(endpoint_text,client_requests);
+ (void)decimal(session_text,session_id);
+ (void)decimal(generation_text,session_generation);
+ const char* arguments[6]={"desktop-app",mode,wm_text,endpoint_text,
+    session_text,generation_text};
+ const auto child=sosos::user::spawn_sos_suspended(desktop_app_image,
+    desktop_app_image_size,arguments,6U,nullptr,0U);
+ if(!child.ok())return false;
+ const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
+ if(!child_id.ok()||child_id.value<=1||child_id.value>UINT32_MAX||
+    !sosos::user::ipc_transfer(client_requests,
+       static_cast<uint32_t>(child_id.value),kSendRight).ok()||
+    !sosos::user::resume_process(static_cast<uint64_t>(child.value)).ok()){
+  terminate_and_reap_child(child.value);return false;
+ }
+ *handle=child.value;*process_pid=static_cast<uint32_t>(child_id.value);
+ return true;
+}
+bool launch_desktop_apps(uint32_t wm_pid,uint64_t client_requests) noexcept {
+ const uint64_t session_id=(static_cast<uint64_t>(wm_pid)<<32U)|0x4D3232U;
+ for(uint32_t i=0U;i<kDesktopAppCount;++i){
+  if(!start_desktop_app(&g_desktop_app_handles[i],&g_desktop_app_pids[i],
+      kDesktopAppModes[i],wm_pid,client_requests,session_id,1U)){
+   for(uint32_t j=0U;j<i;++j){
+    (void)terminate_and_reap_child(g_desktop_app_handles[j]);
+    g_desktop_app_handles[j]=0;g_desktop_app_pids[j]=0U;
+   }
+   return false;
+  }
+ }
+ g_desktop_apps_started=true;
+ return true;
+}
+void stop_desktop_apps() noexcept {
+ for(uint32_t i=0U;i<kDesktopAppCount;++i){
+  if(g_desktop_app_handles[i]!=0)
+   (void)terminate_and_reap_child(g_desktop_app_handles[i]);
+  g_desktop_app_handles[i]=0;g_desktop_app_pids[i]=0U;
+ }
+ g_desktop_apps_started=false;
 }
 bool equal_text(const char* left,const char* right) noexcept {
  if(left==nullptr||right==nullptr)return false;uint32_t i=0U;
@@ -710,6 +766,28 @@ bool load_window_manager_image(uint64_t requests,uint64_t responses) noexcept {
  const bool closed=files.close(handle);
  if(!loaded||!closed){sample_image_size=0U;return false;}
  sample_image_size=info.size;
+ return true;
+}
+bool load_desktop_app_image(uint64_t requests,uint64_t responses) noexcept {
+ sosos::user::FileClient files(requests,responses);
+ sosos::service::filesystem::InfoPayload info{};
+ if(!files.stat("/SAMPLE.SOS",&info)||info.type!=2U||
+    info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(desktop_app_image))
+  return false;
+ uint32_t handle=0U;
+ if(!files.open("/SAMPLE.SOS",1U,&handle))return false;
+ uint32_t offset=0U;bool loaded=true;
+ while(offset<info.size){
+  uint32_t amount=info.size-offset;if(amount>24U)amount=24U;
+  uint32_t count=0U;
+  if(!files.read(handle,offset,desktop_app_image+offset,amount,&count)||count!=amount){
+   loaded=false;break;
+  }
+  offset+=count;
+ }
+ const bool closed=files.close(handle);
+ if(!loaded||!closed){desktop_app_image_size=0U;return false;}
+ desktop_app_image_size=info.size;
  return true;
 }
 bool display_denial_smoke_test(uint64_t display_endpoint,uint64_t input_endpoint) noexcept {
