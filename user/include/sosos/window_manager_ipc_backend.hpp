@@ -174,7 +174,10 @@ private:
         reserve.y = bounds.y;
         sosos::desktop::DisplayReply reserved{};
         if (!transact(reserve, reserve.header.operation, &reserved)) return false;
-        if (reserved.slot >= kIpcBackendMaxSurfaces) return false;
+        if (reserved.slot >= kIpcBackendMaxSurfaces) {
+            (void)cancel_reservation(reserved.slot);
+            return false;
+        }
         if (reserved.mapping_base == 0U || records_[reserved.slot].active != 0U) {
             (void)cancel_reservation(reserved.slot);
             return false;
