@@ -8,6 +8,8 @@ int main() {
         callbacks.damage_surface == nullptr || callbacks.resize_surface == nullptr ||
         callbacks.send_event == nullptr ||
         callbacks.send_reply == nullptr) return 1;
+    if (callbacks.resize_surface(callbacks.context, 22U, 1U, 400U, 300U))
+        return 2;
     static_assert(sosos::wm::kIpcBackendMaxSurfaces ==
                   sosos::desktop::kMaxClients);
     static_assert((sosos::wm::kWmSurfaceLocalBase & 4095ULL) == 0U);
