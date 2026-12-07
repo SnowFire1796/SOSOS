@@ -238,7 +238,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   uint32_t used=0U;
   for(uint32_t index=0U;index<4U;++index){
    sosos::service::filesystem::InfoPayload entry{};
-   if(!files.list("/",index,&entry))break;
+   if(!file_client.list("/",index,&entry))break;
    for(uint32_t j=0U;j<sizeof(entry.name)&&entry.name[j]!='\0'&&
        used+2U<sizeof(files_text);++j)files_text[used++]=entry.name[j];
    if(used+2U<sizeof(files_text)){files_text[used++]=' ';files_text[used++]=' ';}
