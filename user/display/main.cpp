@@ -244,8 +244,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  const auto bind_received=sosos::user::ipc_receive_from(bind_endpoint,&binding,
   static_cast<uint32_t>(sizeof(binding)),&binder_pid);
  if(!bind_received.ok()||bind_received.value!=static_cast<int64_t>(sizeof(binding))||
-    binder_pid!=init_pid||!sosos::desktop::valid_window_manager_bind(binding,
-     static_cast<uint16_t>(sosos::service::Service::Display),init_pid))return 27;
+    !sosos::desktop::valid_window_manager_bind(binding,
+     static_cast<uint16_t>(sosos::service::Service::Display),init_pid,binder_pid))return 27;
  const uint32_t window_manager_pid=binding.manager_pid;
  diagnostic("SOSOS: PASS: Display authenticated exclusive Window Manager capability from Init\n");
  diagnostic("SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC\n");
