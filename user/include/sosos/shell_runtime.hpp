@@ -21,10 +21,11 @@ struct Operations {
  bool(*copy)(void*,const char*,const char*) noexcept;
  bool(*move)(void*,const char*,const char*) noexcept;
  bool(*read_text)(void*,const char*,char*,uint32_t,uint32_t*) noexcept;
+ bool(*append_text)(void*,const char*,const char*) noexcept;
 };
 inline constexpr uint32_t kMaxVariables=8U,kVariableNameBytes=16U,kVariableValueBytes=48U;
 struct Variable { char name[kVariableNameBytes];char value[kVariableValueBytes]; };
-struct Session { char cwd[kMaxPathBytes];Variable variables[kMaxVariables];uint32_t script_depth; };
+struct Session { char cwd[kMaxPathBytes];Variable variables[kMaxVariables];uint32_t script_depth;char input[2049U];uint32_t input_size;char output[2049U];uint32_t output_size;uint8_t capture_output; };
 inline bool equal_name(const char* a,const char* b) noexcept {
  if(a==nullptr||b==nullptr)return false;uint32_t i=0U;while(a[i]!='\0'&&b[i]!='\0'){char x=a[i],y=b[i];if(x>='A'&&x<='Z')x=static_cast<char>(x-'A'+'a');if(y>='A'&&y<='Z')y=static_cast<char>(y-'A'+'a');if(x!=y)return false;++i;}return a[i]==b[i];
 }
@@ -54,6 +55,22 @@ inline Builtin identify(const char* name) noexcept {
  if(equal_name(name,"env")||equal_name(name,"export"))return Builtin::Environment;
  if(equal_name(name,"source")||equal_name(name,"."))return Builtin::Source;
  return Builtin::Unknown;
+}
+inline bool emit_raw(Session* session,const Operations& ops,const char* bytes,uint32_t length) noexcept {
+ if(session==nullptr||bytes==nullptr||length>=sizeof(session->output))return false;
+ if(session->capture_output==0U){
+  char temporary[2049U]{};for(uint32_t i=0U;i<length;++i)temporary[i]=bytes[i];
+  return ops.print!=nullptr&&ops.print(ops.context,temporary);
+ }
+ if(length>sizeof(session->output)-1U-session->output_size)return false;
+ for(uint32_t i=0U;i<length;++i)session->output[session->output_size+i]=bytes[i];
+ session->output_size+=length;session->output[session->output_size]='\\0';return true;
+}
+inline bool emit_line(Session* session,const Operations& ops,const char* text) noexcept {
+ if(session==nullptr||text==nullptr)return false;
+ if(session->capture_output==0U)return ops.print!=nullptr&&ops.print(ops.context,text);
+ uint32_t length=0U;while(text[length]!='\\0')++length;
+ return emit_raw(session,ops,text,length)&&emit_raw(session,ops,"\\n",1U);
 }
 inline bool valid_session(const Session& session) noexcept {
  if(session.cwd[0]!='/')return false;
@@ -167,13 +184,13 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  switch(command_id){
  case Builtin::Help:
   if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
-  return ops.print(ops.context,"help ls cd cat mkdir write run ps pwd echo rm rmdir touch cp/copy mv/move grep/findstr wc clear ver true false set unset env export source")?Error::None:Error::InvalidPath;
+  return emit_line(session,ops,"help ls cd cat mkdir write run ps pwd echo rm rmdir touch cp/copy mv/move grep/findstr wc clear ver true false set unset env export source")?Error::None:Error::InvalidPath;
  case Builtin::Ps:
   if(command.argc!=1U||ops.process_list==nullptr)return Error::InvalidPath;
   return ops.process_list(ops.context)?Error::None:Error::NotFound;
  case Builtin::Pwd:
   if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
-  return ops.print(ops.context,session->cwd)?Error::None:Error::NotFound;
+  return emit_line(session,ops,session->cwd)?Error::None:Error::NotFound;
  case Builtin::Echo:{
   if(ops.print==nullptr)return Error::InvalidPath;
   char output[kMaxArguments*(kMaxArgument+1U)]{};uint32_t used=0U;
@@ -185,7 +202,7 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
    }
   }
   output[used]='\0';
-  return ops.print(ops.context,output)?Error::None:Error::NotFound;
+  return emit_line(session,ops,output)?Error::None:Error::NotFound;
  }
  case Builtin::Ls:
   if(command.argc>2U||ops.list==nullptr)return Error::InvalidPath;
@@ -245,7 +262,7 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
    }
    if(found){
     char matched_line[kMaxLine]{};for(uint32_t j=0U;j<line_length;++j)matched_line[j]=contents[start+j];
-    if(!ops.print(ops.context,matched_line))return Error::NotFound;
+    if(!emit_line(session,ops,matched_line))return Error::NotFound;
     matched=true;
    }
    start=i+1U;
@@ -272,7 +289,7 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
    do{digits[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<sizeof(digits));
    while(count!=0U)output[used++]=digits[--count];
   }
-  output[used]='\0';return ops.print(ops.context,output)?Error::None:Error::NotFound;
+  output[used]='\0';return emit_line(session,ops,output)?Error::None:Error::NotFound;
  }
  case Builtin::Copy:case Builtin::Move:{
   if(command.argc!=3U||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
@@ -283,10 +300,10 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  }
  case Builtin::Clear:
   if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
-  return ops.print(ops.context,"CLEAR")?Error::None:Error::NotFound;
+  return emit_line(session,ops,"CLEAR")?Error::None:Error::NotFound;
  case Builtin::Version:
   if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
-  return ops.print(ops.context,"SOSOS CSH/STU 0.2")?Error::None:Error::NotFound;
+  return emit_line(session,ops,"SOSOS CSH/STU 0.2")?Error::None:Error::NotFound;
  case Builtin::True:return command.argc==1U?Error::None:Error::InvalidPath;
  case Builtin::False:return command.argc==1U?Error::NotFound:Error::InvalidPath;
  case Builtin::Set:case Builtin::Environment:{
@@ -297,7 +314,7 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
     for(uint32_t j=0U;session->variables[i].name[j]!='\0';++j)entry[n++]=session->variables[i].name[j];
     entry[n++]='=';
     for(uint32_t j=0U;session->variables[i].value[j]!='\0';++j)entry[n++]=session->variables[i].value[j];
-    entry[n]='\0';if(!ops.print(ops.context,entry))return Error::NotFound;
+    entry[n]='\0';if(!emit_line(session,ops,entry))return Error::NotFound;
    }
    return Error::None;
   }
