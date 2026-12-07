@@ -3,7 +3,7 @@
 #include "sosos/shell.hpp"
 namespace sosos::shell {
 inline constexpr uint32_t kMaxPathBytes=128U;
-enum class Builtin:uint8_t { Help,Ls,Cd,Cat,Mkdir,Write,Run,Ps,Pwd,Echo,Remove,Touch,Unknown };
+enum class Builtin:uint8_t { Help,Ls,Cd,Cat,Mkdir,Write,Run,Ps,Pwd,Echo,Remove,Touch,Clear,Version,True,False,Unknown };
 struct Operations {
  void* context;
  bool(*is_directory)(void*,const char*) noexcept;
@@ -34,6 +34,10 @@ inline Builtin identify(const char* name) noexcept {
  if(equal_name(name,"echo"))return Builtin::Echo;
  if(equal_name(name,"rm")||equal_name(name,"del")||equal_name(name,"erase")||equal_name(name,"rmdir")||equal_name(name,"rd"))return Builtin::Remove;
  if(equal_name(name,"touch"))return Builtin::Touch;
+ if(equal_name(name,"clear")||equal_name(name,"cls"))return Builtin::Clear;
+ if(equal_name(name,"ver")||equal_name(name,"version"))return Builtin::Version;
+ if(equal_name(name,"true"))return Builtin::True;
+ if(equal_name(name,"false"))return Builtin::False;
  return Builtin::Unknown;
 }
 inline bool valid_session(const Session& session) noexcept {
@@ -48,7 +52,7 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  switch(command_id){
  case Builtin::Help:
   if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
-  return ops.print(ops.context,"help ls cd cat mkdir write run ps pwd echo rm rmdir touch")?Error::None:Error::InvalidPath;
+  return ops.print(ops.context,"help ls cd cat mkdir write run ps pwd echo rm rmdir touch clear ver true false")?Error::None:Error::InvalidPath;
  case Builtin::Ps:
   if(command.argc!=1U||ops.process_list==nullptr)return Error::InvalidPath;
   return ops.process_list(ops.context)?Error::None:Error::NotFound;
@@ -97,6 +101,14 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  case Builtin::Touch:
   if(command.argc!=2U||ops.create_file==nullptr||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
   return ops.create_file(ops.context,path)?Error::None:Error::NotFound;
+ case Builtin::Clear:
+  if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
+  return ops.print(ops.context,"CLEAR")?Error::None:Error::NotFound;
+ case Builtin::Version:
+  if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
+  return ops.print(ops.context,"SOSOS CSH/STU 0.2")?Error::None:Error::NotFound;
+ case Builtin::True:return command.argc==1U?Error::None:Error::InvalidPath;
+ case Builtin::False:return command.argc==1U?Error::NotFound:Error::InvalidPath;
  case Builtin::Unknown:return Error::UnknownCommand;
  }
  return Error::Empty;
