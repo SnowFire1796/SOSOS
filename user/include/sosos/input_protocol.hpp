@@ -5,6 +5,12 @@ namespace sosos::input {
 inline constexpr uint32_t kEventVersion=1U;
 enum class EventType:uint8_t { Key=1U,Mouse=2U };
 // Mouse deltas use screen coordinates: positive X is right and positive Y is down.
+// USB HID mouse Y is upward-positive, so convert it at the hardware boundary.
+constexpr int16_t usb_mouse_y_to_screen_delta(int16_t usb_delta_y) noexcept {
+    if (usb_delta_y == static_cast<int16_t>(-32767 - 1))
+        return static_cast<int16_t>(32767);
+    return static_cast<int16_t>(-static_cast<int32_t>(usb_delta_y));
+}
 struct InputEvent {
  uint32_t version;
  EventType type;
