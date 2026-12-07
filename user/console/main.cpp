@@ -147,9 +147,9 @@ bool process_list(void*) noexcept {
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
  if(argc<8U){diagnostic("SOSOS: CONSOLE FAIL: argc\n");return 20;}
- const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),responses=parse_handle(argv[3]),events=parse_handle(argv[4]);
+ const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),events=parse_handle(argv[4]);
  const uint64_t filesystem_pid=parse_handle(argv[7]);
- if(manager==0U||requests==0U||responses==0U||events==0U||
+ if(manager==0U||requests==0U||events==0U||
     filesystem_pid<=1U||filesystem_pid>UINT32_MAX){diagnostic("SOSOS: CONSOLE FAIL: endpoint parse\n");return 21;}
  sosos::user_abi::BlockInfo storage_probe{};
  if(sosos::user::block_info(&storage_probe).value!=-2){
@@ -177,7 +177,15 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(!hello_sent){diagnostic("SOSOS: CONSOLE FAIL: hello send\n");return 22;}
  static constexpr char started[]="SOSOS: PASS: Ring 3 console service started\n";
  if(!sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U)).ok())return 23;
- sosos::user::FileClient files(requests,responses);
+ const auto file_response_result=sosos::user::endpoint_create();
+ if(!file_response_result.ok()||file_response_result.value==0){
+  diagnostic("SOSOS: CONSOLE FAIL: private FileSystem response endpoint\n");return 23;
+ }
+ const uint64_t file_response_endpoint=static_cast<uint64_t>(file_response_result.value);
+ if(!sosos::user::ipc_transfer(file_response_endpoint,static_cast<uint32_t>(filesystem_pid),1U).ok()){
+  diagnostic("SOSOS: CONSOLE FAIL: FileSystem response capability grant\n");return 23;
+ }
+ sosos::user::FileClient files(requests,file_response_endpoint);
  Context context{&files,static_cast<uint32_t>(filesystem_pid)};
  const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text,remove_path,create_empty_file};
  sosos::shell::Session session;
