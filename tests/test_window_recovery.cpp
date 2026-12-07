@@ -81,8 +81,7 @@ int main() {
     // The title begins after nine 32-bit record fields. Recompute the CRC so
     // this specifically exercises semantic UTF-8 validation, not checksum.
     malformed[RecoveryJournal::kImageHeaderBytes+36U]=0xC0U;
-    put32_test(malformed+12U,crc32_test(malformed+RecoveryJournal::kImageHeaderBytes,
-        state.image_length-RecoveryJournal::kImageHeaderBytes));
+    put32_test(malformed+12U,crc32_test(malformed,state.image_length));
     if(restored_from_disk.deserialize(malformed,state.image_length)||
        restored_from_disk.count()!=3U)return 23;
     // Corruption and truncation must fail atomically without replacing a
