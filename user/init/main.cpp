@@ -430,17 +430,26 @@ bool persist_account_database(uint64_t requests,uint64_t responses,uint32_t file
   for(uint32_t i=0U;i<bytes;++i)destination[i]=encoded[i];
   if(sosos::user::shared_grant(handle,filesystem_pid).ok()){
    static uint32_t request_id=0xA000U;
+   uint64_t response_endpoint=responses;
+   bool private_response=false;
+   const auto response_created=sosos::user::endpoint_create();
+   if(response_created.ok()&&response_created.value>0){
+    const uint64_t candidate=static_cast<uint64_t>(response_created.value);
+    if(sosos::user::ipc_transfer(candidate,filesystem_pid,kSendRight).ok()){
+     response_endpoint=candidate;private_response=true;
+    }
+   }
    sosos::service::filesystem::ReplaceSharedRequest request{};
    request.header=sosos::service::filesystem::make_header(sosos::service::Operation::ReplaceShared,
      request_id,sizeof(request)-sizeof(request.header));
    request.shared_handle=handle;request.bytes=bytes;
-    request.response_endpoint_low=static_cast<uint32_t>(responses);
-    request.response_endpoint_high=static_cast<uint32_t>(responses>>32U);
+   request.response_endpoint_low=static_cast<uint32_t>(response_endpoint);
+   request.response_endpoint_high=static_cast<uint32_t>(response_endpoint>>32U);
    static constexpr char path[]="/ACCOUNTS.DB";
    for(uint32_t i=0U;i<sizeof(path);++i)request.path[i]=path[i];
    if(sosos::user::ipc_send(requests,&request,sizeof(request)).ok()){
     alignas(8) uint8_t response[64U]{};
-    const auto received=sosos::user::ipc_receive_timed(responses,response,sizeof(response),5000U);
+    const auto received=sosos::user::ipc_receive_timed(response_endpoint,response,sizeof(response),5000U);
     if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::service::MessageHeader))){
      const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(response);
      success=sosos::service::valid(*header)&&
@@ -449,6 +458,7 @@ bool persist_account_database(uint64_t requests,uint64_t responses,uint32_t file
       header->request_id==request_id&&header->status==0&&header->payload_bytes==0U;
     }
    }
+   if(private_response)(void)sosos::user::ipc_revoke(response_endpoint,filesystem_pid);
    ++request_id;if(request_id==0U)request_id=0xA000U;
   }
  }
@@ -802,6 +812,10 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses,
  if(!ensure_bootstrap_administrator(requests,responses,filesystem_pid)){
   write_status("SOSOS: FAIL: bootstrap administrator provisioning/migration\n");return false;
  }
+ if(!persist_account_database(requests,responses,filesystem_pid)){
+  write_status("SOSOS: FAIL: routed ReplaceShared account database persistence\n");return false;
+ }
+ write_status("SOSOS: PASS: FileSystem ReplaceShared per-request response routing and account database persistence\n");
  sosos::service::filesystem::InfoPayload persisted{};
  if(!files.stat("/ACCOUNTS.DB",&persisted)||persisted.type!=2U||
     persisted.size>sosos::identity::kAccountStoreMaxBytes){write_status("SOSOS: FAIL: account DB persisted file metadata\n");return false;}
