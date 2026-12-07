@@ -254,7 +254,8 @@ wait_marker("SOSOS: DEBUG: Settings received t key", timeout=12)
 wait_marker("SOSOS: PASS: Settings theme change rendered in its independent window", timeout=12)
 press("q")
 wait_marker("SOSOS: PASS: independent Settings closed cleanly")
-click_at(680, 220)  # exposed Task Manager strip to the right of the shell
+click_at(720, 220)  # wide exposed Task Manager strip to the right of the shell
+wait_marker("SOSOS: DEBUG: WM click focus: Task Manager", timeout=12)
 press("q")
 wait_marker("SOSOS: PASS: independent Task Manager closed cleanly")
 click_at(120, 120)
