@@ -105,7 +105,7 @@ wait_serial_count("Switched to Command Shell (CSH)", 2)
 send_shell_line("copy /qmpcopy3.txt /qmpcopy4.txt")
 wait_marker("SOSOS: PASS: FileSystem copy completed", 2)
 send_shell_line("type /qmpcopy4.txt")
-wait_serial_count("sososcopy", 3)
+wait_serial_count("sososcopy", 4)
 send_shell_line("sh")
 wait_serial_count("Switched to SOSOS Terminal Utility (STU)", 2)
 
