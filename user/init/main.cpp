@@ -790,7 +790,7 @@ bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  uint32_t offset=0U;bool loaded=true;
  while(offset<info.size){
   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
-  if(!files.read(handle,offset,image_stage()+offset,amount,&count)||count!=amount){loaded=false;break;}
+  if(!files.read(handle,offset,sample_image+offset,amount,&count)||count!=amount){loaded=false;break;}
   offset+=count;
  }
  const bool closed=files.close(handle);if(!loaded||!closed)return false;
