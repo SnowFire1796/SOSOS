@@ -196,10 +196,11 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
                              uint32_t display_pid,uint32_t input_pid,
                              uint64_t display_requests,uint64_t input_control,
                              uint64_t login_endpoint, uint64_t client_requests,
-                             uint32_t init_pid,
+                             uint32_t init_pid,uint64_t filesystem_requests,
+                             uint32_t filesystem_pid,
                              sosos::services::Registry* registry) noexcept {
  if(handle==nullptr||process_pid==nullptr||image==nullptr||image_size==0U||
-    init_pid==0U||registry==nullptr){
+    init_pid==0U||filesystem_requests==0U||filesystem_pid<=1U||registry==nullptr){
   write_status("SOSOS: FAIL: invalid Window Manager startup parameters\n");return false;
  }
  char display_text[24],input_text[24],display_endpoint_text[24],input_endpoint_text[24],manager_text[24],init_pid_text[24],login_endpoint_text[24],client_requests_text[24],init_clients_text[48],filesystem_pid_text[24],filesystem_requests_text[24];
@@ -209,6 +210,8 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
  (void)decimal(login_endpoint_text,login_endpoint);
  (void)decimal(client_requests_text,client_requests);
  (void)decimal(init_pid_text,init_pid);
+ (void)decimal(filesystem_pid_text,filesystem_pid);
+ (void)decimal(filesystem_requests_text,filesystem_requests);
  uint32_t pair_index=0U;
  for(;init_pid_text[pair_index]!='\0'&&pair_index+1U<sizeof(init_clients_text);++pair_index)
   init_clients_text[pair_index]=init_pid_text[pair_index];
@@ -218,8 +221,8 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
  for(;client_requests_text[endpoint_index]!='\0'&&pair_index+1U<sizeof(init_clients_text);++endpoint_index)
   init_clients_text[pair_index++]=client_requests_text[endpoint_index];
  init_clients_text[pair_index]='\0';
- const char* arguments[8]={"window-manager",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,login_endpoint_text,init_clients_text};
- const auto child=sosos::user::spawn_sos_suspended(image,image_size,arguments,8U,nullptr,0U);
+ const char* arguments[10]={"window-manager",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,login_endpoint_text,init_clients_text,filesystem_pid_text,filesystem_requests_text};
+ const auto child=sosos::user::spawn_sos_suspended(image,image_size,arguments,10U,nullptr,0U);
  if(!child.ok()){
   write_status("SOSOS: FAIL: spawn_sos_suspended for Window Manager: ");write_number(child.value);
   return false;
@@ -231,7 +234,7 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
  }
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
  const sosos::user_abi::ProcessIdentity wm_identity{
-  1U,1U,sosos::user_abi::kIdentityPermissionViewProcesses,1U,{0U,0U,0U}};
+  1U,1U,(1U<<0U)|(1U<<1U)|sosos::user_abi::kIdentityPermissionViewProcesses,1U,{0U,0U,0U}};
  const auto wm_identity_result=sosos::user::identity_set(static_cast<uint64_t>(child.value),&wm_identity);
  if(!wm_identity_result.ok()){
   write_status("SOSOS: FAIL: assign Window Manager process identity: ");write_number(wm_identity_result.value);
@@ -242,8 +245,9 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
  const auto manager_grant=sosos::user::ipc_transfer(manager,pid,kSendRight);
  const auto login_grant=sosos::user::ipc_transfer(login_endpoint,pid,kSendRight);
  const auto clients_grant=sosos::user::ipc_transfer(client_requests,pid,kReceiveRight);
+ const auto filesystem_grant=sosos::user::ipc_transfer(filesystem_requests,pid,kSendRight);
  if(!display_grant.ok()||!input_grant.ok()||!manager_grant.ok()||
-    !login_grant.ok()||!clients_grant.ok()){
+    !login_grant.ok()||!clients_grant.ok()||!filesystem_grant.ok()){
   write_status("SOSOS: FAIL: grant Window Manager IPC capabilities: ");
   write_number(display_grant.value);write_number(input_grant.value);
   write_number(manager_grant.value);write_number(login_grant.value);
