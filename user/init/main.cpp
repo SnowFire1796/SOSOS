@@ -783,24 +783,50 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses,
 }
 bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
- sosos::service::filesystem::InfoPayload info;
- if(!files.stat("/SAMPLE.SOS",&info)||info.type!=2U||info.size<sizeof(sosos::sos_image::Header)||
-    info.size>sizeof(sample_image))return false;
- uint32_t handle=0U;if(!files.open("/SAMPLE.SOS",1U,&handle))return false;
+ sosos::service::filesystem::InfoPayload info{};
+ if(!files.stat("/SAMPLE.SOS",&info)||info.type!=2U||
+    info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(sample_image)){
+  write_status("SOSOS: DEBUG: disk sample stat/size validation failed\n");return false;
+ }
+ write_status("SOSOS: DEBUG: disk sample size=");write_number(info.size);write_status("\n");
+ uint32_t handle=0U;
+ if(!files.open("/SAMPLE.SOS",1U,&handle)){
+  write_status("SOSOS: DEBUG: disk sample open failed\n");return false;
+ }
  uint32_t offset=0U;bool loaded=true;
  while(offset<info.size){
   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
-  if(!files.read(handle,offset,sample_image+offset,amount,&count)||count!=amount){loaded=false;break;}
+  if(!files.read(handle,offset,sample_image+offset,amount,&count)||count!=amount){
+   loaded=false;write_status("SOSOS: DEBUG: disk sample read failed at offset=");
+   write_number(offset);write_status("\n");break;
+  }
   offset+=count;
  }
- const bool closed=files.close(handle);if(!loaded||!closed)return false;
-  sample_image_size=info.size;
+ const bool closed=files.close(handle);
+ if(!loaded||!closed){write_status("SOSOS: DEBUG: disk sample close/read failed\n");return false;}
+ sample_image_size=info.size;
+ sosos::sos_image::Header header{};
+ if(!sosos::sos_image::validate(sample_image,sample_image_size,&header)){
+  write_status("SOSOS: DEBUG: disk sample native image validation failed\n");return false;
+ }
+ write_status("SOSOS: DEBUG: disk sample native image validated; spawning Ring 3\n");
  const char* arguments[1U]={"/SAMPLE.SOS"};
  const auto child=sosos::user::spawn_sos(sample_image,info.size,arguments,1U,nullptr,0U);
- if(!child.ok())return false;
+ if(!child.ok()){
+  write_status("SOSOS: DEBUG: disk sample ProcessSpawnSos returned ");
+  write_number(child.value);write_status("\n");return false;
+ }
  const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
+ int64_t exit_status=-1;
  const auto status=sosos::user::reap_process(static_cast<uint64_t>(child.value));
- return waited.ok()&&status.ok()&&status.value==0;
+ if(status.ok())exit_status=status.value;
+ if(!waited.ok()||!status.ok()||exit_status!=0){
+  write_status("SOSOS: DEBUG: disk sample child wait/reap/exit=");write_number(exit_status);
+  write_status(" wait=");write_number(waited.value);
+  write_status(" reap=");write_number(status.value);write_status("\n");return false;
+ }
+ write_status("SOSOS: DEBUG: disk sample child exited successfully\n");
+ return true;
 }
 bool load_window_manager_image(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
