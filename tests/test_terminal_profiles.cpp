@@ -17,12 +17,17 @@ int main(){
  assert(translate("del old.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"rm old.txt")==0);
  assert(translate("rd empty",mode,output,sizeof(output))==Error::None&&strcmp(output,"rm empty")==0);
  assert(translate("touch new.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"touch new.txt")==0);
+ assert(translate("cls",mode,output,sizeof(output))==Error::None&&strcmp(output,"clear")==0);
+ assert(translate("ver",mode,output,sizeof(output))==Error::None&&strcmp(output,"ver")==0);
+ assert(translate("false",mode,output,sizeof(output))==Error::None&&strcmp(output,"false")==0);
  assert(is_mode_command("bash",&mode)&&mode==Mode::Unix);
  assert(format_prompt(mode,"/home/user",prompt_buffer,sizeof(prompt_buffer))==Error::None&&strcmp(prompt_buffer,"SOSOS:/home/user $ ")==0);
  assert(format_prompt(mode,"/",prompt_buffer,sizeof(prompt_buffer))==Error::None&&strcmp(prompt_buffer,"SOSOS:/ $ ")==0);
  assert(translate("ls -la",mode,output,sizeof(output))==Error::None&&strcmp(output,"ls -la")==0);
  assert(translate("rm old.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"rm old.txt")==0);
  assert(translate("touch new.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"touch new.txt")==0);
+ assert(translate("clear",mode,output,sizeof(output))==Error::None&&strcmp(output,"clear")==0);
+ assert(translate("true",mode,output,sizeof(output))==Error::None&&strcmp(output,"true")==0);
  assert(translate("type file",mode,output,sizeof(output))==Error::UnknownCommand);
  assert(translate("cat \"a b.txt\"",mode,output,sizeof(output))==Error::None&&strcmp(output,"cat \"a b.txt\"")==0);
  assert(translate("mkdir /tmp/a",mode,output,5U)==Error::OutputTooSmall);
