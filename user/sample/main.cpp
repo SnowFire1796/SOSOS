@@ -8,6 +8,7 @@
 #include "sosos/window_manager_dispatcher.hpp"
 #include "sosos/window_manager_ipc_backend.hpp"
 #include "sosos/file_client.hpp"
+#include "sosos/window_recovery.hpp"
 #include <stdint.h>
 namespace {
 bool equal_text(const char* left,const char* right) noexcept {
@@ -45,6 +46,62 @@ bool parse_decimal_triplet(const char* text,uint64_t* first,uint64_t* second,
  return parse_decimal_pair(text+length+1U,second,third);
 }
 #endif
+struct RecoveryFileContext {
+ sosos::user::FileClient* files;
+ uint32_t filesystem_pid;
+ char path[24U];
+};
+constexpr uint64_t kRecoveryMappingBase=64ULL*1024ULL*1024ULL*1024ULL+960ULL*1024ULL*1024ULL;
+bool select_recovery_application(void* raw,uint32_t application_id) noexcept {
+ if(raw==nullptr||application_id==0U)return false;
+ auto& context=*static_cast<RecoveryFileContext*>(raw);
+ const char* path=application_id==1U?"/WM1.JRN":
+                  application_id==2U?"/WM2.JRN":
+                  application_id==3U?"/WM3.JRN":
+                  application_id==4U?"/WM4.JRN":nullptr;
+ if(path==nullptr)return false;
+ uint32_t i=0U;for(;path[i]!='\0'&&i+1U<sizeof(context.path);++i)context.path[i]=path[i];
+ if(path[i]!='\0')return false;
+ context.path[i]='\0';for(++i;i<sizeof(context.path);++i)context.path[i]='\0';
+ return true;
+}
+bool read_recovery_image(void* raw,uint8_t* output,uint32_t capacity,uint32_t* length) noexcept {
+ if(raw==nullptr||output==nullptr||length==nullptr)return false;
+ auto& context=*static_cast<RecoveryFileContext*>(raw);
+ if(context.files==nullptr||context.path[0]=='\0')return false;
+ sosos::service::filesystem::InfoPayload info{};
+ if(!context.files->stat(context.path,&info)||
+    info.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||
+    info.size==0U||info.size>capacity)return false;
+ uint32_t handle=0U;if(!context.files->open(context.path,sosos::storage::ReadAccess,&handle))return false;
+ uint32_t offset=0U;bool ok=true;
+ while(offset<info.size){
+  uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
+  if(!context.files->read(handle,offset,output+offset,amount,&count)||count!=amount){ok=false;break;}
+  offset+=count;
+ }
+ const bool closed=context.files->close(handle);
+ if(!ok||!closed)return false;
+ *length=info.size;return true;
+}
+bool write_recovery_image(void* raw,const uint8_t* input,uint32_t length) noexcept {
+ if(raw==nullptr||input==nullptr||length==0U||length>sosos::wm::RecoveryJournal::kImageCapacity)
+  return false;
+ auto& context=*static_cast<RecoveryFileContext*>(raw);
+ if(context.files==nullptr||context.path[0]=='\0'||context.filesystem_pid<=1U)return false;
+ const auto object=sosos::user::shared_create(1U);
+ if(!object.ok()||object.value==0)return false;
+ const uint64_t handle=static_cast<uint64_t>(object.value);
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+ if(!sosos::user::shared_map(handle,0U,kRecoveryMappingBase,permissions).ok()){
+  (void)sosos::user::shared_revoke(handle);return false;
+ }
+ auto* destination=reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(kRecoveryMappingBase));
+ for(uint32_t i=0U;i<length;++i)destination[i]=input[i];
+ const bool replaced=context.files->replace_shared(context.path,length,handle,context.filesystem_pid);
+ const bool revoked=sosos::user::shared_revoke(handle).ok();
+ return replaced&&revoked;
+}
 void diagnostic(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;(void)sosos::user::console_write(text,length);
 }
@@ -236,6 +293,8 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   static_cast<uint16_t>(sosos::wm::DispatcherOperation::RegisterClient),
   request_id++,static_cast<uint32_t>(sizeof(hello)-sizeof(sosos::service::MessageHeader)),0};
  hello.control.session_id=session_id;hello.control.session_generation=session_generation;
+ hello.application_id=equal_text(mode,"files")?1U:equal_text(mode,"settings")?2U:
+                     equal_text(mode,"tasks")?3U:4U;
  hello.response_endpoint=endpoint;hello.event_endpoint=endpoint;
  if(!send_wm_request(client_requests,&hello,static_cast<uint32_t>(sizeof(hello))))
   return desktop_failure("register independent WM client",65);
@@ -465,7 +524,11 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
 
 #endif
 int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
+ if(argc!=10U)return desktop_failure("Window Manager argument count",10);
+#else
  if(argc<8U)return desktop_failure("argument count",10);
+#endif
  const uint32_t display_pid=static_cast<uint32_t>(parse_decimal(argv[1]));
  const uint32_t input_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t display_requests=parse_decimal(argv[3]),input_control=parse_decimal(argv[4]),manager=parse_decimal(argv[5]);
@@ -476,6 +539,11 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!parse_decimal_pair(argv[7],&init_pid_value,&client_requests)||
     client_requests==0U)
   return desktop_failure("invalid Init PID / WM client endpoint pair",11);
+ const uint64_t filesystem_pid_value=parse_decimal(argv[8]);
+ const uint64_t filesystem_requests=parse_decimal(argv[9]);
+ if(filesystem_pid_value<=1U||filesystem_pid_value>UINT32_MAX||filesystem_requests==0U)
+  return desktop_failure("invalid Window Manager FileSystem capabilities",11);
+ const uint32_t filesystem_pid=static_cast<uint32_t>(filesystem_pid_value);
 #else
  init_pid_value=parse_decimal(argv[7]);
 #endif
@@ -630,6 +698,19 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
     !wm_dispatcher.set_internal_surface_id(client_id,reserve_reply.slot+1U)||
     !wm_dispatcher.register_internal_client(client_id,response_endpoint,response_endpoint))
   return desktop_failure("initialize live WM dispatcher",21);
+ const auto recovery_response=sosos::user::endpoint_create();
+ if(!recovery_response.ok()||recovery_response.value==0)
+  return desktop_failure("recovery FileSystem response endpoint",21);
+ const uint64_t recovery_response_endpoint=static_cast<uint64_t>(recovery_response.value);
+ if(!sosos::user::ipc_transfer(recovery_response_endpoint,filesystem_pid,1U).ok())
+  return desktop_failure("grant recovery response endpoint to FileSystem",21);
+ sosos::user::FileClient recovery_files(filesystem_requests,recovery_response_endpoint);
+ RecoveryFileContext recovery_context{&recovery_files,filesystem_pid,{}};
+ const sosos::wm::RecoveryStorage recovery_storage{
+  &recovery_context,read_recovery_image,write_recovery_image,select_recovery_application};
+ if(!wm_dispatcher.configure_recovery(recovery_storage))
+  return desktop_failure("configure durable window recovery",21);
+ diagnostic("SOSOS: PASS: Window Manager connected to durable FileSystem recovery journal\n");
  sosos::wm::Handle shell_window{};
  if(!wm_dispatcher.create_internal_window(client_id,{x,y,width,height},80U,80U,
       sosos::wm::Movable|sosos::wm::Closable,"SOSOS Shell",&shell_window))
@@ -891,7 +972,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
- if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
+ if(argc==10U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
  return 127;
 #else
  if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"desktop-app"))
