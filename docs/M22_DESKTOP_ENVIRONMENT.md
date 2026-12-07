@@ -253,3 +253,10 @@ These are application logic components only. They are not yet standalone Ring 3 
 The WM control envelope carries the generic service header first, followed by session ID and generation, and is packed to keep the full control header at 32 bytes. This keeps current create/title/window requests within the existing 64-byte IPC transport. Header validation is shared with the generic service protocol; malformed service IDs, operation IDs, request IDs, payload lengths, and session metadata are rejected. The authority model also prevents unregistering clients while they still own windows and authenticates process-exit cleanup as a WM-originated action.
 
 This is still a host-side authority policy and wire-format foundation. It is not a running Window Manager server until Init starts it with dedicated capabilities and the Display/Input request paths validate its sender identity.
+
+
+## Window crash-recovery journal prototype
+
+`user/include/sosos/window_recovery.hpp` adds a fixed-capacity per-application checkpoint journal. It snapshots window titles, geometry, minimum sizes, creation flags, and minimized/maximized/visibility state before an application is torn down. A restarted process can resolve fresh surface IDs and recreate its windows through the Window Manager runtime. Restoration is transactional: on failure, already-created windows are rolled back and their surfaces are released only after the compositor detach succeeds; the checkpoint remains available for another attempt.
+
+The supervisor must still invoke capture before owner teardown and invoke restore after relaunch. This journal is currently an in-memory Ring 3 component, not a persistent power-loss journal or automatic Init/service-supervisor integration. Its host test is `test-window-recovery`.
