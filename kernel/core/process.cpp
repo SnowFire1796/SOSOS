@@ -147,7 +147,7 @@ constexpr uint64_t kSosTextBase=64ULL * 1024ULL * 1024ULL * 1024ULL;
 constexpr uint64_t kSosRodataBase=kSosTextBase+16ULL*1024ULL*1024ULL;
 constexpr uint64_t kSosDataBase=kSosTextBase+32ULL*1024ULL*1024ULL;
 constexpr uint64_t kSosStackTop=65ULL * 1024ULL * 1024ULL * 1024ULL;
-constexpr uint32_t kSosMaxArguments=8U;
+constexpr uint32_t kSosMaxArguments=16U;
 constexpr uint32_t kSosMaxStringBytes=128U;
 
 bool map_user_region(AddressSpaceHandle space,uint64_t base,uint64_t bytes,
@@ -197,7 +197,7 @@ bool build_initial_user_stack(AddressSpaceHandle space,uint16_t stack_pages,
  for(uint32_t i=0U;i<argc;++i)if(!place_string(argv[i],&argv_addresses[i]))return false;
  for(uint32_t i=0U;i<envc;++i)if(!place_string(envp[i],&env_addresses[i]))return false;
  cursor&=~7ULL;
- uint64_t words[23U];
+ uint64_t words[39U];
  uint32_t count=0U;
  words[count++]=argc;
  for(uint32_t i=0U;i<argc;++i)words[count++]=argv_addresses[i];
