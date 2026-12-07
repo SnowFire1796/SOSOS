@@ -3,7 +3,8 @@
 #include "sosos/shell.hpp"
 namespace sosos::shell {
 inline constexpr uint32_t kMaxPathBytes=128U;
-enum class Builtin:uint8_t { Help,Ls,Cd,Cat,Mkdir,Write,Run,Ps,Pwd,Echo,Remove,Touch,Clear,Version,True,False,Set,Unset,Environment,Unknown };
+enum class Builtin:uint8_t { Help,Ls,Cd,Cat,Mkdir,Write,Run,Ps,Pwd,Echo,Remove,Touch,Clear,Version,True,False,Set,Unset,Environment,Source,Unknown };
+struct Session;struct Operations;
 struct Operations {
  void* context;
  bool(*is_directory)(void*,const char*) noexcept;
@@ -16,10 +17,11 @@ struct Operations {
  bool(*print)(void*,const char*) noexcept;
  bool(*remove)(void*,const char*) noexcept;
  bool(*create_file)(void*,const char*) noexcept;
+ bool(*source)(void*,const char*,Session*,const Operations*) noexcept;
 };
 inline constexpr uint32_t kMaxVariables=8U,kVariableNameBytes=16U,kVariableValueBytes=48U;
 struct Variable { char name[kVariableNameBytes];char value[kVariableValueBytes]; };
-struct Session { char cwd[kMaxPathBytes];Variable variables[kMaxVariables]; };
+struct Session { char cwd[kMaxPathBytes];Variable variables[kMaxVariables];uint32_t script_depth; };
 inline bool equal_name(const char* a,const char* b) noexcept {
  if(a==nullptr||b==nullptr)return false;uint32_t i=0U;while(a[i]!='\0'&&b[i]!='\0'){char x=a[i],y=b[i];if(x>='A'&&x<='Z')x=static_cast<char>(x-'A'+'a');if(y>='A'&&y<='Z')y=static_cast<char>(y-'A'+'a');if(x!=y)return false;++i;}return a[i]==b[i];
 }
@@ -42,7 +44,8 @@ inline Builtin identify(const char* name) noexcept {
  if(equal_name(name,"false"))return Builtin::False;
  if(equal_name(name,"set"))return Builtin::Set;
  if(equal_name(name,"unset"))return Builtin::Unset;
- if(equal_name(name,"env"))return Builtin::Environment;
+ if(equal_name(name,"env")||equal_name(name,"export"))return Builtin::Environment;
+ if(equal_name(name,"source")||equal_name(name,"."))return Builtin::Source;
  return Builtin::Unknown;
 }
 inline bool valid_session(const Session& session) noexcept {
@@ -242,6 +245,12 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  }
  case Builtin::Unset:
   return command.argc==2U&&unset_variable(session,command.argv[1])?Error::None:Error::InvalidPath;
+ case Builtin::Source:{
+  if(command.argc!=2U||ops.source==nullptr||
+     normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)
+   return Error::InvalidPath;
+  return ops.source(ops.context,path,session,&ops)?Error::None:Error::NotFound;
+ }
  case Builtin::Unknown:return Error::UnknownCommand;
  }
  return Error::Empty;
