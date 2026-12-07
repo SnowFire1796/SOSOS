@@ -73,7 +73,11 @@ bool remove_path(void* context,const char* path) noexcept {
  return static_cast<Context*>(context)->files->remove(path);
 }
 bool create_empty_file(void* context,const char* path) noexcept {
- return static_cast<Context*>(context)->files->create(path,1U);
+ auto& files=*static_cast<Context*>(context)->files;
+ sosos::service::filesystem::InfoPayload info{};
+ if(files.stat(path,&info))
+  return info.type==static_cast<uint32_t>(sosos::storage::FileType::File);
+ return files.create(path,1U);
 }
 bool write_file(void* context,const char* path,const char* text) noexcept {
  auto& files=*static_cast<Context*>(context)->files;
