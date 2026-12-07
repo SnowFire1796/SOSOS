@@ -434,6 +434,8 @@ bool persist_account_database(uint64_t requests,uint64_t responses,uint32_t file
    request.header=sosos::service::filesystem::make_header(sosos::service::Operation::ReplaceShared,
      request_id,sizeof(request)-sizeof(request.header));
    request.shared_handle=handle;request.bytes=bytes;
+    request.response_endpoint_low=static_cast<uint32_t>(responses);
+    request.response_endpoint_high=static_cast<uint32_t>(responses>>32U);
    static constexpr char path[]="/ACCOUNTS.DB";
    for(uint32_t i=0U;i<sizeof(path);++i)request.path[i]=path[i];
    if(sosos::user::ipc_send(requests,&request,sizeof(request)).ok()){
