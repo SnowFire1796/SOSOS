@@ -34,7 +34,6 @@ int main() {
         static_cast<uint32_t>(sizeof(CreateRequest) - sizeof(service::MessageHeader)), 0};
     create.control.session_id = 9001U;
     create.control.session_generation = 3U;
-    create.control.client_pid = 100U;
     create.surface_id = 55U;
     create.bounds = {10, 10, 320U, 220U};
     create.min_width = 100U;
