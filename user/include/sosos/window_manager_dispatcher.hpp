@@ -83,6 +83,7 @@ struct DispatcherBackend {
     bool (*remove_surface)(void*, uint32_t, uint32_t) noexcept;
     bool (*apply_window)(void*, const Window&, bool) noexcept;
     bool (*damage_surface)(void*, uint32_t, uint32_t) noexcept;
+    bool (*resize_surface)(void*, uint32_t, uint32_t, uint32_t, uint32_t) noexcept;
     bool (*send_event)(void*, uint32_t, uint64_t, const ClientEvent&) noexcept;
     bool (*send_reply)(void*, uint64_t, const ControlReply&) noexcept;
 };
@@ -111,7 +112,7 @@ public:
             session_generation == 0U || backend.context == nullptr ||
             backend.create_surface == nullptr || backend.remove_surface == nullptr ||
             backend.apply_window == nullptr || backend.damage_surface == nullptr ||
-            backend.send_event == nullptr ||
+            backend.resize_surface == nullptr || backend.send_event == nullptr ||
             backend.send_reply == nullptr) return false;
         backend_ = backend;
         manager_pid_ = manager_pid;
@@ -178,11 +179,26 @@ public:
             const auto op = static_cast<ControlOperation>(operation);
             if (!valid_geometry_request(request, op) ||
                 !owns_window(sender_pid, request.window)) return false;
-            const bool changed = op == ControlOperation::Move
-                ? runtime_.move_window(sender_pid, request.window,
-                    request.bounds.x, request.bounds.y)
-                : runtime_.resize_window(sender_pid, request.window,
-                    request.bounds.width, request.bounds.height);
+            bool changed = false;
+            if (op == ControlOperation::Move) {
+                changed = runtime_.move_window(sender_pid, request.window,
+                    request.bounds.x, request.bounds.y);
+            } else {
+                const Window* current = runtime_.manager().get(request.window);
+                if (current != nullptr && current->owner_pid == sender_pid &&
+                    (current->flags & Resizable) != 0U &&
+                    (current->flags & Maximized) == 0U &&
+                    request.bounds.width >= current->min_width &&
+                    request.bounds.height >= current->min_height &&
+                    request.bounds.width <= runtime_.manager().display_width() &&
+                    request.bounds.height <= runtime_.manager().display_height() &&
+                    backend_.resize_surface(backend_.context, sender_pid,
+                        current->surface_id, request.bounds.width,
+                        request.bounds.height)) {
+                    changed = runtime_.resize_window(sender_pid, request.window,
+                        request.bounds.width, request.bounds.height);
+                }
+            }
             return send_status(*client, control, changed ? 0 : -1);
         }
         if (operation == static_cast<uint16_t>(DispatcherOperation::SetTitle)) {
