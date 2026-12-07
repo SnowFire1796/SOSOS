@@ -165,8 +165,9 @@ bool send_window_manager_bind(uint64_t endpoint,uint16_t service_id,
 bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager,
                              uint32_t display_pid,uint32_t input_pid,
                              uint64_t display_requests,uint64_t input_control,
-                             uint64_t login_endpoint) noexcept {
- if(handle==nullptr||process_pid==nullptr||sample_image_size==0U)return false;
+                             uint64_t login_endpoint,
+                             sosos::services::Registry* registry) noexcept {
+ if(handle==nullptr||process_pid==nullptr||sample_image_size==0U||registry==nullptr)return false;
  char display_text[24],input_text[24],display_endpoint_text[24],input_endpoint_text[24],manager_text[24],init_pid_text[24],login_endpoint_text[24];
  (void)decimal(display_text,display_pid);(void)decimal(input_text,input_pid);
  (void)decimal(display_endpoint_text,display_requests);(void)decimal(input_endpoint_text,input_control);
@@ -221,6 +222,12 @@ bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager
  if(!sosos::user::ipc_revoke(manager,pid).ok()){
    terminate_and_reap_child(child.value);return false;
   }
+ const uint16_t wm_service=static_cast<uint16_t>(sosos::service::Service::WindowManager);
+ if(!registry->register_service(wm_service,pid,manager)||
+    !registry->set_state(wm_service,pid,sosos::services::RegistryState::Running)){
+  (void)registry->unregister_service(wm_service,pid);
+  terminate_and_reap_child(child.value);return false;
+ }
  *handle=child.value;*process_pid=pid;return true;
 }
 bool equal_text(const char* left,const char* right) noexcept {
@@ -958,7 +965,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  write_status("SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering\n");
  if(!start_desktop_client(&desktop_handle,&desktop_pid,static_cast<uint64_t>(manager.value),
     display.pid,input.pid,static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value),
-    static_cast<uint64_t>(login_requests.value))){
+    static_cast<uint64_t>(login_requests.value),&registry)){
   write_status("SOSOS: FAIL: dynamic Ring 3 desktop client registration\n");return 62;
  }
  if(!send_window_manager_bind(static_cast<uint64_t>(display_bind.value),
@@ -969,7 +976,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  }
  write_status("SOSOS: PASS: Init bound the desktop session process as the exclusive Window Manager authority\n");
  write_status("SOSOS: PASS: Init launched dynamic Ring 3 desktop client\n");
- write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, and font services\n");
+ write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, font, and Window Manager services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
   if(desktop_handle!=0&&desktop_pid!=0U)
@@ -1030,6 +1037,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
     }else{
      write_status("SOSOS: PASS: Init observed and reaped the detached desktop client\n");
     }
+    (void)registry.unregister_service(
+     static_cast<uint16_t>(sosos::service::Service::WindowManager),desktop_pid);
     desktop_handle=0;
    }
   }
