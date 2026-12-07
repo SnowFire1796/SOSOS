@@ -153,7 +153,7 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
 }
 bool send_window_manager_bind(uint64_t endpoint,uint16_t service_id,
                              uint32_t manager_pid,uint32_t init_pid) noexcept {
- if(endpoint==0U||manager_pid<=1U||init_pid<=1U)return false;
+ if(endpoint==0U||manager_pid<=1U||init_pid==0U)return false;
  const uint64_t session_id=(static_cast<uint64_t>(manager_pid)<<32U)|0x4D3232U;
  const sosos::desktop::WindowManagerBind bind{
   {sosos::service::kProtocolVersion,service_id,
