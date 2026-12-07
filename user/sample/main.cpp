@@ -229,8 +229,15 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
  const uint64_t pixels=static_cast<uint64_t>(width)*height;
  const uint32_t pages=static_cast<uint32_t>((pixels*4ULL+4095ULL)/4096ULL);
+ sosos::user_abi::SharedInfo shared_info{};
+ if(!sosos::user::shared_info(reply.shared_handle,&shared_info).ok()||
+    shared_info.owner_pid!=wm_pid||shared_info.page_count!=pages||
+    shared_info.mapping_base!=0U)return 70;
  if(!sosos::user::shared_map(reply.shared_handle,0U,
-      reply.client_mapping_base,permissions).ok())return 70;
+      reply.client_mapping_base,permissions).ok()||
+    !sosos::user::shared_info(reply.shared_handle,&shared_info).ok()||
+    shared_info.owner_pid!=wm_pid||shared_info.page_count!=pages||
+    shared_info.mapping_base!=reply.client_mapping_base)return 70;
  auto* pixels_ptr=reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(reply.client_mapping_base));
  sosos::render::Surface surface{pixels_ptr,static_cast<uint64_t>(pages)*1024ULL,
   width,height,width};
