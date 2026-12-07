@@ -1294,6 +1294,12 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   }
   const auto fs_live=sosos::user::process_status(static_cast<uint64_t>(filesystem.handle),&exit_code);
   if(fs_live.ok()&&fs_live.value==1){
+   // Desktop apps hold FileSystem response-endpoint grants. They must be
+   // restarted after the service dies because those capabilities die with it.
+   if(g_desktop_apps_started){
+    stop_desktop_apps();
+    write_status("SOSOS: WARN: desktop apps stopped after FileSystem loss; they will relaunch with fresh IPC capabilities\n");
+   }
    reap_service(&filesystem,&registry);
    if(fs_restarts>=3U){write_status("SOSOS: WARN: filesystem restart budget exhausted\n");for(;;)delay(10000U);}
    ++fs_restarts;write_status("SOSOS: WARN: filesystem service exited; restarting\n");
