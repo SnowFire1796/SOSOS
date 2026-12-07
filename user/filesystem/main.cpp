@@ -312,8 +312,12 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     unpinned=sosos::user::shared_unpin(request->shared_handle).ok();
     if(!unpinned)(void)sosos::user::yield();
    }
-   if(!unpinned){status=-1;break;}
+   if(!unpinned){
+    for(uint32_t i=0U;i<request->bytes;++i)replace_shared_buffer[i]=0U;
+    status=-1;break;
+   }
    status=vfs.replace(path,replace_shared_buffer,request->bytes)?0:-1;
+   for(uint32_t i=0U;i<request->bytes;++i)replace_shared_buffer[i]=0U;
    break;
   }
   default:break;
