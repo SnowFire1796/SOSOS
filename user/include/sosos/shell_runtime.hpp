@@ -445,7 +445,7 @@ inline Error parse_compound(const char* line,CompoundSyntax* syntax) noexcept {
 inline Error execute_compound(const char* line,Session* session,const Operations& ops) noexcept {
  CompoundSyntax syntax{};const Error parsed=parse_compound(line,&syntax);
  if(parsed!=Error::None)return parsed;
- if(syntax.has_operator==0U)return execute(line,session,ops);
+ if(syntax.has_operator==0U){if(session!=nullptr){session->input_size=0U;session->input[0]='\\0';}return execute(line,session,ops);}
  if(session==nullptr||!valid_session(*session))return Error::InvalidPath;
  if(syntax.has_input!=0U){
   char expanded[kMaxPathBytes]{};const Error expansion=expand_variables(syntax.input_path,*session,expanded,sizeof(expanded));
