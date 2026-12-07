@@ -87,7 +87,7 @@ $(BUILD_DIR)/font.sos: $(BUILD_DIR)/font.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@
 $(BUILD_DIR)/init.o: user/init/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/service_registry.hpp user/include/sosos/file_client.hpp user/include/sosos/file_service_protocol.hpp kernel/include/sosos/sos_image.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/vfs.hpp user/include/sosos/account.hpp user/include/sosos/account_store.hpp user/include/sosos/argon2_verify.hpp user/include/sosos/desktop_protocol.hpp user/include/sosos/session.hpp third_party/argon2/include/argon2.h | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
-$(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos $(BUILD_DIR)/input.sos $(BUILD_DIR)/display.sos $(BUILD_DIR)/font.sos $(BUILD_DIR)/window_manager.sos | $(BUILD_DIR)
+$(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos $(BUILD_DIR)/input.sos $(BUILD_DIR)/display.sos $(BUILD_DIR)/font.sos | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
 $(BUILD_DIR)/init-a2-argon2.o: third_party/argon2/src/argon2.c | $(BUILD_DIR)
 	$(CLANG) -std=c11 -Os -mcmodel=large -ffunction-sections -fdata-sections -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
@@ -123,8 +123,8 @@ $(BUILD_DIR)/stage2.bin: boot/bios/stage2.S boot/bios/stage2.ld $(BUILD_DIR)/lay
 	$(OBJCOPY) -O binary $(BUILD_DIR)/stage2.elf $@
 $(BUILD_DIR)/sosos.img: $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin tools/mkimage.py
 	python3 tools/mkimage.py $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin $@
-$(BUILD_DIR)/storage.img: $(BUILD_DIR)/init.sos $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos $(BUILD_DIR)/sample.sos tools/mkfat32.py
-	python3 tools/mkfat32.py $@ --file INIT.SOS=$(BUILD_DIR)/init.sos --file CONSOLE.SOS=$(BUILD_DIR)/console.sos --file FILESYS.SOS=$(BUILD_DIR)/filesystem.sos --file SAMPLE.SOS=$(BUILD_DIR)/sample.sos $(ACCOUNT_DB_ARG)
+$(BUILD_DIR)/storage.img: $(BUILD_DIR)/init.sos $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos $(BUILD_DIR)/sample.sos $(BUILD_DIR)/window_manager.sos tools/mkfat32.py
+	python3 tools/mkfat32.py $@ --file INIT.SOS=$(BUILD_DIR)/init.sos --file CONSOLE.SOS=$(BUILD_DIR)/console.sos --file FILESYS.SOS=$(BUILD_DIR)/filesystem.sos --file SAMPLE.SOS=$(BUILD_DIR)/sample.sos --file WINDOWMGR.SOS=$(BUILD_DIR)/window_manager.sos $(ACCOUNT_DB_ARG)
 verify: $(BUILD_DIR)/sosos.img
 	sh tests/check_image.sh $(BUILD_DIR)/sosos.img $(READELF)
 	sh tests/check_kernel_elf.sh $(BUILD_DIR)/sosos-kernel.elf $(READELF)
