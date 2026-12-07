@@ -13,7 +13,7 @@ Replace the current single-surface desktop landing screen with a real, independe
 - The desktop protocol already supports Display Reserve/Attach/Move/Damage/Detach and Input Register/Unregister.
 - The Font Service provides a bounded glyph cache; Unicode text code includes UTF-8 decoding, Arabic presentation shaping, grapheme handling, and a bounded Unicode bidirectional implementation.
 - The UI runtime provides a bounded widget tree, hit testing, focus navigation, and accessibility event records.
-- Init supervises the system services and launches a dedicated embedded Ring 3 Window Manager executable after boot. The initial WM image is built from the existing desktop-session implementation with a WM-only entry point; it currently owns the login/shell surface and is not yet a full multi-window shell.
+- Init supervises the system services and launches a dedicated FAT32-bundled Ring 3 Window Manager executable after boot. The initial WM image is built from the existing desktop-session implementation with a WM-only entry point; it currently owns the login/shell surface and is not yet a full multi-window shell.
 
 ## Architecture target
 
@@ -235,7 +235,7 @@ the production Window Manager service. Init now creates separate bind-only IPC e
 only their receive rights to those services, and sends a one-time authority binding that
 contains the desktop-session process PID and session generation. Both services verify
 the kernel-reported Init sender during binding and reject subsequent control requests
-unless the sender PID matches the bound Window Manager authority. The dedicated Window Manager process announces itself as service ID 11 and is
+unless the sender PID matches the bound Window Manager authority. The FAT32-bundled dedicated Window Manager process announces itself as service ID 11 and is
 registered in Init's service registry; Init rebinds the authority when either service
 is restarted. A host test covers
 malformed bindings, wrong service/session data, invalid manager IDs, and forged binder
@@ -265,7 +265,7 @@ These are application logic components only. They are not yet standalone Ring 3 
 
 The WM control envelope carries the generic service header first, followed by session ID and generation, and is packed to keep the full control header at 32 bytes. This keeps current create/title/window requests within the existing 64-byte IPC transport. Header validation is shared with the generic service protocol; malformed service IDs, operation IDs, request IDs, payload lengths, and session metadata are rejected. The authority model also prevents unregistering clients while they still own windows and authenticates process-exit cleanup as a WM-originated action.
 
-The host-side authority policy remains a separate future control dispatcher. A standalone embedded WM executable is now started by Init with exclusive Display/Input send capabilities, and both services enforce the Init-bound WM PID. The live window-manager runtime and per-window control dispatcher are not yet wired into those IPC paths.
+The host-side authority policy remains a separate future control dispatcher. A standalone FAT32-bundled WM executable is now started by Init with exclusive Display/Input send capabilities, and both services enforce the Init-bound WM PID. The live window-manager runtime and per-window control dispatcher are not yet wired into those IPC paths.
 
 
 ## Window crash-recovery journal prototype
