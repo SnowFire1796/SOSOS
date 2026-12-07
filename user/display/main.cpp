@@ -162,7 +162,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  const uint64_t bind_endpoint=parse_handle(argv[6]);
  const uint32_t init_pid=static_cast<uint32_t>(parse_handle(argv[7]));
  if(manager==0U||requests==0U||font_endpoint==0U||font_pid==0U||
-    bind_endpoint==0U||init_pid<=1U)return 21;
+    bind_endpoint==0U||init_pid==0U)return 21;
  const auto font_response_result=sosos::user::endpoint_create();
  if(!font_response_result.ok()||font_response_result.value==0)return 21;
  const uint64_t font_response=static_cast<uint64_t>(font_response_result.value);
