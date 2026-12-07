@@ -240,10 +240,15 @@ wait_marker("SOSOS: DEBUG: Text Editor received s key",
 wait_marker("SOSOS: PASS: Text Editor saved its document through FileSystem IPC")
 # Simulate an abnormal Ring 3 exit. Init must reap/restart the app and the new
 # process must reload the last saved document through FileSystem IPC.
+recovery_save_marker = "SOSOS: PASS: Window Manager persisted durable recovery checkpoint"
+with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+    recovery_save_count = stream.read().count(recovery_save_marker)
 press_exclamation()
+wait_marker(recovery_save_marker, expected_count=recovery_save_count + 1, timeout=30)
 wait_marker("SOSOS: PASS: crashed desktop app restarted in the active session")
 wait_marker("SOSOS: PASS: independent Text Editor Ring 3 window ready", expected_count=2)
 wait_marker("SOSOS: PASS: Text Editor restored saved document from FileSystem")
+wait_marker("SOSOS: PASS: Window Manager restored application window checkpoint", timeout=30)
 click_at(120, 230)
 press("q")
 wait_marker("SOSOS: PASS: independent Text Editor closed cleanly")
