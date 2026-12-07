@@ -695,7 +695,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(argc==9U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
  return 127;
 #else
- if(argc==6U&&argv!=nullptr&&equal_text(argv[0],"desktop-app"))
+ if(argc==9U&&argv!=nullptr&&equal_text(argv[0],"desktop-app"))
   return independent_desktop_app(argc,argv);
  if(argc==1U&&argv!=nullptr&&equal_text(argv[0],"terminate-probe")){for(;;)sosos::user::yield();}
  if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"desktop-client"))return desktop_client(argc,argv);
