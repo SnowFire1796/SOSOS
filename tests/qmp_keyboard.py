@@ -168,7 +168,7 @@ press("s")
 press("n")
 time.sleep(0.3)
 command("screendump", {"filename": screenshot_path})
-# First Q logs out; second Q exits the unauthenticated desktop client.
+# First Q logs out; second Q exits the unauthenticated Window Manager process.
 press("q")
 wait_marker("SOSOS: PASS: graphical session logout completed", expected_count=2)
 wait_marker("SOSOS: PASS: desktop client returned to login screen after logout", expected_count=2)
@@ -184,10 +184,10 @@ else:
 deadline = time.monotonic() + 12.0
 while time.monotonic() < deadline:
     with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-        if "SOSOS: PASS: Init observed and reaped the detached desktop client" in stream.read():
+        if "SOSOS: PASS: Init observed and reaped the Window Manager process" in stream.read():
             break
     time.sleep(0.05)
 else:
-    raise SystemExit("FAIL: Init did not reap the detached desktop client")
+    raise SystemExit("FAIL: Init did not reap the Window Manager process")
 client.close()
 print("PASS: QMP exercised shell input, click-to-focus, application key delivery, and clean client teardown")
