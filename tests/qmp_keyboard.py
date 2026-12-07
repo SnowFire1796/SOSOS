@@ -90,6 +90,22 @@ wait_serial_count("cshok", 1)
 send_shell_line("sh")
 wait_serial_count("Switched to SOSOS Terminal Utility (STU)", 1)
 
+# Exercise real FileSystem-backed copy/move in STU, then the native CMD aliases.
+send_shell_line("write /qmpcopy.txt sososcopy")
+send_shell_line("cp /qmpcopy.txt /qmpcopy2.txt")
+send_shell_line("cat /qmpcopy2.txt")
+wait_serial_count("sososcopy", 1)
+send_shell_line("mv /qmpcopy2.txt /qmpcopy3.txt")
+send_shell_line("cat /qmpcopy3.txt")
+wait_serial_count("sososcopy", 2)
+send_shell_line("cmd")
+wait_serial_count("Switched to Command Shell (CSH)", 2)
+send_shell_line("copy /qmpcopy3.txt /qmpcopy4.txt")
+send_shell_line("type /qmpcopy4.txt")
+wait_serial_count("sososcopy", 3)
+send_shell_line("sh")
+wait_serial_count("Switched to SOSOS Terminal Utility (STU)", 2)
+
 command("input-send-event", {"events": [
     {"type": "rel", "data": {"axis": "x", "value": 100}},
     {"type": "rel", "data": {"axis": "y", "value": 80}},
