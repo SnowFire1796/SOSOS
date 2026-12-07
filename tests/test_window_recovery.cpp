@@ -37,6 +37,7 @@ bool resolve(void*,uint32_t old_id,uint32_t* new_id) noexcept {
 uint32_t crc32_test(const uint8_t* data,uint32_t length) noexcept {
     uint32_t crc=0xFFFFFFFFU;
     for(uint32_t i=0U;i<length;++i){
+        if(i>=12U&&i<16U)continue;
         crc^=data[i];
         for(uint32_t bit=0U;bit<8U;++bit)
             crc=(crc>>1U)^((crc&1U)!=0U?0xEDB88320U:0U);
@@ -70,6 +71,13 @@ int main() {
        restored_from_disk.count()!=3U||restored_from_disk.application_id()!=700U)return 20;
     uint8_t malformed[RecoveryJournal::kImageCapacity]{};
     for(uint32_t i=0U;i<state.image_length;++i)malformed[i]=state.image[i];
+    // Header metadata must be covered by the checksum too; otherwise a
+    // corrupted application ID can retarget an otherwise valid journal.
+    uint8_t metadata_corrupt[RecoveryJournal::kImageCapacity]{};
+    for(uint32_t i=0U;i<state.image_length;++i)metadata_corrupt[i]=state.image[i];
+    metadata_corrupt[8U]^=0x01U;
+    if(restored_from_disk.deserialize(metadata_corrupt,state.image_length)||
+       restored_from_disk.count()!=3U)return 29;
     // The title begins after nine 32-bit record fields. Recompute the CRC so
     // this specifically exercises semantic UTF-8 validation, not checksum.
     malformed[RecoveryJournal::kImageHeaderBytes+36U]=0xC0U;
