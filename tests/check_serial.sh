@@ -63,6 +63,8 @@ for marker in \
   'SOSOS: PASS: Font Service served its first Unicode glyph request over IPC' \
   'SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC' \
   'SOSOS: PASS: untrusted Ring 3 process denied display grant and presentation; display metadata remains public' \
+  'SOSOS: PASS: untrusted process denied Display/Input service endpoint sends' \
+  'SOSOS: PASS: Window Manager Display/Input capabilities are non-delegable' \
   'SOSOS: PASS: Window Manager registered its session surface with Display and Input services' \
   'SOSOS: PASS: persistent account database serialization and FAT32 storage' \
   'SOSOS: PASS: Argon2id verifier scratch reserved in isolated shared memory' \
