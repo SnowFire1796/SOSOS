@@ -213,6 +213,35 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
   return ops.print(ops.context,"SOSOS CSH/STU 0.2")?Error::None:Error::NotFound;
  case Builtin::True:return command.argc==1U?Error::None:Error::InvalidPath;
  case Builtin::False:return command.argc==1U?Error::NotFound:Error::InvalidPath;
+ case Builtin::Set:case Builtin::Environment:{
+  if(command.argc==1U){
+   if(ops.print==nullptr)return Error::InvalidPath;
+   for(uint32_t i=0U;i<kMaxVariables;++i)if(session->variables[i].name[0]!='\0'){
+    char entry[kVariableNameBytes+kVariableValueBytes+2U]{};uint32_t n=0U;
+    for(uint32_t j=0U;session->variables[i].name[j]!='\0';++j)entry[n++]=session->variables[i].name[j];
+    entry[n++]='=';
+    for(uint32_t j=0U;session->variables[i].value[j]!='\0';++j)entry[n++]=session->variables[i].value[j];
+    entry[n]='\0';if(!ops.print(ops.context,entry))return Error::NotFound;
+   }
+   return Error::None;
+  }
+  if(command.argc==2U){
+   char name[kVariableNameBytes]{},value[kVariableValueBytes]{};uint32_t split=0U;
+   while(command.argv[1][split]!='\0'&&command.argv[1][split]!='=')++split;
+   if(command.argv[1][split]!='='||split==0U||split>=sizeof(name))return Error::InvalidPath;
+   for(uint32_t i=0U;i<split;++i)name[i]=command.argv[1][i];
+   uint32_t n=0U;
+   for(uint32_t i=split+1U;command.argv[1][i]!='\0';++i){
+    if(n+1U>=sizeof(value))return Error::ArgumentTooLong;
+    value[n++]=command.argv[1][i];
+   }
+   return set_variable(session,name,value)?Error::None:Error::InvalidPath;
+  }
+  if(command.argc==3U)return set_variable(session,command.argv[1],command.argv[2])?Error::None:Error::InvalidPath;
+  return Error::InvalidPath;
+ }
+ case Builtin::Unset:
+  return command.argc==2U&&unset_variable(session,command.argv[1])?Error::None:Error::InvalidPath;
  case Builtin::Unknown:return Error::UnknownCommand;
  }
  return Error::Empty;
