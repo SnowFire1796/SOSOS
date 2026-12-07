@@ -81,6 +81,11 @@ int main() {
     const DispatcherBackend backend{&state, create_surface, remove_surface,
         apply_window, damage_surface, resize_surface, supports_resize, send_event, send_reply};
     if (!dispatcher.initialize(10U, 900U, 7U, 11U, 800U, 600U, backend)) return 1;
+    if (!dispatcher.set_internal_surface_id(10U, 99U)) return 19;
+    Handle shell_window{};
+    if (!dispatcher.create_internal_window(10U, {140, 110, 520U, 320U},
+            80U, 80U, Movable | Closable, "Desktop Shell", &shell_window) ||
+        !dispatcher.register_internal_client(10U, 0xA0U, 0xA0U)) return 20;
 
     ClientHello hello{};
     initialize_control(hello, static_cast<uint16_t>(DispatcherOperation::RegisterClient), 1U);
@@ -101,6 +106,17 @@ int main() {
         created.surface_id == 0U || created.shared_handle == 0U ||
         created.client_mapping_base == 0U || state.created != 1U ||
         dispatcher.authority().client(20U)->live_windows != 1U) return 5;
+    const Handle after_app_open = dispatcher.runtime().manager().focused();
+    if (after_app_open.slot != shell_window.slot ||
+        after_app_open.generation != shell_window.generation) return 21;
+
+    WindowRequest focus{};
+    initialize_control(focus, static_cast<uint16_t>(DispatcherOperation::Focus), 32U);
+    focus.window = created.window;
+    if (!dispatcher.handle_request(20U, &focus, sizeof(focus))) return 22;
+    const Handle after_click = dispatcher.runtime().manager().focused();
+    if (after_click.slot != created.window.slot ||
+        after_click.generation != created.window.generation) return 23;
 
     GeometryRequest move{};
     initialize_control(move, static_cast<uint16_t>(DispatcherOperation::Move), 3U);
