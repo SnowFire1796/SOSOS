@@ -123,7 +123,9 @@ public:
         return true;
     }
 
-    bool client_exited(uint32_t client_pid) noexcept {
+    bool client_exited(uint32_t sender_pid, uint32_t client_pid,
+                       uint64_t session_id, uint32_t generation) noexcept {
+        if (!authorize_manager(sender_pid, session_id, generation)) return false;
         ClientRecord* client = find(client_pid);
         if (client == nullptr) return false;
         *client = {};
