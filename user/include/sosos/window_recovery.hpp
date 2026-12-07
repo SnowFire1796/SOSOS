@@ -138,6 +138,8 @@ public:
         return true;
     }
 
+    // The provider must replace the journal atomically (for example via a
+    // transactional file rename); CRC protects detection, not power-loss commit.
     bool save_to_storage(const RecoveryStorage& storage) const noexcept {
         if (storage.context == nullptr || storage.write == nullptr) return false;
         uint8_t image[kImageCapacity]{};
@@ -150,8 +152,9 @@ public:
         if (storage.context == nullptr || storage.read == nullptr) return false;
         uint8_t image[kImageCapacity]{};
         uint32_t length = 0U;
-        return storage.read(storage.context, image, sizeof(image), &length) &&
-               deserialize(image, length);
+        if (!storage.read(storage.context, image, sizeof(image), &length) ||
+            length > sizeof(image)) return false;
+        return deserialize(image, length);
     }
 
     bool restore(Runtime& runtime, uint32_t new_owner_pid,
