@@ -89,7 +89,7 @@ int main() {
     title.title[0] = 'O';
     title.title[1] = 'K';
     if (!valid_title_request(title)) return 30;
-    title.title[2] = 'X';
+    for (uint32_t i = 0U; i < sizeof(title.title); ++i) title.title[i] = 'X';
     if (valid_title_request(title)) return 31;
 
     authority.revoke();
