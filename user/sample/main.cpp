@@ -21,7 +21,6 @@ uint64_t parse_decimal(const char* text) noexcept {
   if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
  return value;
 }
-#ifndef SOSOS_WINDOW_MANAGER_IMAGE
 bool parse_decimal_pair(const char* text,uint64_t* first,uint64_t* second) noexcept {
  if(text==nullptr||first==nullptr||second==nullptr)return false;
  char prefix[24U]{};uint32_t length=0U;
@@ -33,6 +32,7 @@ bool parse_decimal_pair(const char* text,uint64_t* first,uint64_t* second) noexc
  *first=parse_decimal(prefix);*second=parse_decimal(text+length+1U);
  return true;
 }
+#ifndef SOSOS_WINDOW_MANAGER_IMAGE
 bool parse_decimal_triplet(const char* text,uint64_t* first,uint64_t* second,
                            uint64_t* third) noexcept {
  if(text==nullptr||first==nullptr||second==nullptr||third==nullptr)return false;
@@ -407,10 +407,9 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  uint64_t init_pid_value=0U;
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
  uint64_t client_requests=0U;
- init_pid_value=parse_decimal(argv[7]);
- client_requests=parse_decimal(argv[8]);
- if(client_requests==0U)
-  return desktop_failure("invalid WM client-control endpoint",11);
+ if(!parse_decimal_pair(argv[7],&init_pid_value,&client_requests)||
+    client_requests==0U)
+  return desktop_failure("invalid Init PID / WM client endpoint pair",11);
 #else
  init_pid_value=parse_decimal(argv[7]);
 #endif
@@ -819,7 +818,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
- if(argc==9U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
+ if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
  return 127;
 #else
  if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"desktop-app"))
