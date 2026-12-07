@@ -44,7 +44,7 @@ Shared-memory pixel buffers remain the data plane. IPC carries bounded control m
 
 ### M22-B — Compositor and input integration
 
-- A host-testable Window Manager runtime coordinates policy with compositor/input backends through explicit callbacks. Init now also issues a one-time capability-backed binding to Display and Input; both services authenticate Init's kernel-reported PID and accept their control channel only from the bound desktop-session authority PID. The current login/shell process is the authority host for this interim step. The Window Manager runtime itself is not yet the live production dispatcher, and the authority host is not yet a standalone WM executable.
+- A host-testable Window Manager runtime coordinates policy with compositor/input backends through explicit callbacks. Init now starts a separate FAT32-bundled WM executable, grants it only Send rights to the Display and Input request endpoints, and binds its PID to both services through Init-only receive endpoints. Display/Input authenticate the kernel-reported Init sender and reject requests from any other PID. The executable currently hosts the existing single-surface login/shell UI; the host-tested runtime is not yet the live multi-window IPC dispatcher.
 
 - Make the Window Manager the sole authority for window geometry, stacking, and focus.
 - Route pointer down/move/up with capture to the active window.
@@ -105,7 +105,7 @@ M22 is not complete until a clean CI build and QEMU run demonstrate all of the f
 
 ## Current implementation checkpoint
 
-M22-A has a bounded policy core in `user/include/sosos/window_manager.hpp` and host tests in `tests/test_window_manager.cpp`. The first M22-B orchestration layer is in `user/include/sosos/window_manager_runtime.hpp` with fake-backend tests in `tests/test_window_manager_runtime.cpp`; it is not yet connected to production Display or Input IPC. The current desktop-client remains the existing login/session demo until M22-B and M22-C are integrated and validated.
+M22-A has a bounded policy core in `user/include/sosos/window_manager.hpp` and host tests in `tests/test_window_manager.cpp`. M22-B now launches a dedicated WM process and enforces its identity at the production Display/Input IPC boundary. The orchestration layer in `user/include/sosos/window_manager_runtime.hpp` still has fake-backend tests only; it is not yet the live dispatcher for multiple windows. The WM executable currently hosts the existing login/session UI, while M22-C independent application processes remain unfinished.
 
 ## Explicit non-claims
 
@@ -149,7 +149,7 @@ This closes a concrete focus/occlusion weakness in the current client-owned
 registration protocol: an application cannot request an arbitrarily high
 z-order to place itself above existing surfaces or win pointer hit-testing.
 It is an interim hardening measure, not the final WM authority protocol. A
-trusted WM control endpoint is still required before independent applications
+a client-facing WM request protocol and live per-window dispatcher are still required before independent applications
 can ask the WM to focus, stack, move, or resize one another's windows.
 
 The allocator has a host regression test and is included in `test-static`.
@@ -160,7 +160,7 @@ The Display Service already performs Ring 3 software composition and damage
 tracking; the Input Service already registers clients and routes focus. The
 current desktop client still owns a single surface and its login/session demo.
 The new desktop policy models and chrome painter do not yet create a privileged
-Window Manager service, multi-surface application windows, or a full interactive
+multi-window authority, independent application processes, or a full interactive
 shell. Those require a new trusted control protocol and Init capability wiring;
 client-owned Display Move requests must not be repurposed as privileged WM
 operations. This boundary is intentional until sender identity, surface ownership,
