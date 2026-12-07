@@ -790,7 +790,7 @@ bool load_window_manager_image(uint64_t requests,uint64_t responses) noexcept {
   offset+=count;
  }
  const bool closed=files.close(handle);
- if(!loaded||!closed){sample_image_size=0U;return false;}
+ if(!loaded||!closed){window_manager_image_size=0U;return false;}
  window_manager_image_size=info.size;
  return true;
 }
@@ -807,7 +807,7 @@ bool load_desktop_app_image(uint64_t requests,uint64_t responses) noexcept {
  while(offset<info.size){
   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;
   uint32_t count=0U;
-  if(!files.read(handle,offset,sample_image+offset,amount,&count)||count!=amount){
+  if(!files.read(handle,offset,image_stage()+offset,amount,&count)||count!=amount){
    loaded=false;break;
   }
   offset+=count;
