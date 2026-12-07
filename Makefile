@@ -66,7 +66,7 @@ $(BUILD_DIR)/console.o: user/console/main.cpp user/include/sosos/runtime.hpp use
 $(BUILD_DIR)/console.elf: $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/console.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
 $(BUILD_DIR)/console.sos: $(BUILD_DIR)/console.elf tools/mk_sos.py
-	python3 tools/mk_sos.py $< $@
+	python3 tools/mk_sos.py $< $@ --stack-pages=8
 $(BUILD_DIR)/filesystem.o: user/filesystem/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/file_service_protocol.hpp user/include/sosos/file_authorization.hpp kernel/include/sosos/ramfs_vfs.hpp kernel/include/sosos/vfs.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/ramfs.hpp kernel/include/sosos/fat32.hpp kernel/include/sosos/block_device.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -c $< -o $@
 $(BUILD_DIR)/filesystem.elf: $(BUILD_DIR)/filesystem.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o user/linker/x86_64.ld
