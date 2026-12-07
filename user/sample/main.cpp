@@ -251,6 +251,17 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!sosos::user::ipc_transfer(response_endpoint,init_pid,1U).ok())return desktop_failure("grant response endpoint to Init",24);
  diagnostic("SOSOS: PASS: Window Manager registered its session surface with Display and Input services\n");
  for(;;){
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
+  alignas(8) uint8_t client_packet[64U]{};
+  uint32_t client_sender_pid=0U;
+  const auto client_received=sosos::user::ipc_receive_from(client_requests,
+      client_packet,static_cast<uint32_t>(sizeof(client_packet)),
+      &client_sender_pid,0U);
+  if(client_received.ok()&&client_received.value>0&&
+     client_received.value<=static_cast<int64_t>(sizeof(client_packet)))
+   (void)wm_dispatcher.handle_request(client_sender_pid,client_packet,
+       static_cast<uint32_t>(client_received.value));
+#endif
   alignas(8) uint8_t packet[64U]{};
   uint32_t sender_pid=0U;
   const auto received=sosos::user::ipc_receive_from(response_endpoint,packet,
