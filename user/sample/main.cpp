@@ -104,8 +104,8 @@ bool load_editor_file(sosos::user::FileClient& files,char* output,
  if(output==nullptr||capacity<2U)return false;
  sosos::service::filesystem::InfoPayload info{};
  if(!files.stat("/NOTES.TXT",&info)||info.type!=2U)return false;
- uint32_t amount=info.size;
- if(amount>=capacity)amount=capacity-1U;
+ if(info.size>=capacity)return false;
+ const uint32_t amount=info.size;
  uint32_t handle=0U;
  if(!files.open("/NOTES.TXT",1U,&handle))return false;
  bool loaded=true;
@@ -123,26 +123,28 @@ bool load_editor_file(sosos::user::FileClient& files,char* output,
  output[amount]='\0';
  return true;
 }
-bool save_editor_file(sosos::user::FileClient& files,const char* text) noexcept {
- if(text==nullptr)return false;
- (void)files.remove("/NOTES.TXT");
- if(!files.create("/NOTES.TXT",1U))return false;
- uint32_t handle=0U;
- if(!files.open("/NOTES.TXT",2U,&handle))return false;
- uint32_t length=0U;while(length<64U&&text[length]!='\0')++length;
- bool written=true;
- for(uint32_t offset=0U;offset<length;){
-  uint32_t count=length-offset;
-  if(count>sosos::service::filesystem::kWriteChunkBytes)
-   count=sosos::service::filesystem::kWriteChunkBytes;
-  if(!files.write(handle,offset,reinterpret_cast<const uint8_t*>(text+offset),count)){
-   written=false;break;
-  }
-  offset+=count;
+bool save_editor_file(sosos::user::FileClient& files,const char* text,
+                       uint32_t filesystem_pid) noexcept {
+ if(text==nullptr||filesystem_pid<=1U)return false;
+ uint32_t length=0U;
+ while(length<8192U&&text[length]!='\0')++length;
+ if(length==0U||length>=8192U)return false;
+ const uint32_t pages=(length+4095U)/4096U;
+ const auto object=sosos::user::shared_create(pages);
+ if(!object.ok()||object.value==0)return false;
+ const uint64_t handle=static_cast<uint64_t>(object.value);
+ constexpr uint64_t save_base=64ULL*1024ULL*1024ULL*1024ULL+768ULL*1024ULL*1024ULL;
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|
+                                 sosos::vmm::kNoExecute;
+ if(!sosos::user::shared_map(handle,0U,save_base,permissions).ok()){
+  (void)sosos::user::shared_revoke(handle);return false;
  }
- const bool closed=files.close(handle);
- return written&&closed;
-}
+ auto* destination=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(save_base));
+ for(uint32_t i=0U;i<length;++i)destination[i]=static_cast<uint8_t>(text[i]);
+ const bool saved=files.replace_shared("/NOTES.TXT",length,handle,filesystem_pid);
+ const bool revoked=sosos::user::shared_revoke(handle).ok();
+ return saved&&revoked;
+ }
 void append_task_process(char* output,uint32_t capacity,uint32_t* used,
                          const char* label,uint32_t pid) noexcept {
  if(output==nullptr||used==nullptr||capacity==0U||*used>=capacity)return;
@@ -287,7 +289,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
     !receive_wm_control_reply(endpoint,wm_pid,request_id,
       static_cast<uint16_t>(sosos::wm::DispatcherOperation::SetTitle),&reply))return 71;
  ++request_id;
- char editor_text[64U]="Start typing...";
+ char editor_text[8192U]="Start typing...";
  char files_text[64U]="Filesystem access unavailable";
  char task_text[64U]="";
  char editor_status[64U]="TYPE TO EDIT; PRESS S TO SAVE";
@@ -414,7 +416,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
    }
   }else if(equal_text(mode,"editor")&&(key=='s'||key=='S')){
    const bool saved=fs_requests!=0U&&app_fs_responses!=0U&&
-      save_editor_file(file_client,editor_text);
+      save_editor_file(file_client,editor_text,fs_pid);
    constexpr char success[]="SAVED: /NOTES.TXT";
    constexpr char failure[]="SAVE FAILED";
    const char* status=saved?success:failure;
