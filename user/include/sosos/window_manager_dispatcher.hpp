@@ -3,6 +3,7 @@
 
 #include "sosos/window_manager_authority.hpp"
 #include "sosos/window_manager_runtime.hpp"
+#include "sosos/input_router.hpp"
 #include <stdint.h>
 
 namespace sosos::wm {
@@ -143,7 +144,7 @@ public:
         if (operation == static_cast<uint16_t>(DispatcherOperation::RegisterClient))
             return register_client(sender_pid, packet, packet_bytes, control);
         if (operation == static_cast<uint16_t>(DispatcherOperation::UnregisterClient))
-            return unregister_client(sender_pid, packet, packet_bytes, control);
+            return unregister_client(sender_pid, packet_bytes, control);
 
         DispatcherClient* client = find_client(sender_pid);
         if (client == nullptr ||
@@ -284,8 +285,8 @@ private:
         return false;
     }
 
-    bool unregister_client(uint32_t sender_pid, const void* packet,
-                           uint32_t packet_bytes, const ControlHeader& control) noexcept {
+    bool unregister_client(uint32_t sender_pid, uint32_t packet_bytes,
+                           const ControlHeader& control) noexcept {
         if (packet_bytes != sizeof(ControlHeader)) return false;
         DispatcherClient* client = find_client(sender_pid);
         const ClientRecord* record = authority_.client(sender_pid);
