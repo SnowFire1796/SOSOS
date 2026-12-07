@@ -1,7 +1,7 @@
 #include "sosos/shell_runtime.hpp"
 #include <cassert>
 #include <cstring>
-struct State { char last_path[128];char second_path[128];char last_text[64];char printed[128];uint32_t calls; };
+struct State { char last_path[128];char second_path[128];char last_text[64];char printed[256];uint32_t calls; };
 static bool remove_fn(void* c,const char* p) noexcept{auto& s=*static_cast<State*>(c);std::strcpy(s.last_path,p);++s.calls;return true;}
 static bool create_fn(void* c,const char* p) noexcept{auto& s=*static_cast<State*>(c);std::strcpy(s.last_path,p);++s.calls;return true;}
 static bool dir(void*,const char* p) noexcept{return std::strcmp(p,"/home")==0;}
