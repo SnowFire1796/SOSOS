@@ -117,6 +117,24 @@ def type_text(value):
             press(character)
         time.sleep(0.04)
 
+pointer_x, pointer_y = 160, 130
+def click_at(x, y):
+    global pointer_x, pointer_y
+    command("input-send-event", {"events": [
+        {"type": "rel", "data": {"axis": "x", "value": x - pointer_x}},
+        {"type": "rel", "data": {"axis": "y", "value": y - pointer_y}},
+    ]})
+    pointer_x, pointer_y = x, y
+    time.sleep(0.12)
+    command("input-send-event", {"events": [
+        {"type": "btn", "data": {"down": True, "button": "left"}},
+    ]})
+    time.sleep(0.08)
+    command("input-send-event", {"events": [
+        {"type": "btn", "data": {"down": False, "button": "left"}},
+    ]})
+    time.sleep(0.12)
+
 def wait_marker(marker, expected_count=1, timeout=90):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
