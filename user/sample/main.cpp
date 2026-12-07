@@ -75,6 +75,27 @@ bool receive_wm_control_reply(uint64_t endpoint,uint32_t wm_pid,
 bool send_wm_request(uint64_t endpoint,const void* request,uint32_t bytes) noexcept {
  return sosos::user::ipc_send_timed(endpoint,request,bytes,1000U).ok();
 }
+bool load_editor_file(sosos::user::FileClient& files,char* output,
+                       uint32_t capacity) noexcept {
+ if(output==nullptr||capacity<2U)return false;
+ sosos::service::filesystem::InfoPayload info{};
+ if(!files.stat("/NOTES.TXT",&info)||info.type!=2U)return false;
+ uint32_t handle=0U;if(!files.open("/NOTES.TXT",1U,&handle))return false;
+ uint32_t offset=0U;const uint32_t limit=info.size<capacity-1U?info.size:capacity-1U;
+ bool ok=true;
+ while(offset<limit){
+  uint32_t count=limit-offset;
+  if(count>sosos::service::filesystem::kReadChunkBytes)
+   count=sosos::service::filesystem::kReadChunkBytes;
+  uint32_t read=0U;
+  if(!files.read(handle,offset,reinterpret_cast<uint8_t*>(output+offset),count,&read)||
+     read==0U){ok=false;break;}
+  offset+=read;
+ }
+ const bool closed=files.close(handle);
+ if(!ok||!closed)return false;
+ output[offset]='\0';return true;
+}
 bool save_editor_file(sosos::user::FileClient& files,const char* text) noexcept {
  if(text==nullptr)return false;
  (void)files.remove("/NOTES.TXT");
@@ -227,6 +248,8 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  char task_text[64U]="";
  char editor_status[64U]="TYPE TO EDIT; PRESS S TO SAVE";
  sosos::user::FileClient file_client(fs_requests,fs_responses);
+ if(equal_text(mode,"editor")&&fs_requests!=0U&&fs_responses!=0U)
+  (void)load_editor_file(file_client,editor_text,sizeof(editor_text));
  uint32_t task_used=0U;
  if(equal_text(mode,"tasks")){
   append_task_process(task_text,sizeof(task_text),&task_used,"WM",wm_pid);
