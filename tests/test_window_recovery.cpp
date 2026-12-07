@@ -64,7 +64,7 @@ int main() {
 
     RecoveryJournal journal;
     if(!journal.capture(runtime.manager(),10U,700U)||journal.count()!=3U)return 6;
-    RecoveryStorage storage{&state,storage_read,storage_write};
+    RecoveryStorage storage{&state,storage_read,storage_write,nullptr};
     if(!journal.save_to_storage(storage)||state.image_length==0U)return 19;
     RecoveryJournal restored_from_disk;
     if(!restored_from_disk.load_from_storage(storage)||
