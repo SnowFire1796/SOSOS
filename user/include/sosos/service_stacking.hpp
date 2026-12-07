@@ -29,6 +29,15 @@ public:
         return true;
     }
 
+    bool raise(uint32_t key, uint32_t* order_out) noexcept {
+        Entry* entry = find(key);
+        if (entry == nullptr || order_out == nullptr ||
+            next_order_ > UINT32_MAX) return false;
+        entry->order = static_cast<uint32_t>(next_order_++);
+        *order_out = entry->order;
+        return true;
+    }
+
     bool release(uint32_t key) noexcept {
         Entry* entry = find(key);
         if (entry == nullptr) return false;
