@@ -232,7 +232,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       (header->operation==static_cast<uint16_t>(sosos::service::Operation::LoginResult)||
        header->operation==static_cast<uint16_t>(sosos::service::Operation::AccountCreateResult)||
        header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionResult))&&
-      received.value==static_cast<int64_t>(sizeof(sosos::desktop::LoginResult))){
+      received.value==static_cast<int64_t>(sizeof(sosos::desktop::LoginResult))&&sender_pid==init_pid){
     sosos::desktop::LoginResult result{};
     for(uint32_t i=0U;i<sizeof(result);++i)reinterpret_cast<uint8_t*>(&result)[i]=packet[i];
     if(header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionResult)&&session_pending){
@@ -260,16 +260,37 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      else{login_status=session_locked?"UNLOCK FAILED":(create_mode?"ACCOUNT SETUP FAILED":"LOGIN FAILED");password_length=0U;for(auto& byte:password)byte=0U;}
      (void)request_redraw();
     }
+   #ifdef SOSOS_WINDOW_MANAGER_IMAGE
+   }else if(received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))&&
+            sender_pid==input_pid){
+    sosos::input::RoutedEvent routed{};
+    for(uint32_t i=0U;i<sizeof(routed);++i)reinterpret_cast<uint8_t*>(&routed)[i]=packet[i];
+    (void)wm_dispatcher.handle_input(sender_pid,routed);
+   }else if(received.value==static_cast<int64_t>(sizeof(sosos::wm::ClientEvent))&&
+            sender_pid==client_id){
+    sosos::wm::ClientEvent event{};
+    for(uint32_t i=0U;i<sizeof(event);++i)reinterpret_cast<uint8_t*>(&event)[i]=packet[i];
+    if(event.window.slot==shell_window.slot&&
+       event.window.generation==shell_window.generation&&
+       event.kind==sosos::wm::ClientEventKind::Input&&
+       sosos::input::valid(event.input)&&
+       event.input.type==sosos::input::EventType::Key){
+#else
    }else if(received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))){
     sosos::input::RoutedEvent event{};
     for(uint32_t i=0U;i<sizeof(event);++i)reinterpret_cast<uint8_t*>(&event)[i]=packet[i];
     if(event.target_client==client_id&&sosos::input::valid(event.event)&&
        event.event.type==sosos::input::EventType::Key){
+#endif
      if(!keyboard_event_logged){
       diagnostic("SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application\n");
       keyboard_event_logged=true;
      }
+     #ifdef SOSOS_WINDOW_MANAGER_IMAGE
+     const uint8_t key=event.input.ascii;
+#else
      const uint8_t key=event.event.ascii;
+#endif
      bool shell_command_handled=false;
      if(key=='q'||key=='Q'){
       diagnostic("SOSOS: DEBUG: desktop client received q key; state=");
