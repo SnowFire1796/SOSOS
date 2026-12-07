@@ -28,8 +28,7 @@ void delay(uint32_t iterations) noexcept;
 constexpr uint8_t kSendRight=1U;
 constexpr uint8_t kReceiveRight=2U;
 struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;uint16_t service_id; };
-uint8_t sample_image[131072U];
-uint8_t desktop_app_image[131072U];
+uint8_t sample_image[65536U];
 uint32_t desktop_app_image_size=0U;
 constexpr uint32_t kDesktopAppCount=4U;
 int64_t g_desktop_app_handles[kDesktopAppCount]{};
@@ -254,7 +253,7 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
  (void)decimal(generation_text,session_generation);
  const char* arguments[6]={"desktop-app",mode,wm_text,endpoint_text,
     session_text,generation_text};
- const auto child=sosos::user::spawn_sos_suspended(desktop_app_image,
+ const auto child=sosos::user::spawn_sos_suspended(sample_image,
     desktop_app_image_size,arguments,6U,nullptr,0U);
  if(!child.ok())return false;
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
@@ -772,7 +771,7 @@ bool load_desktop_app_image(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
  sosos::service::filesystem::InfoPayload info{};
  if(!files.stat("/SAMPLE.SOS",&info)||info.type!=2U||
-    info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(desktop_app_image))
+    info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(sample_image))
   return false;
  uint32_t handle=0U;
  if(!files.open("/SAMPLE.SOS",1U,&handle))return false;
@@ -780,7 +779,7 @@ bool load_desktop_app_image(uint64_t requests,uint64_t responses) noexcept {
  while(offset<info.size){
   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;
   uint32_t count=0U;
-  if(!files.read(handle,offset,desktop_app_image+offset,amount,&count)||count!=amount){
+  if(!files.read(handle,offset,sample_image+offset,amount,&count)||count!=amount){
    loaded=false;break;
   }
   offset+=count;
@@ -1084,11 +1083,6 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: load dedicated Window Manager image from FAT32\n");return 62;
  }
  write_status("SOSOS: PASS: dedicated Window Manager image loaded from FAT32\n");
- if(!load_desktop_app_image(static_cast<uint64_t>(requests.value),
-     static_cast<uint64_t>(responses.value))){
-  write_status("SOSOS: FAIL: load independent desktop app image from FAT32\n");return 62;
- }
- write_status("SOSOS: PASS: independent Ring 3 desktop app image loaded from FAT32\n");
  if(!start_window_manager(&desktop_handle,&desktop_pid,sample_image,sample_image_size,
     static_cast<uint64_t>(manager.value),display.pid,input.pid,
     static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value),
@@ -1102,6 +1096,11 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: Init could not bind the trusted Window Manager identity\n");return 62;
  }
  write_status("SOSOS: PASS: Init bound the dedicated Window Manager PID as the exclusive authority\n");
+ if(!load_desktop_app_image(static_cast<uint64_t>(requests.value),
+     static_cast<uint64_t>(responses.value))){
+  write_status("SOSOS: FAIL: load independent desktop app image from FAT32\n");return 62;
+ }
+ write_status("SOSOS: PASS: independent Ring 3 desktop app image loaded from FAT32\n");
  write_status("SOSOS: PASS: Init launched dedicated Ring 3 Window Manager process\n");
  write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, font, and Window Manager services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
