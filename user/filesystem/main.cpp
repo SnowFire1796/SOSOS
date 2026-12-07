@@ -51,9 +51,12 @@ void forget_handle(uint32_t handle) noexcept {
  for(auto& owner:handle_owners)if(owner.handle==handle){owner={};return;}
 }
 bool require_path_permission(uint32_t pid,const char* path,bool write) noexcept {
- if(account_database_path(path))return has_permission(pid,kManageUsers);
- return has_permission(pid,write?kWriteFiles:kReadFiles);
-}
+  if(account_database_path(path))return has_permission(pid,kManageUsers);
+  if(write&&sosos::service::filesystem::is_protected_system_path(
+      path,sosos::service::filesystem::kCanonicalPathBytes))
+   return has_permission(pid,kManageUsers);
+  return has_permission(pid,write?kWriteFiles:kReadFiles);
+ }
 void reclaim_dead_handles(sosos::storage::Vfs& vfs) noexcept {
  for(auto& owner:handle_owners)if(owner.handle!=0U){
   const auto alive=sosos::user::process_alive(owner.process_id);
