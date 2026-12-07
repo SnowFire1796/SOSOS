@@ -124,7 +124,7 @@ public:
     }
 
     bool insert(const char* bytes, uint32_t length) noexcept {
-        if (bytes == nullptr || length == 0U || length_ + length >= kEditorCapacity ||
+        if (bytes == nullptr || length == 0U || length >= kEditorCapacity - length_ ||
             !valid_utf8(bytes, length)) return false;
         for (uint32_t i = 0U; i < length; ++i) text_[length_ + i] = bytes[i];
         length_ += length;
@@ -177,6 +177,7 @@ private:
         if (s == nullptr) return false;
         for (uint32_t i = 0U; i < n;) {
             const uint8_t c = static_cast<uint8_t>(s[i]);
+            if (c == 0U) return false;
             uint32_t extra = 0U;
             uint32_t value = 0U;
             if (c < 0x80U) { ++i; continue; }
