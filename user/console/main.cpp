@@ -23,7 +23,7 @@ uint64_t parse_handle(const char* text) noexcept {
  }
  return value;
 }
-struct Context { sosos::user::FileClient* files; };
+struct Context { sosos::user::FileClient* files;uint32_t filesystem_pid; };
 uint8_t executable_image[4096U];
 bool print_text(void*,const char* text) noexcept {
  if(text==nullptr)return false;
@@ -82,22 +82,25 @@ bool create_empty_file(void* context,const char* path) noexcept {
  return files.create(path,1U);
 }
 bool write_file(void* context,const char* path,const char* text) noexcept {
- auto& files=*static_cast<Context*>(context)->files;
- sosos::service::filesystem::InfoPayload info;
- if(files.stat(path,&info)){
-  if(info.type==static_cast<uint32_t>(sosos::storage::FileType::Directory))return false;
-  if(!files.remove(path))return false;
+ auto& state=*static_cast<Context*>(context);
+ if(path==nullptr||text==nullptr||state.filesystem_pid<=1U)return false;
+ uint32_t length=0U;while(length<8192U&&text[length]!='\0')++length;
+ if(length==0U||length>=8192U)return false;
+ const uint32_t pages=(length+4095U)/4096U;
+ const auto object=sosos::user::shared_create(pages);
+ if(!object.ok()||object.value==0)return false;
+ const uint64_t handle=static_cast<uint64_t>(object.value);
+ constexpr uint64_t save_base=64ULL*1024ULL*1024ULL*1024ULL+768ULL*1024ULL*1024ULL;
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|
+                                 sosos::vmm::kNoExecute;
+ if(!sosos::user::shared_map(handle,0U,save_base,permissions).ok()){
+  (void)sosos::user::shared_revoke(handle);return false;
  }
- if(!files.create(path,1U))return false;
- uint32_t handle=0U;if(!files.open(path,sosos::storage::WriteAccess,&handle))return false;
- uint32_t length=0U;while(text[length]!='\0')++length;
- uint32_t offset=0U;bool ok=true;
- while(offset<length){
-  uint32_t amount=length-offset;if(amount>12U)amount=12U;
-  if(!files.write(handle,offset,reinterpret_cast<const uint8_t*>(text+offset),amount)){ok=false;break;}
-  offset+=amount;
- }
- (void)files.close(handle);return ok;
+ auto* destination=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(save_base));
+ for(uint32_t i=0U;i<length;++i)destination[i]=static_cast<uint8_t>(text[i]);
+ const bool saved=state.files->replace_shared(path,length,handle,state.filesystem_pid);
+ const bool revoked=sosos::user::shared_revoke(handle).ok();
+ return saved&&revoked;
 }
 bool run_program(void* context,const char* path) noexcept {
  auto& files=*static_cast<Context*>(context)->files;
@@ -141,9 +144,11 @@ bool process_list(void*) noexcept {
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
- if(argc<5U){diagnostic("SOSOS: CONSOLE FAIL: argc\n");return 20;}
+ if(argc<8U){diagnostic("SOSOS: CONSOLE FAIL: argc\n");return 20;}
  const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]),responses=parse_handle(argv[3]),events=parse_handle(argv[4]);
- if(manager==0U||requests==0U||responses==0U||events==0U){diagnostic("SOSOS: CONSOLE FAIL: endpoint parse\n");return 21;}
+ const uint64_t filesystem_pid=parse_handle(argv[7]);
+ if(manager==0U||requests==0U||responses==0U||events==0U||
+    filesystem_pid<=1U||filesystem_pid>UINT32_MAX){diagnostic("SOSOS: CONSOLE FAIL: endpoint parse\n");return 21;}
  sosos::user_abi::BlockInfo storage_probe{};
  if(sosos::user::block_info(&storage_probe).value!=-2){
   diagnostic("SOSOS: FAIL: Console received undelegated storage access\n");return 46;
@@ -171,7 +176,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  static constexpr char started[]="SOSOS: PASS: Ring 3 console service started\n";
  if(!sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U)).ok())return 23;
  sosos::user::FileClient files(requests,responses);
- Context context{&files};
+ Context context{&files,static_cast<uint32_t>(filesystem_pid)};
  const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text,remove_path,create_empty_file};
  sosos::shell::Session session;
  for(uint32_t i=0U;i<sizeof(session.cwd);++i)session.cwd[i]='\0';
