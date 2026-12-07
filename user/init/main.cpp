@@ -234,7 +234,7 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
  }
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
  const sosos::user_abi::ProcessIdentity wm_identity{
-  1U,1U,(1U<<0U)|(1U<<1U)|sosos::user_abi::kIdentityPermissionViewProcesses,1U,{0U,0U,0U}};
+  1U,1U,(1U<<0U)|(1U<<1U)|(1U<<6U)|sosos::user_abi::kIdentityPermissionViewProcesses,1U,{0U,0U,0U}};
  const auto wm_identity_result=sosos::user::identity_set(static_cast<uint64_t>(child.value),&wm_identity);
  if(!wm_identity_result.ok()){
   write_status("SOSOS: FAIL: assign Window Manager process identity: ");write_number(wm_identity_result.value);
