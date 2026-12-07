@@ -18,8 +18,8 @@ enum class ControlOperation : uint16_t {
 };
 
 struct ControlHeader {
-    service::MessageHeader message;
     uint64_t session_id;
+    service::MessageHeader message;
     uint32_t session_generation;
 };
 struct CreateRequest {
