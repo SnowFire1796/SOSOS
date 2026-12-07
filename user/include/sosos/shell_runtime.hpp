@@ -187,6 +187,7 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
   return emit_line(session,ops,"help ls cd cat mkdir write run ps pwd echo rm rmdir touch cp/copy mv/move grep/findstr wc clear ver true false set unset env export source")?Error::None:Error::InvalidPath;
  case Builtin::Ps:
   if(command.argc!=1U||ops.process_list==nullptr)return Error::InvalidPath;
+  if(session->capture_output!=0U)return Error::UnsupportedOperator;
   return ops.process_list(ops.context)?Error::None:Error::NotFound;
  case Builtin::Pwd:
   if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
@@ -206,6 +207,7 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  }
  case Builtin::Ls:
   if(command.argc>2U||ops.list==nullptr)return Error::InvalidPath;
+  if(session->capture_output!=0U)return Error::UnsupportedOperator;
   if(command.argc==1U){uint32_t i=0U;while(i<kMaxPathBytes-1U&&session->cwd[i]!='\0'){path[i]=session->cwd[i];++i;}path[i]='\0';}
   else if(normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
   return ops.list(ops.context,path)?Error::None:Error::NotFound;
@@ -224,6 +226,7 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
    char contents[2049U]{};uint32_t length=0U;
    if(ops.read_text(ops.context,path,contents,sizeof(contents),&length)&&length<sizeof(contents))
     return emit_raw(session,ops,contents,length)?Error::None:Error::NotFound;
+   if(session->capture_output!=0U)return Error::ArgumentTooLong;
   }
   return ops.cat!=nullptr&&ops.cat(ops.context,path)?Error::None:Error::NotFound;
  }
