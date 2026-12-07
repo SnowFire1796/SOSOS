@@ -243,11 +243,45 @@ private:
             (r.state_flags & ~kStateFlags) != 0U ||
             (r.state_flags & (Minimized | Maximized)) == (Minimized | Maximized))
             return false;
-        bool terminated = false;
-        for (uint32_t i = 0U; i < kMaxTitleBytes; ++i) {
-            if (r.title[i] == '\0') { terminated = i != 0U; break; }
+        uint32_t title_length = 0U;
+        return valid_title(r.title, &title_length);
+    }
+
+    static bool valid_title(const char* title, uint32_t* length) noexcept {
+        if (title == nullptr || length == nullptr) return false;
+        uint32_t offset = 0U;
+        while (offset < kMaxTitleBytes && title[offset] != '\0') {
+            const uint8_t lead = static_cast<uint8_t>(title[offset]);
+            if (lead < 0x20U || lead == 0x7FU) return false;
+            uint32_t count = 0U, codepoint = 0U;
+            if (lead <= 0x7FU) { count = 1U; codepoint = lead; }
+            else if (lead >= 0xC2U && lead <= 0xDFU) {
+                count = 2U; codepoint = lead & 0x1FU;
+            } else if (lead >= 0xE0U && lead <= 0xEFU) {
+                count = 3U; codepoint = lead & 0x0FU;
+            } else if (lead >= 0xF0U && lead <= 0xF4U) {
+                count = 4U; codepoint = lead & 0x07U;
+            } else return false;
+            if (offset + count >= kMaxTitleBytes) return false;
+            for (uint32_t i = 1U; i < count; ++i) {
+                const uint8_t continuation = static_cast<uint8_t>(title[offset + i]);
+                if (continuation == 0U || (continuation & 0xC0U) != 0x80U)
+                    return false;
+                codepoint = (codepoint << 6U) | (continuation & 0x3FU);
+            }
+            if ((count == 2U && codepoint < 0x80U) ||
+                (count == 3U && codepoint < 0x800U) ||
+                (count == 4U && codepoint < 0x10000U) ||
+                (codepoint >= 0xD800U && codepoint <= 0xDFFFU) ||
+                codepoint > 0x10FFFFU ||
+                (codepoint >= 0x80U && codepoint <= 0x9FU) ||
+                codepoint == 0x2028U || codepoint == 0x2029U)
+                return false;
+            offset += count;
         }
-        return terminated;
+        if (offset == 0U || offset >= kMaxTitleBytes) return false;
+        *length = offset;
+        return true;
     }
 
     static void copy_title(char* out, const char* in) noexcept {
