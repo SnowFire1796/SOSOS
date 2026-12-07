@@ -1057,6 +1057,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto login_requests=sosos::user::endpoint_create();
  const auto requests=sosos::user::endpoint_create();
  const auto responses=sosos::user::endpoint_create();
+ const auto console_responses=sosos::user::endpoint_create();
  const auto events=sosos::user::endpoint_create();
  const auto display_requests=sosos::user::endpoint_create();
  const auto input_control=sosos::user::endpoint_create();
@@ -1067,7 +1068,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto init_self=sosos::user::process_self_id();
  if(!init_self.ok()||init_self.value<=0||init_self.value>UINT32_MAX){write_status("SOSOS: FAIL: Init PID lookup for WM authority\n");return 50;}
  const uint32_t init_pid=static_cast<uint32_t>(init_self.value);
- if(!manager.ok()||!login_requests.ok()||!requests.ok()||!responses.ok()||!events.ok()||
+ if(!manager.ok()||!login_requests.ok()||!requests.ok()||!responses.ok()||
+     !console_responses.ok()||!events.ok()||
     !display_requests.ok()||!input_control.ok()||!font_requests.ok()||
     !display_bind.ok()||!input_bind.ok()||!wm_clients.ok()){write_status("SOSOS: FAIL: Init endpoint allocation\n");return 50;}
  const uintptr_t fs_start=reinterpret_cast<uintptr_t>(sosos_filesystem_service_start);
@@ -1131,9 +1133,13 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   delay(100000U);
  }
  write_status("SOSOS: PASS: Ring 3 input service registered with keyboard capability and focus router\n");
+ if(!sosos::user::ipc_transfer(static_cast<uint64_t>(console_responses.value),
+     filesystem.pid,kSendRight).ok()){
+  write_status("SOSOS: FAIL: grant private Console response endpoint to FileSystem\n");return 50;
+ }
  while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
        "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),static_cast<uint64_t>(manager.value),
-       static_cast<uint64_t>(requests.value),kSendRight,0U,0U,&registry,
+       static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(console_responses.value),kReceiveRight,&registry,
        static_cast<uint64_t>(events.value),kReceiveRight,0U,0U,0U,filesystem.pid)){
   if(++console_restarts>=3U){write_status("SOSOS: FATAL: console service startup retry limit reached\n");for(;;)delay(10000U);}
   delay(100000U);
@@ -1297,6 +1303,16 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
     if(++fs_restarts>=3U){write_status("SOSOS: WARN: filesystem restart budget exhausted\n");for(;;)delay(10000U);}
     delay(100000U);
    }
+   bool console_response_granted=false;
+   for(uint32_t retry=0U;retry<3U&&!console_response_granted;++retry){
+    console_response_granted=sosos::user::ipc_transfer(
+      static_cast<uint64_t>(console_responses.value),filesystem.pid,kSendRight).ok();
+    if(!console_response_granted)delay(100000U);
+   }
+   if(!console_response_granted){
+    write_status("SOSOS: FATAL: could not grant Console response endpoint to restarted FileSystem\n");
+    for(;;)delay(10000U);
+   }
   }
   const auto input_live=sosos::user::process_status(static_cast<uint64_t>(input.handle),&exit_code);
   if(input_live.ok()&&input_live.value==1){
@@ -1323,7 +1339,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
    ++console_restarts;write_status("SOSOS: WARN: console service exited; restarting\n");
    while(!start_service(&console,sosos_console_service_start,static_cast<uint32_t>(console_end-console_start),
           "console","SERVICE=console",static_cast<uint16_t>(sosos::service::Service::Console),static_cast<uint64_t>(manager.value),
-          static_cast<uint64_t>(requests.value),kSendRight,0U,0U,&registry,static_cast<uint64_t>(events.value),kReceiveRight,0U,0U,0U,filesystem.pid)){
+          static_cast<uint64_t>(requests.value),kSendRight,static_cast<uint64_t>(console_responses.value),kReceiveRight,&registry,static_cast<uint64_t>(events.value),kReceiveRight,0U,0U,0U,filesystem.pid)){
     if(++console_restarts>=3U){write_status("SOSOS: WARN: console restart budget exhausted\n");for(;;)delay(10000U);}
     delay(100000U);
    }
