@@ -20,5 +20,17 @@ int main(){
  assert(std::strcmp(c.argv[1],"a\"b")==0);
  assert(sosos::shell::parse("unterminated '",&c)==Error::UnterminatedQuote);
  assert(sosos::shell::parse(nullptr,&c)==Error::Empty);
+ sosos::shell::Program program{};
+ assert(sosos::shell::parse_program("echo one; echo two",&program)==Error::None);
+ assert(program.count==2U&&program.commands[0].connector==sosos::shell::Connector::Always&&
+        program.commands[1].connector==sosos::shell::Connector::Always);
+ assert(sosos::shell::parse_program("false && echo no || echo yes",&program)==Error::None);
+ assert(program.count==3U&&program.commands[1].connector==sosos::shell::Connector::OnSuccess&&
+        program.commands[2].connector==sosos::shell::Connector::OnFailure);
+ assert(sosos::shell::parse_program("echo 'a;b'",&program)==Error::None&&program.count==1U);
+ assert(sosos::shell::parse_program("echo a\\;b",&program)==Error::None&&program.count==1U);
+ assert(sosos::shell::parse_program("echo a | cat",&program)==Error::UnsupportedOperator);
+ assert(sosos::shell::parse_program("echo a > file",&program)==Error::UnsupportedOperator);
+ assert(sosos::shell::parse_program("echo a &&",&program)==Error::Empty);
  return 0;
 }
