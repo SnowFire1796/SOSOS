@@ -62,14 +62,14 @@ inline bool emit_raw(Session* session,const Operations& ops,const char* bytes,ui
   char temporary[2049U]{};for(uint32_t i=0U;i<length;++i)temporary[i]=bytes[i];
   return ops.print!=nullptr&&ops.print(ops.context,temporary);
  }
- if(length>sizeof(session->output)-1U-session->output_size)return false;
+ if(session->output_size>=sizeof(session->output)||length>sizeof(session->output)-1U-session->output_size)return false;
  for(uint32_t i=0U;i<length;++i)session->output[session->output_size+i]=bytes[i];
- session->output_size+=length;session->output[session->output_size]='\\0';return true;
+ session->output_size+=length;session->output[session->output_size]='\0';return true;
 }
 inline bool emit_line(Session* session,const Operations& ops,const char* text) noexcept {
  if(session==nullptr||text==nullptr)return false;
  if(session->capture_output==0U)return ops.print!=nullptr&&ops.print(ops.context,text);
- uint32_t length=0U;while(text[length]!='\\0')++length;
+ uint32_t length=0U;while(text[length]!='\0')++length;
  return emit_raw(session,ops,text,length)&&emit_raw(session,ops,"\\n",1U);
 }
 inline bool valid_session(const Session& session) noexcept {
