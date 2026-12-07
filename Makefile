@@ -325,12 +325,12 @@ $(BUILD_DIR)/test-window-manager-ipc-backend: tests/test_window_manager_ipc_back
 test-window-manager-ipc-backend: $(BUILD_DIR)/test-window-manager-ipc-backend
 	$(BUILD_DIR)/test-window-manager-ipc-backend
 
-$(BUILD_DIR)/test-window-manager-dispatcher: tests/test_window_manager_dispatcher.cpp user/include/sosos/window_manager_dispatcher.hpp user/include/sosos/window_manager_runtime.hpp user/include/sosos/window_manager_authority.hpp user/include/sosos/window_manager.hpp user/include/sosos/input_protocol.hpp user/include/sosos/service_protocol.hpp kernel/include/sosos/user_abi.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/test-window-manager-dispatcher: tests/test_window_manager_dispatcher.cpp user/include/sosos/window_manager_dispatcher.hpp user/include/sosos/window_manager_runtime.hpp user/include/sosos/window_manager_authority.hpp user/include/sosos/window_manager.hpp user/include/sosos/input_protocol.hpp user/include/sosos/input_router.hpp user/include/sosos/service_protocol.hpp kernel/include/sosos/user_abi.hpp | $(BUILD_DIR)
 	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Ikernel/include -Iuser/include $< -o $@
 test-window-manager-dispatcher: $(BUILD_DIR)/test-window-manager-dispatcher
 	$(BUILD_DIR)/test-window-manager-dispatcher
 
-$(BUILD_DIR)/test-window-manager-runtime: tests/test_window_manager_runtime.cpp user/include/sosos/window_manager_runtime.hpp user/include/sosos/window_manager.hpp user/include/sosos/input_protocol.hpp | $(BUILD_DIR)
+$(BUILD_DIR)/test-window-manager-runtime: tests/test_window_manager_runtime.cpp user/include/sosos/window_manager_runtime.hpp user/include/sosos/window_manager.hpp user/include/sosos/input_protocol.hpp user/include/sosos/input_router.hpp | $(BUILD_DIR)
 	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include $< -o $@
 test-window-manager-runtime: $(BUILD_DIR)/test-window-manager-runtime
 	$(BUILD_DIR)/test-window-manager-runtime
