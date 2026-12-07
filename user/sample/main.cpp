@@ -65,7 +65,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  const auto input_delegation=sosos::user::ipc_transfer(input_control,init_pid,1U);
  if(display_delegation.value!=-2||input_delegation.value!=-2)
   return desktop_failure("WM endpoint capabilities were unexpectedly delegable",13);
- diagnostic("SOSOS: PASS: Window Manager Display/Input capabilities are non-delegable\\n");
+ diagnostic("SOSOS: PASS: Window Manager Display/Input capabilities are non-delegable\n");
  const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
   static_cast<uint16_t>(sosos::service::Service::WindowManager),
   static_cast<uint16_t>(sosos::service::Operation::Hello),0xD35U,0U,0};
@@ -404,7 +404,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   const auto input_send=sosos::user::ipc_send(input_endpoint,&input_probe,
    static_cast<uint32_t>(sizeof(input_probe)));
   if(display_send.value!=-2||input_send.value!=-2)return 6;
-  diagnostic("SOSOS: PASS: untrusted process denied Display/Input service endpoint sends\\n");
+  diagnostic("SOSOS: PASS: untrusted process denied Display/Input service endpoint sends\n");
   return 0;
  }
  if(argc==3U&&argv!=nullptr&&equal_text(argv[0],"shared-test")){
