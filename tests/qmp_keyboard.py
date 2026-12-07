@@ -65,7 +65,7 @@ def send_shell_line(value):
     for character in value:
         command("send-key", {"keys": [{"type": "qcode", "data": qcodes.get(character, character)}],
                              "hold-time": 120})
-        time.sleep(0.04)
+        time.sleep(0.16)
     command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 400})
 
 def wait_serial_count(marker, expected_count, timeout=30):
@@ -134,14 +134,15 @@ else:
 
 def press(key):
     command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 120})
-    time.sleep(0.04)
+    # Wait for the emulated key-up before pressing the next key.
+    time.sleep(0.16)
 
 def press_exclamation():
     command("send-key", {"keys": [
         {"type": "qcode", "data": "shift"},
         {"type": "qcode", "data": "1"},
     ], "hold-time": 120})
-    time.sleep(0.12)
+    time.sleep(0.16)
 
 def type_text(value):
     for character in value:
@@ -150,9 +151,9 @@ def type_text(value):
                 {"type": "qcode", "data": "shift"},
                 {"type": "qcode", "data": character.lower()},
             ], "hold-time": 120})
+            time.sleep(0.16)
         else:
             press(character)
-        time.sleep(0.04)
 
 pointer_x, pointer_y = 160, 130
 def click_at(x, y):
