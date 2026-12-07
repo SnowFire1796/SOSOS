@@ -157,6 +157,24 @@ int main() {
         state.last_event.kind != ClientEventKind::Input ||
         state.last_event.input.ascii != static_cast<uint8_t>('K')) return 11;
 
+    // The Input Service reports absolute pointer coordinates. The WM may
+    // start after earlier mouse movement, so it must not replay the delta
+    // against its own zero-initialized pointer position.
+    const input::InputEvent mouse_down{input::kEventVersion,
+        input::EventType::Mouse, 0U, 1U, 0U, -40, 330};
+    const input::RoutedEvent routed_mouse{10U, 100, 160, mouse_down};
+    if (!dispatcher.handle_input(11U, routed_mouse) ||
+        dispatcher.runtime().pointer_x() != 100 ||
+        dispatcher.runtime().pointer_y() != 160 ||
+        dispatcher.runtime().manager().focused().slot != created.window.slot ||
+        state.events != 2U || state.last_event.pointer_x != 100 ||
+        state.last_event.pointer_y != 160) return 24;
+    const input::InputEvent mouse_up{input::kEventVersion,
+        input::EventType::Mouse, 0U, 0U, 0U, 0, 0};
+    const input::RoutedEvent routed_release{10U, 100, 160, mouse_up};
+    if (!dispatcher.handle_input(11U, routed_release) ||
+        state.events != 3U) return 25;
+
     WindowRequest destroy{};
     initialize_control(destroy, static_cast<uint16_t>(DispatcherOperation::Destroy), 5U);
     destroy.window = created.window;
