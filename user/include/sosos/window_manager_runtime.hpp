@@ -3,6 +3,7 @@
 
 #include "sosos/window_manager.hpp"
 #include "sosos/input_protocol.hpp"
+#include "sosos/input_router.hpp"
 #include <stdint.h>
 
 namespace sosos::wm {
@@ -194,6 +195,24 @@ public:
         return false;
     }
 
+    // Input Service owns the authoritative pointer position. RoutedEvent
+    // carries that absolute position because a newly started WM may not have
+    // observed mouse deltas that occurred before its registration.
+    bool handle_routed_input(const sosos::input::RoutedEvent& routed) noexcept {
+        if (!initialized_ || !sosos::input::valid(routed.event) ||
+            routed.pointer_x < 0 || routed.pointer_y < 0 ||
+            static_cast<uint32_t>(routed.pointer_x) >= manager_.display_width() ||
+            static_cast<uint32_t>(routed.pointer_y) >= manager_.display_height())
+            return false;
+        pointer_x_ = routed.pointer_x;
+        pointer_y_ = routed.pointer_y;
+        if (routed.event.type == sosos::input::EventType::Key)
+            return dispatch_key(routed.event);
+        if (routed.event.type == sosos::input::EventType::Mouse)
+            return dispatch_mouse_at(routed.event);
+        return false;
+    }
+
     const Manager& manager() const noexcept { return manager_; }
     int32_t pointer_x() const noexcept { return pointer_x_; }
     int32_t pointer_y() const noexcept { return pointer_y_; }
@@ -266,6 +285,10 @@ private:
         const int32_t max_y = static_cast<int32_t>(manager_.display_height() - 1U);
         pointer_x_ = clamp_pointer(next_x, max_x);
         pointer_y_ = clamp_pointer(next_y, max_y);
+        return dispatch_mouse_at(event);
+    }
+
+    bool dispatch_mouse_at(const sosos::input::InputEvent& event) noexcept {
         const uint8_t pressed = static_cast<uint8_t>(event.buttons &
                                       static_cast<uint8_t>(~buttons_));
         buttons_ = event.buttons;
