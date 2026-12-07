@@ -132,7 +132,7 @@ public:
         if (!initialized_ || sender_pid <= 1U || packet == nullptr ||
             packet_bytes < sizeof(ControlHeader) || packet_bytes > 64U) return false;
         ControlHeader control{};
-        copy_bytes(&control, packet, sizeof(control));
+        copy_bytes(&control, packet, static_cast<uint32_t>(sizeof(control)));
         const uint16_t operation = control.message.operation;
         if (!valid_control_header(control, operation) ||
             control.session_id != session_id_ ||
@@ -159,7 +159,7 @@ public:
             operation == static_cast<uint16_t>(DispatcherOperation::Restore)) {
             if (packet_bytes != sizeof(WindowRequest)) return false;
             WindowRequest request{};
-            copy_bytes(&request, packet, sizeof(request));
+            copy_bytes(&request, packet, static_cast<uint32_t>(sizeof(request)));
             const auto op = static_cast<ControlOperation>(operation);
             if (!valid_window_request(request, op) ||
                 !owns_window(sender_pid, request.window)) return false;
@@ -169,7 +169,7 @@ public:
             operation == static_cast<uint16_t>(DispatcherOperation::Resize)) {
             if (packet_bytes != sizeof(GeometryRequest)) return false;
             GeometryRequest request{};
-            copy_bytes(&request, packet, sizeof(request));
+            copy_bytes(&request, packet, static_cast<uint32_t>(sizeof(request)));
             const auto op = static_cast<ControlOperation>(operation);
             if (!valid_geometry_request(request, op) ||
                 !owns_window(sender_pid, request.window)) return false;
@@ -183,7 +183,7 @@ public:
         if (operation == static_cast<uint16_t>(DispatcherOperation::SetTitle)) {
             if (packet_bytes != sizeof(TitleRequest)) return false;
             TitleRequest request{};
-            copy_bytes(&request, packet, sizeof(request));
+            copy_bytes(&request, packet, static_cast<uint32_t>(sizeof(request)));
             if (!valid_title_request(request) ||
                 !owns_window(sender_pid, request.window)) return false;
             return send_status(*client, control,
@@ -193,7 +193,7 @@ public:
             operation == static_cast<uint16_t>(DispatcherOperation::CloseReply)) {
             if (packet_bytes != sizeof(StateRequest)) return false;
             StateRequest request{};
-            copy_bytes(&request, packet, sizeof(request));
+            copy_bytes(&request, packet, static_cast<uint32_t>(sizeof(request)));
             if (!valid_state_request(request, operation) ||
                 !owns_window(sender_pid, request.window)) return false;
             bool changed = false;
@@ -263,7 +263,7 @@ private:
                          uint32_t packet_bytes, const ControlHeader& control) noexcept {
         if (packet_bytes != sizeof(ClientHello)) return false;
         ClientHello request{};
-        copy_bytes(&request, packet, sizeof(request));
+        copy_bytes(&request, packet, static_cast<uint32_t>(sizeof(request)));
         if (!valid_control_header(request.control,
                 static_cast<uint16_t>(DispatcherOperation::RegisterClient)) ||
             request.control.message.payload_bytes !=
@@ -303,7 +303,7 @@ private:
                        DispatcherClient& client) noexcept {
         if (packet_bytes != sizeof(CreateWindowRequest)) return false;
         CreateWindowRequest request{};
-        copy_bytes(&request, packet, sizeof(request));
+        copy_bytes(&request, packet, static_cast<uint32_t>(sizeof(request)));
         if (!valid_control_header(request.control,
                 static_cast<uint16_t>(DispatcherOperation::Create)) ||
             request.control.message.payload_bytes !=
