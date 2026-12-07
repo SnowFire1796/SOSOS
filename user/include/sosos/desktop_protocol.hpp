@@ -9,7 +9,7 @@ inline constexpr uint32_t kSurfaceStrideBytes=16U*1024U*1024U;
 inline constexpr uint64_t kClientSurfaceBase=64ULL*1024ULL*1024ULL*1024ULL+128ULL*1024ULL*1024ULL;
 inline constexpr uint64_t kClientSurfaceRegionBytes=static_cast<uint64_t>(kMaxClients)*kSurfaceStrideBytes;
 inline constexpr uint64_t kFontCacheBase=kClientSurfaceBase+kClientSurfaceRegionBytes;
-enum class DisplayOperation:uint16_t { Reserve=48U,Attach=49U,Detach=50U,Damage=51U,Move=52U,Cancel=53U };
+enum class DisplayOperation:uint16_t { Reserve=48U,Attach=49U,Detach=50U,Damage=51U,Move=52U,Cancel=53U,Raise=54U };
 enum class InputOperation:uint16_t { Register=64U,Unregister=65U };
 enum class AuthorityOperation:uint16_t { Bind=96U };
 struct WindowManagerBind {
