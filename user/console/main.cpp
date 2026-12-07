@@ -25,7 +25,9 @@ uint64_t parse_handle(const char* text) noexcept {
  return value;
 }
 struct Context { sosos::user::FileClient* files;uint32_t filesystem_pid; };
-uint8_t executable_image[4096U];
+constexpr uint64_t kRunImageBase=64ULL*1024ULL*1024ULL*1024ULL+832ULL*1024ULL*1024ULL;
+constexpr uint64_t kRunImagePermissions=sosos::vmm::kUser|sosos::vmm::kWritable|
+                                         sosos::vmm::kNoExecute;
 bool print_text(void*,const char* text) noexcept {
  if(text==nullptr)return false;
  if(text[0]=='C'&&text[1]=='L'&&text[2]=='E'&&text[3]=='A'&&text[4]=='R'&&text[5]=='\0')
@@ -107,24 +109,46 @@ bool run_program(void* context,const char* path) noexcept {
  auto& files=*static_cast<Context*>(context)->files;
  sosos::service::filesystem::InfoPayload info;
  if(!files.stat(path,&info)||info.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||
-    info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(executable_image)){
-  diagnostic("run: invalid executable or image exceeds 4096 bytes\n");return false;
+    info.size<sizeof(sosos::sos_image::Header)||info.size>sosos::sos_image::kMaxImageBytes){
+  diagnostic("run: invalid executable or image exceeds SOSOS v1 limits\n");return false;
  }
- uint32_t handle=0U;if(!files.open(path,sosos::storage::ReadAccess,&handle))return false;
+ const uint32_t pages=(info.size+4095U)/4096U;
+ const auto object=sosos::user::shared_create(pages);
+ if(!object.ok()||object.value==0){diagnostic("run: staging allocation failed\n");return false;}
+ const uint64_t image_handle=static_cast<uint64_t>(object.value);
+ if(!sosos::user::shared_map(image_handle,0U,kRunImageBase,kRunImagePermissions).ok()){
+  (void)sosos::user::shared_revoke(image_handle);
+  diagnostic("run: staging map failed\n");return false;
+ }
+ uint32_t handle=0U;
+ if(!files.open(path,sosos::storage::ReadAccess,&handle)){
+  (void)sosos::user::shared_revoke(image_handle);return false;
+ }
  uint32_t offset=0U;bool loaded=true;
  while(offset<info.size){
   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
-  if(!files.read(handle,offset,executable_image+offset,amount,&count)||count!=amount){loaded=false;break;}
+  auto* destination=reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(kRunImageBase+offset));
+  if(!files.read(handle,offset,destination,amount,&count)||count!=amount){loaded=false;break;}
   offset+=count;
  }
  const bool closed=files.close(handle);
- if(!loaded||!closed){diagnostic("run: executable read failed\n");return false;}
+ if(!loaded||!closed){
+  (void)sosos::user::shared_revoke(image_handle);
+  diagnostic("run: executable read failed\n");return false;
+ }
  const char* arguments[1U]={path};
- const auto child=sosos::user::spawn_sos(executable_image,info.size,arguments,1U,nullptr,0U);
- if(!child.ok()){diagnostic("run: process creation failed\n");return false;}
+ const void* image=reinterpret_cast<const void*>(static_cast<uintptr_t>(kRunImageBase));
+ const auto child=sosos::user::spawn_sos(image,info.size,arguments,1U,nullptr,0U);
+ if(!child.ok()){
+  (void)sosos::user::shared_revoke(image_handle);
+  diagnostic("run: process creation failed\n");return false;
+ }
  const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
  const auto status=sosos::user::reap_process(static_cast<uint64_t>(child.value));
- if(!waited.ok()||!status.ok()||status.value!=0){diagnostic("run: program exited with an error\n");return false;}
+ const bool revoked=sosos::user::shared_revoke(image_handle).ok();
+ if(!waited.ok()||!status.ok()||status.value!=0||!revoked){
+  diagnostic("run: program exited with an error or image cleanup failed\n");return false;
+ }
  return true;
 }
 bool process_list(void*) noexcept {
