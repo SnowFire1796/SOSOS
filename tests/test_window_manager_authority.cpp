@@ -40,6 +40,15 @@ int main() {
     create.min_height = 80U;
     create.window_flags = kCreationFlags;
     if (!valid_create_request(create)) return 24;
+    auto malformed = create;
+    malformed.control.message.service = static_cast<uint16_t>(service::Service::Display);
+    if (valid_create_request(malformed)) return 33;
+    malformed = create;
+    malformed.control.message.payload_bytes = 0xFFFFFFFFU;
+    if (valid_create_request(malformed)) return 34;
+    malformed = create;
+    malformed.control.message.request_id = 0U;
+    if (valid_create_request(malformed)) return 35;
     static_assert(sizeof(CreateRequest) <= 64U);
     static_assert(sizeof(WindowRequest) <= 64U);
     static_assert(sizeof(GeometryRequest) <= 64U);
