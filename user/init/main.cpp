@@ -708,14 +708,22 @@ bool load_window_manager_image(uint64_t requests,uint64_t responses) noexcept {
  sample_image_size=info.size;
  return true;
 }
-bool display_denial_smoke_test() noexcept {
- if(sample_image_size==0U)return false;
+bool display_denial_smoke_test(uint64_t display_endpoint,uint64_t input_endpoint) noexcept {
+ if(sample_image_size==0U||display_endpoint==0U||input_endpoint==0U)return false;
  const char* arguments[1U]={"display-denied"};
  const auto child=sosos::user::spawn_sos(sample_image,sample_image_size,arguments,1U,nullptr,0U);
  if(!child.ok())return false;
  const auto waited=sosos::user::wait_process(static_cast<uint64_t>(child.value));
  const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(child.value));
- return waited.ok()&&reaped.ok()&&reaped.value==0;
+ if(!waited.ok()||!reaped.ok()||reaped.value!=0)return false;
+ char display_text[24],input_text[24];
+ (void)decimal(display_text,display_endpoint);(void)decimal(input_text,input_endpoint);
+ const char* service_arguments[3U]={"service-denied",display_text,input_text};
+ const auto probe=sosos::user::spawn_sos(sample_image,sample_image_size,service_arguments,3U,nullptr,0U);
+ if(!probe.ok())return false;
+ const auto probe_waited=sosos::user::wait_process(static_cast<uint64_t>(probe.value));
+ const auto probe_reaped=sosos::user::reap_process(static_cast<uint64_t>(probe.value));
+ return probe_waited.ok()&&probe_reaped.ok()&&probe_reaped.value==0;
 }
 bool process_terminate_smoke_test() noexcept {
  if(sample_image_size==0U)return false;
@@ -922,7 +930,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   delay(100000U);
  }
  write_status("SOSOS: PASS: Ring 3 Display Service granted a supervised framebuffer presentation capability\n");
- if(!display_denial_smoke_test()){
+ if(!display_denial_smoke_test(static_cast<uint64_t>(display_requests.value),
+    static_cast<uint64_t>(input_control.value))){
   write_status("SOSOS: FAIL: untrusted process accessed or delegated display capability\n");return 61;
  }
  write_status("SOSOS: PASS: untrusted Ring 3 process denied display grant and presentation; display metadata remains public\n");
