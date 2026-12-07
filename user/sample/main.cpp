@@ -132,10 +132,14 @@ void append_task_process(char* output,uint32_t capacity,uint32_t* used,
 }
 bool render_independent_app(sosos::render::Surface& surface,const char* mode,
                             const char* editor_text,const char* files_text,
-                            const char* task_text,const char* editor_status) noexcept {
- if(!sosos::render::fill_rect(surface,{0,0,surface.width,surface.height},0xFF151D2CU)||
-    !sosos::render::fill_rect(surface,{0,0,surface.width,42U},0xFF263752U)||
-    !sosos::render::fill_rect(surface,{0,42U,surface.width,2U},0xFF7196F8U)||
+                            const char* task_text,const char* editor_status,
+                            bool light_theme) noexcept {
+ const uint32_t background=light_theme?0xFFF1F4F8U:0xFF151D2CU;
+ const uint32_t title_bar=light_theme?0xFFDCE5F0U:0xFF263752U;
+ const uint32_t accent=light_theme?0xFF4269B5U:0xFF7196F8U;
+ if(!sosos::render::fill_rect(surface,{0,0,surface.width,surface.height},background)||
+    !sosos::render::fill_rect(surface,{0,0,surface.width,42U},title_bar)||
+    !sosos::render::fill_rect(surface,{0,42U,surface.width,2U},accent)||
     !sosos::render::draw_text(surface,18,14,"SOSOS APPLICATION",0xFFFFFFFFU,2U)||
     !sosos::render::draw_text(surface,18,62,mode,0xFF9DB8FFU,2U))return false;
  if(equal_text(mode,"FILE MANAGER")){
@@ -145,10 +149,11 @@ bool render_independent_app(sosos::render::Surface& surface,const char* mode,
  }
  if(equal_text(mode,"SETTINGS")){
   return sosos::render::draw_text(surface,24,108,"DISPLAY       800 x 600",0xFFD8E1F2U)&&
-   sosos::render::draw_text(surface,24,142,"THEME         DARK",0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,142,light_theme?"THEME         LIGHT":"THEME         DARK",0xFFD8E1F2U)&&
    sosos::render::draw_text(surface,24,176,"INPUT         KEYBOARD + MOUSE",0xFFD8E1F2U)&&
    sosos::render::draw_text(surface,24,210,"LANGUAGE      ENGLISH",0xFFD8E1F2U)&&
-   sosos::render::draw_text(surface,24,250,"Q CLOSE",0xFF9AAAC4U);
+   sosos::render::draw_text(surface,24,242,"PRESS T TO TOGGLE THEME",0xFF9AAAC4U)&&
+   sosos::render::draw_text(surface,24,270,"Q CLOSE",0xFF9AAAC4U);
  }
  if(equal_text(mode,"TASK MANAGER")){
   return sosos::render::draw_text(surface,24,108,"PROCESS : PID + LIVE STATUS",0xFFFFFFFFU)&&
@@ -247,6 +252,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  char files_text[64U]="Filesystem access unavailable";
  char task_text[64U]="";
  char editor_status[64U]="TYPE TO EDIT; PRESS S TO SAVE";
+ bool light_theme=false;
  sosos::user::FileClient file_client(fs_requests,fs_responses);
  if(equal_text(mode,"editor")&&fs_requests!=0U&&fs_responses!=0U)
   (void)load_editor_file(file_client,editor_text,sizeof(editor_text));
@@ -274,7 +280,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  const char* app_mode=equal_text(mode,"files")?"FILE MANAGER":
       equal_text(mode,"settings")?"SETTINGS":
       equal_text(mode,"tasks")?"TASK MANAGER":"TEXT EDITOR";
- if(!render_independent_app(surface,app_mode,editor_text,files_text,task_text,editor_status))return 72;
+ if(!render_independent_app(surface,app_mode,editor_text,files_text,task_text,editor_status,light_theme))return 72;
  auto damage=[&]() noexcept -> bool {
   sosos::wm::WindowRequest request{};
   request.control.message={sosos::service::kProtocolVersion,
@@ -326,6 +332,10 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
       receive_wm_control_reply(endpoint,wm_pid,destroy.control.message.request_id,
        static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),&result))
     running=false;
+  }else if(equal_text(mode,"settings")&&(key=='t'||key=='T')){
+   light_theme=!light_theme;
+   if(render_independent_app(surface,"SETTINGS",editor_text,files_text,task_text,
+       editor_status,light_theme))(void)damage();
   }else if(equal_text(mode,"editor")&&(key=='s'||key=='S')){
    const bool saved=fs_requests!=0U&&fs_responses!=0U&&
       save_editor_file(file_client,editor_text);
@@ -334,7 +344,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
    const char* status=saved?success:failure;
    uint32_t i=0U;for(;i<sizeof(editor_status)&&status[i]!='\0';++i)editor_status[i]=status[i];
    editor_status[i]='\0';
-   if(render_independent_app(surface,"TEXT EDITOR",editor_text,files_text,task_text,editor_status))(void)damage();
+   if(render_independent_app(surface,"TEXT EDITOR",editor_text,files_text,task_text,editor_status,light_theme))(void)damage();
   }else if(equal_text(mode,"editor")&&key>=32U&&key<=126U){
    uint32_t length=0U;while(length+1U<sizeof(editor_text)&&editor_text[length]!='\0')++length;
    if(length+1U<sizeof(editor_text)){editor_text[length]=static_cast<char>(key);editor_text[length+1U]='\0';}
