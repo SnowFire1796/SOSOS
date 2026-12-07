@@ -207,7 +207,7 @@ press("1")
 press("slash")
 # The WM exposes each app titlebar outside the shell surface. Exercise editor
 # persistence, settings, and clean close of all four independent processes.
-click_at(120, 230)
+click_at(120, 460)  # exposed Text Editor strip below all overlapping windows
 # Count existing acknowledgements so a stale marker from an earlier key
 # cannot satisfy this interaction.
 damage_marker = "SOSOS: DEBUG: Text Editor input rendered and damage acknowledged"
@@ -235,7 +235,7 @@ wait_marker("SOSOS: PASS: Text Editor restored saved document from FileSystem")
 click_at(120, 230)
 press("q")
 wait_marker("SOSOS: PASS: independent Text Editor closed cleanly")
-click_at(200, 100)  # exposed Settings titlebar above the shell surface
+click_at(500, 100)  # exposed Settings titlebar, outside File Manager and shell
 time.sleep(0.25)
 press("t")
 wait_marker("SOSOS: DEBUG: Settings received t key", timeout=12)
