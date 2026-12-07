@@ -204,11 +204,14 @@ The command adapter maps a growing, deliberately bounded subset onto the existin
 | `cd` | change working directory |
 | `type` | display a file |
 | `md`, `mkdir` | create directory |
+| `copy` | copy a file to a new path |
+| `move` | copy a file then remove the source |
+| `del`, `erase`, `rd`, `rmdir` | remove a file/path (subject to FileSystem policy) |
 | `tasklist`, `ps` | process listing |
 | `start`, `run` | launch a SOS executable |
 | `help`, `?` | built-in help |
 
-STU currently exposes the existing `ls`, `cd`, `cat`, `mkdir`, `ps`, `run`, `write`, and `help` commands. The profile parser preserves argument text and rejects unknown verbs rather than silently interpreting them as another operation. Regression coverage is in `tests/test_terminal_profiles.cpp` (`make test-terminal-profiles`), included in `test-static`.
+STU currently exposes `ls`, `cd`, `cat`, `mkdir`, `cp`, `mv`, `rm`, `ps`, `run`, `write`, `touch`, and `help`. Both profiles use the same normalized VFS paths and capability-restricted FileSystem IPC; they do not emulate Windows drive letters. File copy is bounded and chunked through FileSystem IPC. Move is implemented as copy followed by source removal; if source removal fails, the destination copy is retained and the command reports failure rather than deleting the source bytes. The profile parser preserves argument text and rejects unknown verbs rather than silently interpreting them as another operation. Regression coverage is in `tests/test_terminal_profiles.cpp` (`make test-terminal-profiles`), included in `test-static`.
 
 **Compatibility boundary:** these are command-profile adapters, not complete Windows CMD or GNU Bash implementations. Windows drive-letter path semantics, environment variables, batch files, shell expansion, pipelines, redirection, job control, POSIX process semantics, terminal control sequences, and the full native command sets are not implemented. Both profiles currently execute through the same SOSOS user-space service APIs and VFS namespace. The names CSH and STU are SOSOS product names; no Microsoft or GNU source code is copied.
 
