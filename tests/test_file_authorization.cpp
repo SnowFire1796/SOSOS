@@ -20,6 +20,8 @@ int main() {
     assert(is_protected_system_path("//console.sos", kCanonicalPathBytes));
     assert(is_protected_system_path("/tmp/../WINMGR.SOS", kCanonicalPathBytes));
     assert(is_protected_system_path("/FILESYS.SOS/", kCanonicalPathBytes));
+    assert(is_protected_system_path("/WM1.JRN", kCanonicalPathBytes));
+    assert(is_protected_system_path("/tmp/../wm4.jrn", kCanonicalPathBytes));
     assert(!is_protected_system_path("/USER.SOS", kCanonicalPathBytes));
     assert(!is_protected_system_path("/BACKUP/INIT.SOS", kCanonicalPathBytes));
     assert(!is_account_database_path("", kCanonicalPathBytes));
