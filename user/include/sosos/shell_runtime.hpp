@@ -154,12 +154,13 @@ inline Error expand_variables(const char* input,const Session& session,char* out
 }
 inline Error execute(const char* line,Session* session,const Operations& ops) noexcept {
  if(session==nullptr||ops.context==nullptr||!valid_session(*session))return Error::InvalidPath;
- Command command;const Error parsed=parse(line,&command);if(parsed!=Error::None)return parsed;
+ char expanded[kMaxLine+1U]{};const Error expansion=expand_variables(line,*session,expanded,sizeof(expanded));if(expansion!=Error::None)return expansion;
+ Command command;const Error parsed=parse(expanded,&command);if(parsed!=Error::None)return parsed;
  const Builtin command_id=identify(command.argv[0]);char path[kMaxPathBytes];
  switch(command_id){
  case Builtin::Help:
   if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
-  return ops.print(ops.context,"help ls cd cat mkdir write run ps pwd echo rm rmdir touch clear ver true false")?Error::None:Error::InvalidPath;
+  return ops.print(ops.context,"help ls cd cat mkdir write run ps pwd echo rm rmdir touch clear ver true false set unset env export source")?Error::None:Error::InvalidPath;
  case Builtin::Ps:
   if(command.argc!=1U||ops.process_list==nullptr)return Error::InvalidPath;
   return ops.process_list(ops.context)?Error::None:Error::NotFound;
