@@ -75,6 +75,26 @@ bool receive_wm_control_reply(uint64_t endpoint,uint32_t wm_pid,
 bool send_wm_request(uint64_t endpoint,const void* request,uint32_t bytes) noexcept {
  return sosos::user::ipc_send_timed(endpoint,request,bytes,1000U).ok();
 }
+bool save_editor_file(sosos::user::FileClient& files,const char* text) noexcept {
+ if(text==nullptr)return false;
+ (void)files.remove("/NOTES.TXT");
+ if(!files.create("/NOTES.TXT",1U))return false;
+ uint32_t handle=0U;
+ if(!files.open("/NOTES.TXT",2U,&handle))return false;
+ uint32_t length=0U;while(length<64U&&text[length]!='\0')++length;
+ bool written=true;
+ for(uint32_t offset=0U;offset<length;){
+  uint32_t count=length-offset;
+  if(count>sosos::service::filesystem::kWriteChunkBytes)
+   count=sosos::service::filesystem::kWriteChunkBytes;
+  if(!files.write(handle,offset,reinterpret_cast<const uint8_t*>(text+offset),count)){
+   written=false;break;
+  }
+  offset+=count;
+ }
+ const bool closed=files.close(handle);
+ return written&&closed;
+}
 void append_task_process(char* output,uint32_t capacity,uint32_t* used,
                          const char* label,uint32_t pid) noexcept {
  if(output==nullptr||used==nullptr||capacity==0U||*used>=capacity)return;
@@ -91,7 +111,7 @@ void append_task_process(char* output,uint32_t capacity,uint32_t* used,
 }
 bool render_independent_app(sosos::render::Surface& surface,const char* mode,
                             const char* editor_text,const char* files_text,
-                            const char* task_text) noexcept {
+                            const char* task_text,const char* editor_status) noexcept {
  if(!sosos::render::fill_rect(surface,{0,0,surface.width,surface.height},0xFF151D2CU)||
     !sosos::render::fill_rect(surface,{0,0,surface.width,42U},0xFF263752U)||
     !sosos::render::fill_rect(surface,{0,42U,surface.width,2U},0xFF7196F8U)||
@@ -118,7 +138,7 @@ bool render_independent_app(sosos::render::Surface& surface,const char* mode,
  if(equal_text(mode,"TEXT EDITOR")){
   return sosos::render::draw_text(surface,24,108,"UNTITLED.TXT",0xFFFFFFFFU)&&
    sosos::render::draw_text(surface,24,146,editor_text,0xFFD8E1F2U)&&
-   sosos::render::draw_text(surface,24,220,"TYPE TO EDIT   BACKSPACE DELETE",0xFF9AAAC4U)&&
+   sosos::render::draw_text(surface,24,220,editor_status,0xFF9AAAC4U)&&
    sosos::render::draw_text(surface,24,250,"Q CLOSE",0xFF9AAAC4U);
  }
  return false;
@@ -205,6 +225,8 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  char editor_text[64U]="Start typing...";
  char files_text[64U]="Filesystem access unavailable";
  char task_text[64U]="";
+ char editor_status[64U]="TYPE TO EDIT; PRESS S TO SAVE";
+ sosos::user::FileClient file_client(fs_requests,fs_responses);
  uint32_t task_used=0U;
  if(equal_text(mode,"tasks")){
   append_task_process(task_text,sizeof(task_text),&task_used,"WM",wm_pid);
@@ -213,7 +235,6 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   append_task_process(task_text,sizeof(task_text),&task_used,"SET",settings_pid);
  }
  if(equal_text(mode,"files")&&fs_requests!=0U&&fs_responses!=0U&&fs_pid>1U){
-  sosos::user::FileClient files(fs_requests,fs_responses);
   uint32_t used=0U;
   for(uint32_t index=0U;index<4U;++index){
    sosos::service::filesystem::InfoPayload entry{};
@@ -230,7 +251,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  const char* app_mode=equal_text(mode,"files")?"FILE MANAGER":
       equal_text(mode,"settings")?"SETTINGS":
       equal_text(mode,"tasks")?"TASK MANAGER":"TEXT EDITOR";
- if(!render_independent_app(surface,app_mode,editor_text,files_text,task_text))return 72;
+ if(!render_independent_app(surface,app_mode,editor_text,files_text,task_text,editor_status))return 72;
  auto damage=[&]() noexcept -> bool {
   sosos::wm::WindowRequest request{};
   request.control.message={sosos::service::kProtocolVersion,
@@ -282,10 +303,19 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
       receive_wm_control_reply(endpoint,wm_pid,destroy.control.message.request_id,
        static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),&result))
     running=false;
+  }else if(equal_text(mode,"editor")&&(key=='s'||key=='S')){
+   const bool saved=fs_requests!=0U&&fs_responses!=0U&&
+      save_editor_file(file_client,editor_text);
+   constexpr char success[]="SAVED: /NOTES.TXT";
+   constexpr char failure[]="SAVE FAILED";
+   const char* status=saved?success:failure;
+   uint32_t i=0U;for(;i<sizeof(editor_status)&&status[i]!='\0';++i)editor_status[i]=status[i];
+   editor_status[i]='\0';
+   if(render_independent_app(surface,"TEXT EDITOR",editor_text,files_text,task_text,editor_status))(void)damage();
   }else if(equal_text(mode,"editor")&&key>=32U&&key<=126U){
    uint32_t length=0U;while(length+1U<sizeof(editor_text)&&editor_text[length]!='\0')++length;
    if(length+1U<sizeof(editor_text)){editor_text[length]=static_cast<char>(key);editor_text[length+1U]='\0';}
-   if(render_independent_app(surface,"TEXT EDITOR",editor_text,files_text,task_text))(void)damage();
+   if(render_independent_app(surface,"TEXT EDITOR",editor_text,files_text,task_text,editor_status))(void)damage();
   }
   (void)sosos::user::yield();
  }
