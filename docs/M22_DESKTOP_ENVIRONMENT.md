@@ -320,7 +320,7 @@ The shared shell runtime routes `rm`, `rmdir`, and `touch` through the FileSyste
 
 The shared shell runtime now supports session variables through \`set\`, \`unset\`, \`env\`/\`export\`, expansion using \`$NAME\`, \`\${NAME}\`, and \`%NAME%\` (single-quoted text is not expanded), plus \`source\`/\`.\` for bounded scripts read through FileSystem IPC. Script execution is capped at 2 KiB per file, 127 characters per line, and four nested source levels.
 
-This remains a practical SOSOS shell subset, not full Microsoft CMD or GNU Bash compatibility. Pipelines, input/output redirection, globbing, command substitution, loops/functions, job control, process groups, terminal control sequences, and many native built-ins are not implemented. The profile names are compatibility-inspired vocabularies, not claims of complete behavioral equivalence.
+The runtime also exposes `cp`/`copy` and `mv`/`move`; these are implemented through bounded, chunked FileSystem IPC rather than direct block access. This remains a practical SOSOS shell subset, not full Microsoft CMD or GNU Bash compatibility. Pipelines, input/output redirection, globbing, command substitution, loops/functions, job control, process groups, terminal control sequences, batch-file semantics, and many native built-ins are not implemented. The profile names are compatibility-inspired vocabularies, not claims of complete behavioral equivalence.
 
 ## Persistent recovery image codec (incremental)
 
@@ -336,13 +336,18 @@ Host coverage in `tests/test_window_recovery.cpp` exercises round-trip
 persistence through a fake storage provider, corruption detection, truncation,
 and preservation of the prior journal after failed loads.
 
-**Remaining boundary:** basic automatic app-process restart and last-saved
-Text Editor document reload are integrated and exercised in QEMU. This codec is
-not yet connected to Init/Supervisor for durable window-state checkpoints or
-surface resolution after restart, and no atomic FileSystem journal transaction
-exists yet. Unsaved editor contents and window placement/state therefore remain
-unrecovered. CRC-32 detects accidental corruption; it is not an authenticity
-mechanism.
+**Runtime integration:** the production Window Manager selects a separate journal
+file for each registered desktop application and reads/writes it through its
+private FileSystem IPC endpoint. Checkpoints are persisted with the FileSystem
+`ReplaceShared` operation on window creation, geometry/state transitions, and
+before dead-client teardown. On application restart, the WM loads the journal,
+allocates a fresh compositor surface, and restores the last checkpointed window
+state; clean unregister clears that application's journal. The four journal
+files are protected system files. Host tests create a fresh Dispatcher over the
+same backing store and restore a moved window; the QEMU scenario forces an
+abnormal Text Editor exit and checks both durable checkpoint persistence and
+successful restoration. A physical power-loss test is not claimed. CRC-32
+detects accidental corruption; it is not an authenticity mechanism.
 
 ## Routed pointer synchronization and initial window placement
 
