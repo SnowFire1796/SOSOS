@@ -25,6 +25,7 @@ namespace {
 void write_status(const char* text) noexcept;
 void write_number(int64_t value) noexcept;
 void delay(uint32_t iterations) noexcept;
+bool equal_text(const char* left,const char* right) noexcept;
 constexpr uint8_t kSendRight=1U;
 constexpr uint8_t kReceiveRight=2U;
 struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;uint16_t service_id; };
