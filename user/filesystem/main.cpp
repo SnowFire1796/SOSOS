@@ -173,7 +173,13 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   const auto operation=static_cast<sosos::service::Operation>(header->operation);
   if(sender_pid==0U)continue;
   uint64_t reply_endpoint=responses;
-  if(header->payload_bytes>=sizeof(sosos::service::filesystem::RequestRouting)){
+  if(operation==sosos::service::Operation::ReplaceShared){
+   if(header->payload_bytes!=sizeof(sosos::service::filesystem::ReplaceSharedRequest)-sizeof(*header))continue;
+   const auto* replacement=reinterpret_cast<const sosos::service::filesystem::ReplaceSharedRequest*>(buffer);
+   reply_endpoint=static_cast<uint64_t>(replacement->response_endpoint_low)|
+    (static_cast<uint64_t>(replacement->response_endpoint_high)<<32U);
+   if(reply_endpoint==0U)continue;
+  }else if(header->payload_bytes>=sizeof(sosos::service::filesystem::RequestRouting)){
    sosos::service::filesystem::RequestRouting routing{};
    for(uint32_t i=0U;i<sizeof(routing);++i)
     reinterpret_cast<uint8_t*>(&routing)[i]=buffer[sizeof(*header)+i];
@@ -197,7 +203,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    status=vfs.create(path,request->type)?0:-1;break;
   }
   case sosos::service::Operation::Remove:{
-   if(header->payload_bytes!=36U)break;
+   if(header->payload_bytes!=sizeof(sosos::service::filesystem::ReplaceSharedRequest)-sizeof(*header))break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::PathRequest*>(buffer);
    char path[24U];if(!copy_path(path,request->path,sizeof(request->path))||
       !require_path_permission(sender_pid,path,true))break;
@@ -266,8 +272,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    if(header->payload_bytes!=36U)break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::ReplaceSharedRequest*>(buffer);
    char path[24U];
-   if(!copy_path(path,request->path,sizeof(request->path))||!account_database_path(path)||
-      !has_permission(sender_pid,kManageUsers)||request->shared_handle==0U||
+   if(!copy_path(path,request->path,sizeof(request->path))||!require_path_permission(sender_pid,path,true)||
+      false||request->shared_handle==0U||
       request->bytes==0U||request->bytes>8192U)break;
    sosos::user_abi::SharedInfo shared{};
    const uint32_t required_pages=(request->bytes+4095U)/4096U;
