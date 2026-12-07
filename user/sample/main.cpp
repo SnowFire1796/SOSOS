@@ -99,6 +99,30 @@ bool receive_wm_control_reply(uint64_t endpoint,uint32_t wm_pid,
 bool send_wm_request(uint64_t endpoint,const void* request,uint32_t bytes) noexcept {
  return sosos::user::ipc_send_timed(endpoint,request,bytes,1000U).ok();
 }
+bool load_editor_file(sosos::user::FileClient& files,char* output,
+                       uint32_t capacity) noexcept {
+ if(output==nullptr||capacity<2U)return false;
+ sosos::service::filesystem::InfoPayload info{};
+ if(!files.stat("/NOTES.TXT",&info)||info.type!=1U)return false;
+ uint32_t amount=info.size;
+ if(amount>=capacity)amount=capacity-1U;
+ uint32_t handle=0U;
+ if(!files.open("/NOTES.TXT",1U,&handle))return false;
+ bool loaded=true;
+ for(uint32_t offset=0U;offset<amount;){
+  uint32_t count=amount-offset;
+  if(count>sosos::service::filesystem::kReadChunkBytes)
+   count=sosos::service::filesystem::kReadChunkBytes;
+  uint32_t read=0U;
+  if(!files.read(handle,offset,reinterpret_cast<uint8_t*>(output+offset),count,&read)||
+     read!=count){loaded=false;break;}
+  offset+=read;
+ }
+ const bool closed=files.close(handle);
+ if(!loaded||!closed)return false;
+ output[amount]='\0';
+ return true;
+}
 bool save_editor_file(sosos::user::FileClient& files,const char* text) noexcept {
  if(text==nullptr)return false;
  (void)files.remove("/NOTES.TXT");
@@ -269,6 +293,12 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  char editor_status[64U]="TYPE TO EDIT; PRESS S TO SAVE";
  bool light_theme=false;
  sosos::user::FileClient file_client(fs_requests,fs_responses);
+ if(equal_text(mode,"editor")&&fs_requests!=0U&&fs_responses!=0U&&
+    load_editor_file(file_client,editor_text,sizeof(editor_text))){
+  constexpr char restored[]="RESTORED: /NOTES.TXT";
+  for(uint32_t i=0U;i<sizeof(restored);++i)editor_status[i]=restored[i];
+  diagnostic("SOSOS: PASS: Text Editor restored saved document from FileSystem\n");
+ }
  uint32_t task_used=0U;
  if(equal_text(mode,"tasks")){
   append_task_process(task_text,sizeof(task_text),&task_used,"WM",wm_pid);
@@ -339,6 +369,10 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   if(event.kind!=sosos::wm::ClientEventKind::Input||
      !sosos::input::valid(event.input)||event.input.type!=sosos::input::EventType::Key)continue;
   const uint8_t key=event.input.ascii;
+  if(equal_text(mode,"editor")&&key=='!'){
+   diagnostic("SOSOS: TEST: Text Editor abnormal-exit injection\n");
+   return 99;
+  }
   if(key=='q'||key=='Q'){
    sosos::wm::WindowRequest destroy{};
    destroy.control.message={sosos::service::kProtocolVersion,
