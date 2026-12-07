@@ -306,7 +306,8 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
  (void)decimal(session_text,session_id);
  (void)decimal(generation_text,session_generation);
  (void)decimal(fs_requests_text,fs_requests);
- (void)decimal(fs_responses_text,fs_responses);
+ (void)decimal(fs_responses_text,0U); // Apps create and grant private FileSystem reply endpoints.
+ (void)fs_responses;
  (void)decimal(fs_pid_text,fs_pid);
  (void)decimal(files_pid_text,files_pid);(void)decimal(settings_pid_text,settings_pid);
  uint32_t fs_tuple_index=0U;
