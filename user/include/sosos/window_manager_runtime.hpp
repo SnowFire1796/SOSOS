@@ -302,9 +302,12 @@ private:
             const Window* window = manager_.get(hit);
             // Any click on a managed window, including its titlebar and
             // chrome controls, must promote it before pointer capture.
-            if (window == nullptr || !manager_.focus(hit) ||
-                !manager_.pointer_down(pointer_x_, pointer_y_))
-                return false;
+            if (window == nullptr || !manager_.focus(hit)) return false;
+            if (region == HitRegion::MinimizeButton)
+                return minimize(window->owner_pid, hit);
+            if (region == HitRegion::MaximizeButton)
+                return maximize(window->owner_pid, hit);
+            if (!manager_.pointer_down(pointer_x_, pointer_y_)) return false;
             const bool movable_title = region == HitRegion::TitleBar &&
                                        (window->flags & Movable) != 0U;
             const bool resizable_edge =
