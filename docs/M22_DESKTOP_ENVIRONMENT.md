@@ -13,7 +13,7 @@ Replace the current single-surface desktop landing screen with a real, independe
 - The desktop protocol already supports Display Reserve/Attach/Move/Damage/Detach and Input Register/Unregister.
 - The Font Service provides a bounded glyph cache; Unicode text code includes UTF-8 decoding, Arabic presentation shaping, grapheme handling, and a bounded Unicode bidirectional implementation.
 - The UI runtime provides a bounded widget tree, hit testing, focus navigation, and accessibility event records.
-- Init supervises the system services and launches the current desktop client after boot. The current client is still a small login/session demonstration, not a window manager or full shell.
+- Init supervises the system services and launches the current desktop session process after boot. That process currently hosts the login/shell surface and is temporarily designated as the Window Manager authority host; it is not yet a separately executable WM service or a full multi-window shell.
 
 ## Architecture target
 
@@ -231,11 +231,23 @@ client PID spoofing, duplicate registration, quota enforcement, stale client cle
 malformed requests, and authority revocation.
 
 **Integration boundary:** this is the authorization policy and wire contract, not yet
-the production Window Manager service. The current Init process does not yet spawn a
-dedicated WM binary, transfer a WM-only control endpoint, or route live Display/Input
-operations through this policy. The existing single-client login desktop remains the
-boot-time UI. Independent application windows and end-to-end crash recovery therefore
-remain unfinished until that service wiring and QEMU interaction tests are implemented.
+the production Window Manager service. Init now creates separate bind-only IPC endpoints for Display and Input, transfers
+only their receive rights to those services, and sends a one-time authority binding that
+contains the desktop-session process PID and session generation. Both services verify
+the kernel-reported Init sender during binding and reject subsequent control requests
+unless the sender PID matches the bound Window Manager authority. The current desktop
+session process announces itself as service ID 11 and is registered in Init's service
+registry; Init rebinds the authority when either service is restarted. A host test covers
+malformed bindings, wrong service/session data, invalid manager IDs, and forged binder
+PIDs.
+
+**Remaining architectural gap:** the bound authority host is still the existing desktop
+session process, not a separately executable WM service. It owns the single login/shell
+surface and directly uses the service endpoints. The host-tested
+window_manager_authority.hpp policy is not yet the live dispatcher for a multi-window
+control protocol, and independent applications cannot register windows through it.
+This is a first production sender-authentication boundary, not completion of the
+dedicated WM process, multi-window desktop, or automatic crash recovery.
 
 
 ## Application-core prototypes (not yet independent processes)
@@ -252,7 +264,7 @@ These are application logic components only. They are not yet standalone Ring 3 
 
 The WM control envelope carries the generic service header first, followed by session ID and generation, and is packed to keep the full control header at 32 bytes. This keeps current create/title/window requests within the existing 64-byte IPC transport. Header validation is shared with the generic service protocol; malformed service IDs, operation IDs, request IDs, payload lengths, and session metadata are rejected. The authority model also prevents unregistering clients while they still own windows and authenticates process-exit cleanup as a WM-originated action.
 
-This is still a host-side authority policy and wire-format foundation. It is not a running Window Manager server until Init starts it with dedicated capabilities and the Display/Input request paths validate its sender identity.
+The host-side authority policy remains a separate future control dispatcher. The current production path now has Init-issued capability binding and PID enforcement at the Display/Input request boundaries, but the authenticated authority host is still the desktop session process rather than a standalone WM executable.
 
 
 ## Window crash-recovery journal prototype
