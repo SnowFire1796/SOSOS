@@ -60,6 +60,38 @@ for attempt in range(3):
 if not help_seen:
     raise SystemExit("FAIL: USB keyboard Enter did not execute the help command after retries")
 
+def send_shell_line(value):
+    qcodes = {"/": "slash", ".": "dot"}
+    for character in value:
+        command("send-key", {"keys": [{"type": "qcode", "data": qcodes.get(character, character)}],
+                             "hold-time": 120})
+        time.sleep(0.04)
+    command("send-key", {"keys": [{"type": "qcode", "data": "ret"}], "hold-time": 400})
+
+def wait_serial_count(marker, expected_count, timeout=30):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+            if stream.read().count(marker) >= expected_count:
+                return
+        time.sleep(0.05)
+    raise SystemExit(f"FAIL: shell integration marker not reached: {marker}")
+
+# Exercise a real >4 KiB executable through STU and the CMD start alias.
+run_marker = "SOSOS: PASS: disk-loaded sample application executed"
+with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+    run_count = stream.read().count(run_marker)
+send_shell_line("run /sample.sos")
+wait_serial_count(run_marker, run_count + 1)
+send_shell_line("cmd")
+wait_serial_count("Switched to Command Shell (CSH)", 1)
+with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+    run_count = stream.read().count(run_marker)
+send_shell_line("start /sample.sos")
+wait_serial_count(run_marker, run_count + 1)
+send_shell_line("sh")
+wait_serial_count("Switched to SOSOS Terminal Utility (STU)", 1)
+
 command("input-send-event", {"events": [
     {"type": "rel", "data": {"axis": "x", "value": 100}},
     {"type": "rel", "data": {"axis": "y", "value": 80}},
