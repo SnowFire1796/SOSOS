@@ -332,7 +332,14 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     (void)server.destroy(sender,handle);(void)stacking.release(request.slot+1U);slot={};(void)redraw();
     (void)reply(request.response_endpoint,header->operation,header->request_id,-4,request.slot,0U);continue;
    }
-   (void)reply(request.response_endpoint,header->operation,header->request_id,0,request.slot,slot.mapping_base);
+   if(!reply(request.response_endpoint,header->operation,header->request_id,0,request.slot,slot.mapping_base)){
+    // Never leave an attached surface behind when its owner cannot receive
+    // the Attach acknowledgement; the WM will roll back its shared object.
+    (void)server.destroy(sender,handle);
+    (void)stacking.release(request.slot+1U);
+    slot={};
+    (void)redraw();
+   }
    continue;
   }
   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Move)&&
@@ -353,22 +360,27 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
       header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Cancel))&&
      received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayControl))){
    sosos::desktop::DisplayControl request{};for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
-   const bool slot_owned=request.slot<sosos::desktop::kMaxClients&&
-    slots[request.slot].reserved&&slots[request.slot].owner_pid==sender;
+   const bool slot_index_valid=request.slot<sosos::desktop::kMaxClients;
+   const bool slot_owned=slot_index_valid&&slots[request.slot].reserved&&
+    slots[request.slot].owner_pid==sender;
+   const bool slot_empty=slot_index_valid&&!slots[request.slot].reserved;
    const bool attached=slot_owned&&slots[request.slot].attached;
    const bool unattached=slot_owned&&!slots[request.slot].attached;
    bool done=false;
    if(attached&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage))
     done=server.damage(sender,slots[request.slot].surface,{0,0,slots[request.slot].width,slots[request.slot].height})&&redraw();
-   if(attached&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)){
-    done=server.destroy(sender,slots[request.slot].surface);
-    if(done){(void)stacking.release(request.slot+1U);slots[request.slot]={};}
-    done=done&&redraw();
+   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)){
+    if(attached){
+     done=server.destroy(sender,slots[request.slot].surface);
+     if(done){(void)stacking.release(request.slot+1U);slots[request.slot]={};}
+     if(done)(void)redraw();
+    }else if(slot_empty)done=true;
    }
    // A failed Attach can leave a reservation without a compositor surface.
    // Only its owner (the authenticated WM) may cancel that exact reservation.
-   if(unattached&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Cancel)){
-    slots[request.slot]={};done=true;
+   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Cancel)){
+    if(unattached){slots[request.slot]={};done=true;}
+    else if(slot_empty)done=true;
    }
    (void)reply(request.response_endpoint,header->operation,header->request_id,done?0:-1,request.slot,0U);
   }
