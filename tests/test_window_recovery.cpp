@@ -1,7 +1,24 @@
 #include "sosos/window_recovery.hpp"
 
 namespace {
-struct State { uint32_t removed=0U, released=0U; bool fail_apply=false; };
+struct State {
+    uint32_t removed=0U, released=0U;
+    bool fail_apply=false;
+    uint8_t image[sosos::wm::RecoveryJournal::kImageCapacity]{};
+    uint32_t image_length=0U;
+};
+bool storage_read(void* p,uint8_t* out,uint32_t capacity,uint32_t* length) noexcept {
+    auto& s=*static_cast<State*>(p);
+    if(out==nullptr||length==nullptr||s.image_length==0U||s.image_length>capacity)return false;
+    for(uint32_t i=0U;i<s.image_length;++i)out[i]=s.image[i];
+    *length=s.image_length;return true;
+}
+bool storage_write(void* p,const uint8_t* data,uint32_t length) noexcept {
+    auto& s=*static_cast<State*>(p);
+    if(data==nullptr||length>sosos::wm::RecoveryJournal::kImageCapacity)return false;
+    for(uint32_t i=0U;i<length;++i)s.image[i]=data[i];
+    s.image_length=length;return true;
+}
 bool apply(void* p,const sosos::wm::Window&,bool) noexcept {
     return !static_cast<State*>(p)->fail_apply;
 }
@@ -31,6 +48,21 @@ int main() {
 
     RecoveryJournal journal;
     if(!journal.capture(runtime.manager(),10U,700U)||journal.count()!=3U)return 6;
+    RecoveryStorage storage{&state,storage_read,storage_write};
+    if(!journal.save_to_storage(storage)||state.image_length==0U)return 19;
+    RecoveryJournal restored_from_disk;
+    if(!restored_from_disk.load_from_storage(storage)||
+       restored_from_disk.count()!=3U||restored_from_disk.application_id()!=700U)return 20;
+    // Corruption and truncation must fail atomically without replacing a
+    // previously valid in-memory recovery image.
+    const uint32_t saved_length=state.image_length;
+    state.image[RecoveryJournal::kImageHeaderBytes+7U]^=0x40U;
+    if(restored_from_disk.load_from_storage(storage)||restored_from_disk.count()!=3U)return 21;
+    state.image[RecoveryJournal::kImageHeaderBytes+7U]^=0x40U;
+    state.image_length=saved_length-1U;
+    if(restored_from_disk.load_from_storage(storage)||restored_from_disk.count()!=3U)return 22;
+    state.image_length=saved_length;
+    journal=restored_from_disk;
     if(!runtime.process_exit(10U))return 7;
     RecoveryOperations ops{&state,resolve,release};
     if(!journal.restore(runtime,20U,700U,ops)||journal.count()!=0U)return 8;
