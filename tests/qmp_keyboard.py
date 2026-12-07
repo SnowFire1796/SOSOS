@@ -231,8 +231,10 @@ click_at(120, 230)
 press("q")
 wait_marker("SOSOS: PASS: independent Text Editor closed cleanly")
 click_at(200, 100)  # exposed Settings titlebar above the shell surface
+time.sleep(0.25)
 press("t")
-wait_marker("SOSOS: PASS: Settings theme change rendered in its independent window")
+wait_marker("SOSOS: DEBUG: Settings received t key", timeout=12)
+wait_marker("SOSOS: PASS: Settings theme change rendered in its independent window", timeout=12)
 press("q")
 wait_marker("SOSOS: PASS: independent Settings closed cleanly")
 click_at(680, 220)  # exposed Task Manager strip to the right of the shell
