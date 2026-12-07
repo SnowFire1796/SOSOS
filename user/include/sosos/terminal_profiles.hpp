@@ -52,6 +52,8 @@ inline Error translate_single(const char* line,Mode mode,char* output,uint32_t c
   else if(equal(verb,"help")||equal(verb,"?"))replacement="help";
   else if(equal(verb,"ps")||equal(verb,"tasklist"))replacement="ps";
   else if(equal(verb,"run")||equal(verb,"start"))replacement="run";
+  else if(equal(verb,"findstr")||equal(verb,"grep"))replacement="grep";
+  else if(equal(verb,"wc"))replacement="wc";
   else if(equal(verb,"copy")||equal(verb,"cp"))replacement="cp";
   else if(equal(verb,"move")||equal(verb,"mv"))replacement="mv";
   else if(equal(verb,"write"))replacement="write";
@@ -77,6 +79,8 @@ inline Error translate_single(const char* line,Mode mode,char* output,uint32_t c
   else if(equal(verb,"help"))replacement="help";
   else if(equal(verb,"ps"))replacement="ps";
   else if(equal(verb,"run"))replacement="run";
+  else if(equal(verb,"grep"))replacement="grep";
+  else if(equal(verb,"wc"))replacement="wc";
   else if(equal(verb,"cp"))replacement="cp";
   else if(equal(verb,"mv"))replacement="mv";
   else if(equal(verb,"write"))replacement="write";
