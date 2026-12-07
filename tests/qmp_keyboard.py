@@ -158,11 +158,23 @@ def type_text(value):
 pointer_x, pointer_y = 160, 130
 def click_at(x, y):
     global pointer_x, pointer_y
-    command("input-send-event", {"events": [
-        {"type": "rel", "data": {"axis": "x", "value": x - pointer_x}},
-        {"type": "rel", "data": {"axis": "y", "value": y - pointer_y}},
-    ]})
-    pointer_x, pointer_y = x, y
+    dx, dy = x - pointer_x, y - pointer_y
+    # USB HID mouse reports carry signed 8-bit deltas; split large moves so
+    # coordinates cannot wrap or be clamped by the emulated device.
+    while dx != 0 or dy != 0:
+        step_x = max(-100, min(100, dx))
+        step_y = max(-100, min(100, dy))
+        events = []
+        if step_x:
+            events.append({"type": "rel", "data": {"axis": "x", "value": step_x}})
+        if step_y:
+            events.append({"type": "rel", "data": {"axis": "y", "value": step_y}})
+        command("input-send-event", {"events": events})
+        pointer_x += step_x
+        pointer_y += step_y
+        dx -= step_x
+        dy -= step_y
+        time.sleep(0.04)
     time.sleep(0.12)
     command("input-send-event", {"events": [
         {"type": "btn", "data": {"down": True, "button": "left"}},
