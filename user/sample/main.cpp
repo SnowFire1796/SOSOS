@@ -51,6 +51,7 @@ bool receive_input_reply(uint64_t endpoint,uint32_t request_id,sosos::desktop::I
  }
  return false;
 }
+#ifndef SOSOS_WINDOW_MANAGER_IMAGE
 bool receive_wm_control_reply(uint64_t endpoint,uint32_t wm_pid,
                               uint32_t request_id,uint16_t operation,
                               sosos::wm::ControlReply* output) noexcept {
@@ -256,6 +257,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  return 0;
 }
 
+#endif
 int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(argc<8U)return desktop_failure("argument count",10);
  const uint32_t display_pid=static_cast<uint32_t>(parse_decimal(argv[1]));
