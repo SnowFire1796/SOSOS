@@ -27,7 +27,10 @@ struct HandleRequest { MessageHeader header;RequestRouting routing;uint32_t hand
 struct ReadRequest { MessageHeader header;RequestRouting routing;uint32_t handle;uint32_t offset;uint32_t count; };
 struct WriteRequest { MessageHeader header;RequestRouting routing;uint32_t handle;uint32_t offset;uint32_t count;uint8_t bytes[kWriteChunkBytes]; };
 struct ListRequest { MessageHeader header;RequestRouting routing;char path[24U];uint32_t index; };
-struct ReplaceSharedRequest { MessageHeader header;uint32_t bytes;char path[24U];uint64_t shared_handle; };
+struct ReplaceSharedRequest {
+ MessageHeader header;uint32_t bytes;uint32_t response_endpoint_low;
+ uint32_t response_endpoint_high;uint64_t shared_handle;char path[24U];
+};
 struct InfoPayload { uint32_t type;uint32_t size;char name[16U]; };
 inline MessageHeader make_header(Operation operation,uint32_t request_id,uint32_t payload_bytes) noexcept {
  return {kProtocolVersion,static_cast<uint16_t>(Service::FileSystem),static_cast<uint16_t>(operation),request_id,payload_bytes,0};
@@ -46,7 +49,7 @@ static_assert(sizeof(HandleRequest)==36U);
 static_assert(sizeof(ReadRequest)==44U);
 static_assert(sizeof(WriteRequest)==56U);
 static_assert(sizeof(ListRequest)==60U);
-static_assert(sizeof(ReplaceSharedRequest)==56U);
+static_assert(sizeof(ReplaceSharedRequest)==64U);
 static_assert(sizeof(InfoPayload)==24U);
 }
 #endif
