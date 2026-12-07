@@ -51,6 +51,214 @@ bool receive_input_reply(uint64_t endpoint,uint32_t request_id,sosos::desktop::I
  }
  return false;
 }
+bool receive_wm_control_reply(uint64_t endpoint,uint32_t wm_pid,
+                              uint32_t request_id,uint16_t operation,
+                              sosos::wm::ControlReply* output) noexcept {
+ if(output==nullptr)return false;
+ for(uint32_t attempt=0U;attempt<10000U;++attempt){
+  sosos::wm::ControlReply reply{};uint32_t sender=0U;
+  const auto received=sosos::user::ipc_receive_from(endpoint,&reply,
+      static_cast<uint32_t>(sizeof(reply)),&sender,100U);
+  if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(reply))||
+     sender!=wm_pid)continue;
+  if(reply.control.message.version!=sosos::service::kProtocolVersion||
+     reply.control.message.service!=sosos::wm::kWindowManagerServiceId||
+     reply.control.message.operation!=operation||
+     reply.control.message.request_id!=request_id||
+     reply.control.message.status!=0)continue;
+  *output=reply;return true;
+ }
+ return false;
+}
+bool send_wm_request(uint64_t endpoint,const void* request,uint32_t bytes) noexcept {
+ return sosos::user::ipc_send_timed(endpoint,request,bytes,1000U).ok();
+}
+bool render_independent_app(sosos::render::Surface& surface,const char* mode,
+                            const char* editor_text) noexcept {
+ if(!sosos::render::fill_rect(surface,{0,0,surface.width,surface.height},0xFF151D2CU)||
+    !sosos::render::fill_rect(surface,{0,0,surface.width,42U},0xFF263752U)||
+    !sosos::render::fill_rect(surface,{0,42U,surface.width,2U},0xFF7196F8U)||
+    !sosos::render::draw_text(surface,18,14,"SOSOS APPLICATION",0xFFFFFFFFU,2U)||
+    !sosos::render::draw_text(surface,18,62,mode,0xFF9DB8FFU,2U))return false;
+ if(equal_text(mode,"FILE MANAGER")){
+  return sosos::render::draw_text(surface,24,108,"LOCATION: /",0xFFFFFFFFU)&&
+   sosos::render::draw_text(surface,24,140,"INIT.SOS",0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,164,"WINMGR.SOS",0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,188,"APPS.SOS",0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,236,"F1 REFRESH   Q CLOSE",0xFF9AAAC4U);
+ }
+ if(equal_text(mode,"SETTINGS")){
+  return sosos::render::draw_text(surface,24,108,"DISPLAY       800 x 600",0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,142,"THEME         DARK",0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,176,"INPUT         KEYBOARD + MOUSE",0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,210,"LANGUAGE      ENGLISH",0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,250,"Q CLOSE",0xFF9AAAC4U);
+ }
+ if(equal_text(mode,"TASK MANAGER")){
+  return sosos::render::draw_text(surface,24,108,"PROCESS             STATE",0xFFFFFFFFU)&&
+   sosos::render::draw_text(surface,24,142,"INIT                RUNNING",0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,176,"WINDOW MANAGER      RUNNING",0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,210,"DISPLAY             RUNNING",0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,244,"Q CLOSE",0xFF9AAAC4U);
+ }
+ if(equal_text(mode,"TEXT EDITOR")){
+  return sosos::render::draw_text(surface,24,108,"UNTITLED.TXT",0xFFFFFFFFU)&&
+   sosos::render::draw_text(surface,24,146,editor_text,0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,220,"TYPE TO EDIT   BACKSPACE DELETE",0xFF9AAAC4U)&&
+   sosos::render::draw_text(surface,24,250,"Q CLOSE",0xFF9AAAC4U);
+ }
+ return false;
+}
+int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept {
+ if(argc!=6U||argv==nullptr||!equal_text(argv[0],"desktop-app"))
+  return desktop_failure("independent app arguments",60);
+ const char* mode=argv[1];
+ const uint32_t wm_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
+ const uint64_t client_requests=parse_decimal(argv[3]);
+ const uint64_t session_id=parse_decimal(argv[4]);
+ const uint32_t session_generation=static_cast<uint32_t>(parse_decimal(argv[5]));
+ if(wm_pid<=1U||client_requests==0U||session_id==0U||session_generation==0U)
+  return desktop_failure("independent app startup capabilities",61);
+ const auto self=sosos::user::process_self_id();
+ if(!self.ok()||self.value<=1||self.value>UINT32_MAX)return 62;
+ const uint32_t self_pid=static_cast<uint32_t>(self.value);
+ const auto endpoint_result=sosos::user::endpoint_create();
+ if(!endpoint_result.ok()||endpoint_result.value==0)return 63;
+ const uint64_t endpoint=static_cast<uint64_t>(endpoint_result.value);
+ if(!sosos::user::ipc_transfer(endpoint,wm_pid,1U).ok())return 64;
+ uint32_t request_id=1U;
+ sosos::wm::ClientHello hello{};
+ hello.control.message={sosos::service::kProtocolVersion,
+  sosos::wm::kWindowManagerServiceId,
+  static_cast<uint16_t>(sosos::wm::DispatcherOperation::RegisterClient),
+  request_id++,static_cast<uint32_t>(sizeof(hello)-sizeof(sosos::service::MessageHeader)),0};
+ hello.control.session_id=session_id;hello.control.session_generation=session_generation;
+ hello.response_endpoint=endpoint;hello.event_endpoint=endpoint;
+ if(!send_wm_request(client_requests,&hello,static_cast<uint32_t>(sizeof(hello))))
+  return desktop_failure("register independent WM client",65);
+ sosos::wm::ControlReply reply{};
+ if(!receive_wm_control_reply(endpoint,wm_pid,1U,
+      static_cast<uint16_t>(sosos::wm::DispatcherOperation::RegisterClient),&reply))
+  return desktop_failure("WM client registration acknowledgement",66);
+ uint32_t x=70U,y=90U,width=440U,height=310U;
+ const char* title="SOSOS App";
+ if(equal_text(mode,"files")){x=40U;y=72U;width=440U;height=340U;title="File Manager";}
+ else if(equal_text(mode,"settings")){x=180U;y=90U;width=420U;height=310U;title="Settings";}
+ else if(equal_text(mode,"tasks")){x=270U;y=150U;width=440U;height=300U;title="Task Manager";}
+ else if(equal_text(mode,"editor")){x=100U;y=180U;width=480U;height=320U;title="Text Editor";}
+ else return 67;
+ sosos::wm::CreateWindowRequest create{};
+ create.control.message={sosos::service::kProtocolVersion,
+  sosos::wm::kWindowManagerServiceId,
+  static_cast<uint16_t>(sosos::wm::DispatcherOperation::Create),
+  request_id,static_cast<uint32_t>(sizeof(create)-sizeof(sosos::service::MessageHeader)),0};
+ create.control.session_id=session_id;create.control.session_generation=session_generation;
+ create.bounds={static_cast<int32_t>(x),static_cast<int32_t>(y),width,height};
+ create.min_width=120U;create.min_height=80U;
+ create.window_flags=sosos::wm::Movable|sosos::wm::Closable;
+ if(!send_wm_request(client_requests,&create,static_cast<uint32_t>(sizeof(create)))||
+    !receive_wm_control_reply(endpoint,wm_pid,request_id,
+      static_cast<uint16_t>(sosos::wm::DispatcherOperation::Create),&reply))
+  return desktop_failure("create independent WM window",68);
+ ++request_id;
+ if(!sosos::wm::valid_handle(reply.window)||reply.surface_id==0U||
+    reply.shared_handle==0U||reply.client_mapping_base==0U)return 69;
+ constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
+ const uint64_t pixels=static_cast<uint64_t>(width)*height;
+ const uint32_t pages=static_cast<uint32_t>((pixels*4ULL+4095ULL)/4096ULL);
+ if(!sosos::user::shared_map(reply.shared_handle,0U,
+      reply.client_mapping_base,permissions).ok())return 70;
+ auto* pixels_ptr=reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(reply.client_mapping_base));
+ sosos::render::Surface surface{pixels_ptr,static_cast<uint64_t>(pages)*1024ULL,
+  width,height,width};
+ sosos::wm::TitleRequest title_request{};
+ title_request.control.message={sosos::service::kProtocolVersion,
+  sosos::wm::kWindowManagerServiceId,
+  static_cast<uint16_t>(sosos::wm::DispatcherOperation::SetTitle),
+  request_id,static_cast<uint32_t>(sizeof(title_request)-sizeof(sosos::service::MessageHeader)),0};
+ title_request.control.session_id=session_id;title_request.control.session_generation=session_generation;
+ title_request.window=reply.window;
+ for(uint32_t i=0U;i<sizeof(title_request.title);++i)title_request.title[i]=i<24U?'\0':'\0';
+ for(uint32_t i=0U;title[i]!='\0'&&i<sizeof(title_request.title)-1U;++i)
+  title_request.title[i]=title[i];
+ if(!send_wm_request(client_requests,&title_request,static_cast<uint32_t>(sizeof(title_request)))||
+    !receive_wm_control_reply(endpoint,wm_pid,request_id,
+      static_cast<uint16_t>(sosos::wm::DispatcherOperation::SetTitle),&reply))return 71;
+ ++request_id;
+ char editor_text[64U]="Start typing...";
+ if(!render_independent_app(surface,
+      equal_text(mode,"files")?"FILE MANAGER":
+      equal_text(mode,"settings")?"SETTINGS":
+      equal_text(mode,"tasks")?"TASK MANAGER":"TEXT EDITOR",editor_text))return 72;
+ auto damage=[&]() noexcept -> bool {
+  sosos::wm::WindowRequest request{};
+  request.control.message={sosos::service::kProtocolVersion,
+   sosos::wm::kWindowManagerServiceId,
+   static_cast<uint16_t>(sosos::wm::DispatcherOperation::Damage),
+   request_id++,static_cast<uint32_t>(sizeof(request)-sizeof(sosos::service::MessageHeader)),0};
+  request.control.session_id=session_id;request.control.session_generation=session_generation;
+  request.window=reply.window;
+  sosos::wm::ControlReply result{};
+  return send_wm_request(client_requests,&request,static_cast<uint32_t>(sizeof(request)))&&
+   receive_wm_control_reply(endpoint,wm_pid,request.control.message.request_id,
+    static_cast<uint16_t>(sosos::wm::DispatcherOperation::Damage),&result);
+ };
+ if(!damage())return 73;
+ diagnostic("SOSOS: PASS: independent Ring 3 application created and damaged its WM-owned surface\n");
+ bool running=true;
+ while(running){
+  sosos::wm::ClientEvent event{};uint32_t sender=0U;
+  const auto received=sosos::user::ipc_receive_from(endpoint,&event,
+      static_cast<uint32_t>(sizeof(event)),&sender,100U);
+  if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(event))||
+     sender!=wm_pid){(void)sosos::user::yield();continue;}
+  if(event.window.slot!=reply.window.slot||
+     event.window.generation!=reply.window.generation)continue;
+  if(event.kind==sosos::wm::ClientEventKind::CloseRequest){
+   sosos::wm::StateRequest close{};
+   close.control.message={sosos::service::kProtocolVersion,
+    sosos::wm::kWindowManagerServiceId,
+    static_cast<uint16_t>(sosos::wm::DispatcherOperation::CloseReply),
+    request_id++,static_cast<uint32_t>(sizeof(close)-sizeof(sosos::service::MessageHeader)),0};
+   close.control.session_id=session_id;close.control.session_generation=session_generation;
+   close.window=reply.window;close.value=1U;
+   (void)send_wm_request(client_requests,&close,static_cast<uint32_t>(sizeof(close)));
+   running=false;continue;
+  }
+  if(event.kind!=sosos::wm::ClientEventKind::Input||
+     !sosos::input::valid(event.input)||event.input.type!=sosos::input::EventType::Key)continue;
+  const uint8_t key=event.input.ascii;
+  if(key=='q'||key=='Q'){
+   sosos::wm::WindowRequest destroy{};
+   destroy.control.message={sosos::service::kProtocolVersion,
+    sosos::wm::kWindowManagerServiceId,
+    static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),
+    request_id++,static_cast<uint32_t>(sizeof(destroy)-sizeof(sosos::service::MessageHeader)),0};
+   destroy.control.session_id=session_id;destroy.control.session_generation=session_generation;
+   destroy.window=reply.window;
+   sosos::wm::ControlReply result{};
+   if(send_wm_request(client_requests,&destroy,static_cast<uint32_t>(sizeof(destroy)))&&
+      receive_wm_control_reply(endpoint,wm_pid,destroy.control.message.request_id,
+       static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),&result))
+    running=false;
+  }else if(equal_text(mode,"editor")&&key>=32U&&key<=126U){
+   uint32_t length=0U;while(length+1U<sizeof(editor_text)&&editor_text[length]!='\0')++length;
+   if(length+1U<sizeof(editor_text)){editor_text[length]=static_cast<char>(key);editor_text[length+1U]='\0';}
+   if(render_independent_app(surface,"TEXT EDITOR",editor_text))(void)damage();
+  }
+  (void)sosos::user::yield();
+ }
+ sosos::wm::ControlHeader unregister{};
+ unregister.message={sosos::service::kProtocolVersion,
+  sosos::wm::kWindowManagerServiceId,
+  static_cast<uint16_t>(sosos::wm::DispatcherOperation::UnregisterClient),
+  request_id++,static_cast<uint32_t>(sizeof(unregister)-sizeof(sosos::service::MessageHeader)),0};
+ unregister.session_id=session_id;unregister.session_generation=session_generation;
+ (void)send_wm_request(client_requests,&unregister,static_cast<uint32_t>(sizeof(unregister)));
+ (void)self_pid;
+ return 0;
+}
+
 int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(argc<8U)return desktop_failure("argument count",10);
  const uint32_t display_pid=static_cast<uint32_t>(parse_decimal(argv[1]));
@@ -463,6 +671,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(argc==9U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
  return 127;
 #else
+ if(argc==6U&&argv!=nullptr&&equal_text(argv[0],"desktop-app"))
+  return independent_desktop_app(argc,argv);
  if(argc==1U&&argv!=nullptr&&equal_text(argv[0],"terminate-probe")){for(;;)sosos::user::yield();}
  if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"desktop-client"))return desktop_client(argc,argv);
  if(argc==1U&&argv!=nullptr&&equal_text(argv[0],"display-denied")){
