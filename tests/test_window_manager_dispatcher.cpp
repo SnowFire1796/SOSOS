@@ -6,6 +6,7 @@ struct State {
     uint32_t created;
     uint32_t removed;
     uint32_t applied;
+    uint32_t damaged;
     uint32_t events;
     uint32_t replies;
     uint32_t last_owner;
@@ -32,6 +33,10 @@ bool remove_surface(void* raw, uint32_t owner, uint32_t) noexcept {
 }
 bool apply_window(void* raw, const sosos::wm::Window&, bool) noexcept {
     ++static_cast<State*>(raw)->applied;
+    return true;
+}
+bool damage_surface(void* raw, uint32_t, uint32_t) noexcept {
+    ++static_cast<State*>(raw)->damaged;
     return true;
 }
 bool send_event(void* raw, uint32_t owner, uint64_t endpoint,
@@ -68,7 +73,7 @@ int main() {
     State state{};
     Dispatcher dispatcher;
     const DispatcherBackend backend{&state, create_surface, remove_surface,
-        apply_window, send_event, send_reply};
+        apply_window, damage_surface, send_event, send_reply};
     if (!dispatcher.initialize(10U, 900U, 7U, 11U, 800U, 600U, backend)) return 1;
 
     ClientHello hello{};
@@ -98,6 +103,12 @@ int main() {
     if (!dispatcher.handle_request(20U, &move, sizeof(move))) return 6;
     const Window* moved = dispatcher.runtime().manager().get(created.window);
     if (moved == nullptr || moved->bounds.x != 90 || moved->bounds.y != 100) return 7;
+
+    WindowRequest damage{};
+    initialize_control(damage, static_cast<uint16_t>(DispatcherOperation::Damage), 31U);
+    damage.window = created.window;
+    if (!dispatcher.handle_request(20U, &damage, sizeof(damage)) ||
+        state.damaged != 1U) return 16;
 
     WindowRequest spoof{};
     initialize_control(spoof, static_cast<uint16_t>(DispatcherOperation::Focus), 4U);
