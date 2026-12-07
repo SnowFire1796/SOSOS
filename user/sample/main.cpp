@@ -36,11 +36,11 @@ bool parse_decimal_triplet(const char* text,uint64_t* first,uint64_t* second,
                            uint64_t* third) noexcept {
  if(text==nullptr||first==nullptr||second==nullptr||third==nullptr)return false;
  char pair_text[48U]{};uint32_t length=0U;
- while(text[length]!='\\0'&&text[length]!=':'&&length+1U<sizeof(pair_text)){
+ while(text[length]!='\0'&&text[length]!=':'&&length+1U<sizeof(pair_text)){
   pair_text[length]=text[length];++length;
  }
  if(text[length]!=':'||length==0U)return false;
- pair_text[length]='\\0';*first=parse_decimal(pair_text);
+ pair_text[length]='\0';*first=parse_decimal(pair_text);
  return parse_decimal_pair(text+length+1U,second,third);
 }
 void diagnostic(const char* text) noexcept {
