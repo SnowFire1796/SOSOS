@@ -246,7 +246,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  uint32_t x=70U,y=90U,width=440U,height=310U;
  const char* title="SOSOS App";
  if(equal_text(mode,"files")){x=40U;y=72U;width=440U;height=340U;title="File Manager";}
- else if(equal_text(mode,"settings")){x=40U;y=90U;width=420U;height=310U;title="Settings";}
+ else if(equal_text(mode,"settings")){x=700U;y=80U;width=300U;height=310U;title="Settings";}
  else if(equal_text(mode,"tasks")){x=350U;y=150U;width=440U;height=300U;title="Task Manager";}
  else if(equal_text(mode,"editor")){x=100U;y=180U;width=480U;height=320U;title="Text Editor";}
  else return 67;
