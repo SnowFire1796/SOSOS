@@ -279,6 +279,12 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   case sosos::service::Operation::ReplaceShared:{
    if(header->payload_bytes!=sizeof(sosos::service::filesystem::ReplaceSharedRequest)-sizeof(*header))break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::ReplaceSharedRequest*>(buffer);
+   const uint64_t requested_response_endpoint=
+    static_cast<uint64_t>(request->response_endpoint_low)|
+    (static_cast<uint64_t>(request->response_endpoint_high)<<32U);
+   if(requested_response_endpoint==0U)break;
+   // ReplaceShared carries an explicit per-request reply capability.
+   reply_endpoint=requested_response_endpoint;
    char path[24U];
    if(!copy_path(path,request->path,sizeof(request->path))||!require_path_permission(sender_pid,path,true)||
       request->shared_handle==0U||
