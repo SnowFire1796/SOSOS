@@ -40,7 +40,11 @@ inline bool is_protected_system_path(const char* path,uint32_t capacity) noexcep
            is_root_file_path(path,capacity,"CONSOLE.SOS",11U)||
            is_root_file_path(path,capacity,"FILESYS.SOS",11U)||
            is_root_file_path(path,capacity,"SAMPLE.SOS",10U)||
-           is_root_file_path(path,capacity,"WINMGR.SOS",10U);
+           is_root_file_path(path,capacity,"WINMGR.SOS",10U)||
+           is_root_file_path(path,capacity,"WM1.JRN",7U)||
+           is_root_file_path(path,capacity,"WM2.JRN",7U)||
+           is_root_file_path(path,capacity,"WM3.JRN",7U)||
+           is_root_file_path(path,capacity,"WM4.JRN",7U);
 }
 }
 #endif
