@@ -19,6 +19,7 @@ bool block_flush(void*) noexcept { return sosos::user::block_flush().ok(); }
 
 struct HandleOwner { uint32_t handle; uint32_t process_id; uint32_t required_permission; };
 HandleOwner handle_owners[64U]{};
+alignas(16) uint8_t replace_shared_buffer[8192U]{};
 constexpr uint32_t kReadFiles=1U<<0U;
 constexpr uint32_t kWriteFiles=1U<<1U;
 constexpr uint32_t kManageUsers=1U<<6U;
@@ -302,8 +303,12 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
       !sosos::user::shared_info(request->shared_handle,&shared).ok()||
       shared.owner_pid!=sender_pid||shared.page_count!=required_pages||
       shared.mapping_base!=kReplaceSharedBase)break;
-   const auto* bytes=reinterpret_cast<const void*>(static_cast<uintptr_t>(kReplaceSharedBase));
-   status=vfs.replace(path,bytes,request->bytes)?0:-1;
+   if(!sosos::user::shared_pin(request->shared_handle).ok()){status=-1;break;}
+   const auto* shared_bytes=reinterpret_cast<const volatile uint8_t*>(
+      static_cast<uintptr_t>(kReplaceSharedBase));
+   for(uint32_t i=0U;i<request->bytes;++i)replace_shared_buffer[i]=shared_bytes[i];
+   if(!sosos::user::shared_unpin(request->shared_handle).ok()){status=-1;break;}
+   status=vfs.replace(path,replace_shared_buffer,request->bytes)?0:-1;
    break;
   }
   default:break;
