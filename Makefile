@@ -318,7 +318,7 @@ $(BUILD_DIR)/test-window-manager-runtime: tests/test_window_manager_runtime.cpp 
 test-window-manager-runtime: $(BUILD_DIR)/test-window-manager-runtime
 	$(BUILD_DIR)/test-window-manager-runtime
 $(BUILD_DIR)/test-window-manager-authority: tests/test_window_manager_authority.cpp user/include/sosos/window_manager_authority.hpp user/include/sosos/window_manager.hpp | $(BUILD_DIR)
-	$(CLANGXX) $(HOST_CXXFLAGS) $< -o $@
+	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include $< -o $@
 test-window-manager-authority: $(BUILD_DIR)/test-window-manager-authority
 	$(BUILD_DIR)/test-window-manager-authority
 $(BUILD_DIR)/test-desktop-shell: tests/test_desktop_shell.cpp user/include/sosos/desktop_shell.hpp | $(BUILD_DIR)
