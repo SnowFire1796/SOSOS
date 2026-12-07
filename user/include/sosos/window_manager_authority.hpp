@@ -14,7 +14,7 @@ inline constexpr uint16_t kWindowManagerServiceId = 11U;
 enum class ControlOperation : uint16_t {
     Create = 80U, Destroy = 81U, Focus = 82U, Move = 83U,
     Resize = 84U, Minimize = 85U, Maximize = 86U, Restore = 87U,
-    SetTitle = 88U, SetVisible = 89U, CloseReply = 90U
+    SetTitle = 88U, SetVisible = 89U, CloseReply = 90U, Damage = 91U
 };
 
 #pragma pack(push, 1)
