@@ -430,15 +430,21 @@ bool persist_account_database(uint64_t requests,uint64_t responses,uint32_t file
   for(uint32_t i=0U;i<bytes;++i)destination[i]=encoded[i];
   if(sosos::user::shared_grant(handle,filesystem_pid).ok()){
    static uint32_t request_id=0xA000U;
-   uint64_t response_endpoint=responses;
-   bool private_response=false;
-   const auto response_created=sosos::user::endpoint_create();
-   if(response_created.ok()&&response_created.value>0){
-    const uint64_t candidate=static_cast<uint64_t>(response_created.value);
-    if(sosos::user::ipc_transfer(candidate,filesystem_pid,kSendRight).ok()){
-     response_endpoint=candidate;private_response=true;
-    }
+   static uint64_t account_response_endpoint=0U;
+   static uint32_t account_response_filesystem_pid=0U;
+   // Reuse one private reply endpoint for Init. Recreate its FileSystem grant
+   // after a service restart instead of leaking one endpoint per account save.
+   if(account_response_endpoint==0U){
+    const auto created_endpoint=sosos::user::endpoint_create();
+    if(created_endpoint.ok()&&created_endpoint.value>0)
+     account_response_endpoint=static_cast<uint64_t>(created_endpoint.value);
    }
+   if(account_response_endpoint!=0U&&
+      account_response_filesystem_pid!=filesystem_pid&&
+      sosos::user::ipc_transfer(account_response_endpoint,filesystem_pid,kSendRight).ok())
+    account_response_filesystem_pid=filesystem_pid;
+   const uint64_t response_endpoint=
+    account_response_filesystem_pid==filesystem_pid?account_response_endpoint:responses;
    sosos::service::filesystem::ReplaceSharedRequest request{};
    request.header=sosos::service::filesystem::make_header(sosos::service::Operation::ReplaceShared,
      request_id,sizeof(request)-sizeof(request.header));
@@ -458,7 +464,6 @@ bool persist_account_database(uint64_t requests,uint64_t responses,uint32_t file
       header->request_id==request_id&&header->status==0&&header->payload_bytes==0U;
     }
    }
-   if(private_response)(void)sosos::user::ipc_revoke(response_endpoint,filesystem_pid);
    ++request_id;if(request_id==0U)request_id=0xA000U;
   }
  }
