@@ -29,7 +29,9 @@ int main() {
     if (!authority.unregister_client(42U, 100U, 9001U, 3U)) return 20;
     if (authority.client(100U) != nullptr) return 21;
     if (!authority.register_client(42U, 101U, 9001U, 3U)) return 22;
-    if (!authority.client_exited(101U) || authority.client(101U) != nullptr) return 23;
+    if (authority.client_exited(7U, 101U, 9001U, 3U)) return 38;
+    if (!authority.client_exited(42U, 101U, 9001U, 3U) ||
+        authority.client(101U) != nullptr) return 23;
 
     CreateRequest create{};
     create.control.message = {service::kProtocolVersion, kWindowManagerServiceId,
