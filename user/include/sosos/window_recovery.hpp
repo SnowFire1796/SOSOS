@@ -58,7 +58,11 @@ public:
             record.state_flags = window->flags & kStateFlags;
             copy_title(record.title, window->title);
         }
-        if (count == 0U) return false;
+        if (count == 0U) {
+            clear();
+            application_id_ = application_id;
+            return true;
+        }
         for (uint32_t i = 0U; i < kMaxWindows; ++i) records_[i] = candidate[i];
         count_ = count;
         application_id_ = application_id;
@@ -70,8 +74,8 @@ public:
     // WindowCheckpoint directly: its padding and ABI layout are not persistent.
     bool serialize(uint8_t* output, uint32_t capacity,
                    uint32_t* written) const noexcept {
-        if (output == nullptr || written == nullptr || count_ == 0U ||
-            count_ > kMaxWindows || capacity < kImageHeaderBytes +
+        if (output == nullptr || written == nullptr || count_ > kMaxWindows ||
+            capacity < kImageHeaderBytes +
                 count_ * kImageRecordBytes || application_id_ == 0U) return false;
         for (uint32_t i = 0U; i < kImageHeaderBytes +
                 count_ * kImageRecordBytes; ++i) output[i] = 0U;
@@ -107,7 +111,7 @@ public:
             return false;
         const uint32_t count = get16(input + 6U);
         const uint32_t app = get32(input + 8U);
-        if (count == 0U || count > kMaxWindows || app == 0U ||
+        if (count > kMaxWindows || app == 0U ||
             length != kImageHeaderBytes + count * kImageRecordBytes ||
             get32(input + 12U) != crc32(input + kImageHeaderBytes,
                                          count * kImageRecordBytes))
