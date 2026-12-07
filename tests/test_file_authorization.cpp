@@ -15,6 +15,13 @@ int main() {
     assert(!is_account_database_path("/ACCOUNTS.DBX", kCanonicalPathBytes));
     assert(!is_account_database_path("/ACCOUNTS.DB/OTHER", kCanonicalPathBytes));
     assert(!is_account_database_path("/OTHER/ACCOUNTS.DB", kCanonicalPathBytes));
+    using sosos::service::filesystem::is_protected_system_path;
+    assert(is_protected_system_path("/INIT.SOS", kCanonicalPathBytes));
+    assert(is_protected_system_path("//console.sos", kCanonicalPathBytes));
+    assert(is_protected_system_path("/tmp/../WINMGR.SOS", kCanonicalPathBytes));
+    assert(is_protected_system_path("/FILESYS.SOS/", kCanonicalPathBytes));
+    assert(!is_protected_system_path("/USER.SOS", kCanonicalPathBytes));
+    assert(!is_protected_system_path("/BACKUP/INIT.SOS", kCanonicalPathBytes));
     assert(!is_account_database_path("", kCanonicalPathBytes));
     assert(!is_account_database_path(nullptr, kCanonicalPathBytes));
 
