@@ -61,7 +61,7 @@ if not help_seen:
     raise SystemExit("FAIL: USB keyboard Enter did not execute the help command after retries")
 
 def send_shell_line(value):
-    qcodes = {"/": "slash", ".": "dot"}
+    qcodes = {" ": "spc", "/": "slash", ".": "dot"}
     for character in value:
         command("send-key", {"keys": [{"type": "qcode", "data": qcodes.get(character, character)}],
                              "hold-time": 120})
