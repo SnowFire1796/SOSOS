@@ -248,6 +248,7 @@ click_at(120, 230)
 press("q")
 wait_marker("SOSOS: PASS: independent Text Editor closed cleanly")
 click_at(100, 200)  # exposed Settings strip left of the desktop shell
+wait_marker("SOSOS: DEBUG: WM click focus: Settings", timeout=12)
 time.sleep(0.25)
 press("t")
 wait_marker("SOSOS: DEBUG: Settings received t key", timeout=12)
