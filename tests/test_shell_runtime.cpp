@@ -19,7 +19,7 @@ static bool copy_fn(void* context,const char* source,const char* destination) no
 static bool read_text_fn(void* context,const char* path,char* output,
                            uint32_t capacity,uint32_t* length) noexcept {
  auto& s=*static_cast<State*>(context);std::strcpy(s.last_path,path);
- const char sample[]="alpha\\nBeta\\nalpha beta\\n";
+ const char sample[]="alpha\nBeta\nalpha beta\n";
  const uint32_t bytes=static_cast<uint32_t>(sizeof(sample)-1U);
  if(output==nullptr||length==nullptr||bytes>=capacity)return false;
  std::memcpy(output,sample,bytes+1U);*length=bytes;return true;
