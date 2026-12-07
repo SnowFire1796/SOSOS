@@ -310,22 +310,22 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
  (void)decimal(fs_pid_text,fs_pid);
  (void)decimal(files_pid_text,files_pid);(void)decimal(settings_pid_text,settings_pid);
  uint32_t fs_tuple_index=0U;
- for(uint32_t i=0U;fs_requests_text[i]!='\\0'&&fs_tuple_index+1U<sizeof(fs_tuple);++i)
+ for(uint32_t i=0U;fs_requests_text[i]!='\0'&&fs_tuple_index+1U<sizeof(fs_tuple);++i)
   fs_tuple[fs_tuple_index++]=fs_requests_text[i];
  fs_tuple[fs_tuple_index++]=':';
- for(uint32_t i=0U;fs_responses_text[i]!='\\0'&&fs_tuple_index+1U<sizeof(fs_tuple);++i)
+ for(uint32_t i=0U;fs_responses_text[i]!='\0'&&fs_tuple_index+1U<sizeof(fs_tuple);++i)
   fs_tuple[fs_tuple_index++]=fs_responses_text[i];
  fs_tuple[fs_tuple_index++]=':';
- for(uint32_t i=0U;fs_pid_text[i]!='\\0'&&fs_tuple_index+1U<sizeof(fs_tuple);++i)
+ for(uint32_t i=0U;fs_pid_text[i]!='\0'&&fs_tuple_index+1U<sizeof(fs_tuple);++i)
   fs_tuple[fs_tuple_index++]=fs_pid_text[i];
- fs_tuple[fs_tuple_index]='\\0';
+ fs_tuple[fs_tuple_index]='\0';
  uint32_t task_pair_index=0U;
- for(uint32_t i=0U;files_pid_text[i]!='\\0'&&task_pair_index+1U<sizeof(task_pair);++i)
+ for(uint32_t i=0U;files_pid_text[i]!='\0'&&task_pair_index+1U<sizeof(task_pair);++i)
   task_pair[task_pair_index++]=files_pid_text[i];
  task_pair[task_pair_index++]=':';
- for(uint32_t i=0U;settings_pid_text[i]!='\\0'&&task_pair_index+1U<sizeof(task_pair);++i)
+ for(uint32_t i=0U;settings_pid_text[i]!='\0'&&task_pair_index+1U<sizeof(task_pair);++i)
   task_pair[task_pair_index++]=settings_pid_text[i];
- task_pair[task_pair_index]='\\0';
+ task_pair[task_pair_index]='\0';
  const char* arguments[8]={"desktop-app",mode,wm_text,endpoint_text,
     session_text,generation_text,fs_tuple,task_pair};
  const auto child=sosos::user::spawn_sos_suspended(image_stage(),
