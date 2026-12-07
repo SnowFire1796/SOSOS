@@ -44,6 +44,7 @@ bool resize_surface(void* raw, uint32_t, uint32_t, uint32_t, uint32_t) noexcept 
     ++static_cast<State*>(raw)->resized;
     return true;
 }
+bool supports_resize(void*) noexcept { return true;}
 bool send_event(void* raw, uint32_t owner, uint64_t endpoint,
                 const sosos::wm::ClientEvent& event) noexcept {
     auto& state = *static_cast<State*>(raw);
@@ -78,7 +79,7 @@ int main() {
     State state{};
     Dispatcher dispatcher;
     const DispatcherBackend backend{&state, create_surface, remove_surface,
-        apply_window, damage_surface, resize_surface, send_event, send_reply};
+        apply_window, damage_surface, resize_surface, supports_resize, send_event, send_reply};
     if (!dispatcher.initialize(10U, 900U, 7U, 11U, 800U, 600U, backend)) return 1;
 
     ClientHello hello{};
