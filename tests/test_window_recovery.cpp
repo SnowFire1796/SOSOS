@@ -31,6 +31,18 @@ bool resolve(void*,uint32_t old_id,uint32_t* new_id) noexcept {
     if(new_id==nullptr||old_id>UINT32_MAX-1000U)return false;
     *new_id=old_id+1000U;return true;
 }
+uint32_t crc32_test(const uint8_t* data,uint32_t length) noexcept {
+    uint32_t crc=0xFFFFFFFFU;
+    for(uint32_t i=0U;i<length;++i){
+        crc^=data[i];
+        for(uint32_t bit=0U;bit<8U;++bit)
+            crc=(crc>>1U)^((crc&1U)!=0U?0xEDB88320U:0U);
+    }
+    return ~crc;
+}
+void put32_test(uint8_t* p,uint32_t value) noexcept {
+    for(uint32_t i=0U;i<4U;++i)p[i]=static_cast<uint8_t>(value>>(i*8U));
+}
 void release(void* p,uint32_t) noexcept {++static_cast<State*>(p)->released;}
 }
 
@@ -53,6 +65,15 @@ int main() {
     RecoveryJournal restored_from_disk;
     if(!restored_from_disk.load_from_storage(storage)||
        restored_from_disk.count()!=3U||restored_from_disk.application_id()!=700U)return 20;
+    uint8_t malformed[RecoveryJournal::kImageCapacity]{};
+    for(uint32_t i=0U;i<state.image_length;++i)malformed[i]=state.image[i];
+    // The title begins after nine 32-bit record fields. Recompute the CRC so
+    // this specifically exercises semantic UTF-8 validation, not checksum.
+    malformed[RecoveryJournal::kImageHeaderBytes+36U]=0xC0U;
+    put32_test(malformed+12U,crc32_test(malformed+RecoveryJournal::kImageHeaderBytes,
+        state.image_length-RecoveryJournal::kImageHeaderBytes));
+    if(restored_from_disk.deserialize(malformed,state.image_length)||
+       restored_from_disk.count()!=3U)return 23;
     // Corruption and truncation must fail atomically without replacing a
     // previously valid in-memory recovery image.
     const uint32_t saved_length=state.image_length;
