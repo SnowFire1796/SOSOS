@@ -215,9 +215,18 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
   if(!ops.is_directory(ops.context,path))return Error::NotFound;
   uint32_t i=0U;while(i<kMaxPathBytes-1U&&path[i]!='\0'){session->cwd[i]=path[i];++i;}session->cwd[i]='\0';for(++i;i<kMaxPathBytes;++i)session->cwd[i]='\0';return Error::None;
  }
- case Builtin::Cat:
-  if(command.argc!=2U||ops.cat==nullptr||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
-  return ops.cat(ops.context,path)?Error::None:Error::NotFound;
+ case Builtin::Cat:{
+  if(command.argc==1U||(command.argc==2U&&equal_name(command.argv[1],"-")))
+   return emit_raw(session,ops,session->input,session->input_size)?Error::None:Error::NotFound;
+  if(command.argc!=2U)return Error::InvalidPath;
+  if(normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
+  if(ops.read_text!=nullptr){
+   char contents[2049U]{};uint32_t length=0U;
+   if(ops.read_text(ops.context,path,contents,sizeof(contents),&length)&&length<sizeof(contents))
+    return emit_raw(session,ops,contents,length)?Error::None:Error::NotFound;
+  }
+  return ops.cat!=nullptr&&ops.cat(ops.context,path)?Error::None:Error::NotFound;
+ }
  case Builtin::Mkdir:
   if(command.argc!=2U||ops.mkdir==nullptr||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
   return ops.mkdir(ops.context,path)?Error::None:Error::NotFound;
@@ -235,10 +244,15 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
   return ops.create_file(ops.context,path)?Error::None:Error::NotFound;
 
  case Builtin::Grep:{
-  if(command.argc!=3U||ops.read_text==nullptr||ops.print==nullptr)return Error::InvalidPath;
-  if(normalize_path(command.argv[2],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
+  if((command.argc!=2U&&command.argc!=3U)||ops.print==nullptr)return Error::InvalidPath;
   char contents[2049U]{};uint32_t length=0U;
-  if(!ops.read_text(ops.context,path,contents,sizeof(contents),&length)||length>=sizeof(contents))return Error::NotFound;
+  if(command.argc==3U){
+   if(ops.read_text==nullptr||normalize_path(command.argv[2],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
+   if(!ops.read_text(ops.context,path,contents,sizeof(contents),&length)||length>=sizeof(contents))return Error::NotFound;
+  }else{
+   if(session->input_size>=sizeof(session->input))return Error::InvalidPath;
+   length=session->input_size;for(uint32_t i=0U;i<length;++i)contents[i]=session->input[i];
+  }
   const bool insensitive=equal_name(command.argv[0],"findstr");
   const char* pattern=command.argv[1];uint32_t pattern_length=0U;
   while(pattern[pattern_length]!='\0')++pattern_length;
@@ -270,10 +284,15 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
   return matched?Error::None:Error::NotFound;
  }
  case Builtin::Wc:{
-  if(command.argc!=2U||ops.read_text==nullptr||ops.print==nullptr)return Error::InvalidPath;
-  if(normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
+  if((command.argc!=1U&&command.argc!=2U)||ops.print==nullptr)return Error::InvalidPath;
   char contents[2049U]{};uint32_t length=0U;
-  if(!ops.read_text(ops.context,path,contents,sizeof(contents),&length)||length>=sizeof(contents))return Error::NotFound;
+  if(command.argc==2U){
+   if(ops.read_text==nullptr||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
+   if(!ops.read_text(ops.context,path,contents,sizeof(contents),&length)||length>=sizeof(contents))return Error::NotFound;
+  }else{
+   if(session->input_size>=sizeof(session->input))return Error::InvalidPath;
+   length=session->input_size;for(uint32_t i=0U;i<length;++i)contents[i]=session->input[i];
+  }
   uint32_t lines=0U,words=0U;bool in_word=false;
   for(uint32_t i=0U;i<length;++i){
    const char ch=contents[i];if(ch=='\n')++lines;
