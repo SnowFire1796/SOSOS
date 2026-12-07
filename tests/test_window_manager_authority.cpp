@@ -28,35 +28,59 @@ int main() {
     if (!authority.register_client(42U, 101U, 9001U, 3U)) return 22;
     if (!authority.client_exited(101U) || authority.client(101U) != nullptr) return 23;
 
-    ControlRequest request{};
-    request.version = 1U;
-    request.operation = static_cast<uint16_t>(ControlOperation::Create);
-    request.session_id = 9001U;
-    request.session_generation = 3U;
-    request.client_pid = 100U;
-    request.surface_id = 55U;
-    request.bounds = {10, 10, 320U, 220U};
-    request.min_width = 100U;
-    request.min_height = 80U;
-    request.window_flags = kCreationFlags;
-    if (!valid_control_request(request)) return 24;
-    request.surface_id = 0U;
-    if (valid_control_request(request)) return 25;
-    request.surface_id = 55U;
-    request.session_generation = 0U;
-    if (valid_control_request(request)) return 26;
-    request.session_generation = 3U;
-    request.operation = 0xFFFFU;
-    if (valid_control_request(request)) return 27;
-    request.operation = static_cast<uint16_t>(ControlOperation::Destroy);
-    request.window = {0U, 0U, 1U};
-    if (!valid_control_request(request)) return 28;
-    request.window.reserved = 1U;
-    if (valid_control_request(request)) return 29;
+    CreateRequest create{};
+    create.control.message = {service::kProtocolVersion, kWindowManagerServiceId,
+        static_cast<uint16_t>(ControlOperation::Create), 1U,
+        static_cast<uint32_t>(sizeof(CreateRequest) - sizeof(service::MessageHeader)), 0};
+    create.control.session_id = 9001U;
+    create.control.session_generation = 3U;
+    create.control.client_pid = 100U;
+    create.surface_id = 55U;
+    create.bounds = {10, 10, 320U, 220U};
+    create.min_width = 100U;
+    create.min_height = 80U;
+    create.window_flags = kCreationFlags;
+    if (!valid_create_request(create)) return 24;
+    static_assert(sizeof(CreateRequest) <= 64U);
+    static_assert(sizeof(WindowRequest) <= 64U);
+    static_assert(sizeof(GeometryRequest) <= 64U);
+    static_assert(sizeof(TitleRequest) <= 64U);
+    create.surface_id = 0U;
+    if (valid_create_request(create)) return 25;
+
+    WindowRequest destroy{};
+    destroy.control = create.control;
+    destroy.control.message.operation = static_cast<uint16_t>(ControlOperation::Destroy);
+    destroy.control.message.payload_bytes = static_cast<uint32_t>(sizeof(WindowRequest) - sizeof(service::MessageHeader));
+    destroy.window = {0U, 0U, 1U};
+    if (!valid_window_request(destroy, ControlOperation::Destroy)) return 26;
+    destroy.window.reserved = 1U;
+    if (valid_window_request(destroy, ControlOperation::Destroy)) return 27;
+
+    GeometryRequest move{};
+    move.control = destroy.control;
+    move.control.message.operation = static_cast<uint16_t>(ControlOperation::Move);
+    move.control.message.payload_bytes = static_cast<uint32_t>(sizeof(GeometryRequest) - sizeof(service::MessageHeader));
+    move.window = {1U, 0U, 2U};
+    move.bounds = {4, 5, 200U, 120U};
+    if (!valid_geometry_request(move, ControlOperation::Move)) return 28;
+    move.bounds.x = -1;
+    if (valid_geometry_request(move, ControlOperation::Move)) return 29;
+
+    TitleRequest title{};
+    title.control = destroy.control;
+    title.control.message.operation = static_cast<uint16_t>(ControlOperation::SetTitle);
+    title.control.message.payload_bytes = static_cast<uint32_t>(sizeof(TitleRequest) - sizeof(service::MessageHeader));
+    title.window = {1U, 0U, 2U};
+    title.title[0] = 'O';
+    title.title[1] = 'K';
+    if (!valid_title_request(title)) return 30;
+    title.title[2] = 'X';
+    if (valid_title_request(title)) return 31;
 
     authority.revoke();
     if (authority.manager_pid() != 0U ||
         authority.authorize_manager(42U, 9001U, 3U) ||
-        authority.client(101U) != nullptr) return 30;
+        authority.client(101U) != nullptr) return 32;
     return 0;
 }
