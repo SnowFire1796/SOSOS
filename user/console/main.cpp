@@ -196,8 +196,8 @@ bool write_file(void* context,const char* path,const char* text) noexcept {
  bool written=true;
  for(uint32_t offset=0U;offset<length;){
   uint32_t amount=length-offset;
-  if(amount>sosos::service::filesystem::kReadChunkBytes)
-   amount=sosos::service::filesystem::kReadChunkBytes;
+  if(amount>sosos::service::filesystem::kWriteChunkBytes)
+   amount=sosos::service::filesystem::kWriteChunkBytes;
   if(!files.write(handle,offset,reinterpret_cast<const uint8_t*>(text+offset),amount)){
    written=false;break;
   }
