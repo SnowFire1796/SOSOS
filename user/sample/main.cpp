@@ -711,6 +711,17 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!wm_dispatcher.configure_recovery(recovery_storage))
   return desktop_failure("configure durable window recovery",21);
  diagnostic("SOSOS: PASS: Window Manager connected to durable FileSystem recovery journal\n");
+ uint32_t recovery_saves_logged=0U,recovery_restores_logged=0U;
+ auto report_recovery=[&]() noexcept {
+  while(recovery_saves_logged<wm_dispatcher.recovery_save_count()){
+   ++recovery_saves_logged;
+   diagnostic("SOSOS: PASS: Window Manager persisted durable recovery checkpoint\n");
+  }
+  while(recovery_restores_logged<wm_dispatcher.recovery_restore_count()){
+   ++recovery_restores_logged;
+   diagnostic("SOSOS: PASS: Window Manager restored application window checkpoint\n");
+  }
+ };
  sosos::wm::Handle shell_window{};
  if(!wm_dispatcher.create_internal_window(client_id,{x,y,width,height},80U,80U,
       sosos::wm::Movable|sosos::wm::Closable,"SOSOS Shell",&shell_window))
@@ -740,6 +751,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   if(++client_liveness_tick>=1000U){
    client_liveness_tick=0U;
    wm_dispatcher.reap_dead_clients();
+   report_recovery();
   }
   alignas(8) uint8_t client_packet[64U]{};
   uint32_t client_sender_pid=0U;
@@ -750,6 +762,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      client_received.value<=static_cast<int64_t>(sizeof(client_packet)))
    (void)wm_dispatcher.handle_request(client_sender_pid,client_packet,
        static_cast<uint32_t>(client_received.value));
+  report_recovery();
 #endif
   alignas(8) uint8_t packet[64U]{};
   uint32_t sender_pid=0U;
