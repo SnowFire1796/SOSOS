@@ -303,3 +303,18 @@ surface resolution after restart, and no atomic FileSystem journal transaction
 exists yet. Unsaved editor contents and window placement/state therefore remain
 unrecovered. CRC-32 detects accidental corruption; it is not an authenticity
 mechanism.
+
+## Routed pointer synchronization and initial window placement
+
+The Input Service is authoritative for the absolute pointer position. Every
+`RoutedEvent` carries that position alongside the relative hardware delta;
+the Window Manager must consume the routed coordinates rather than replaying
+the delta from its own startup-time pointer origin. This matters when the WM
+registers after the pointer has already moved. The dispatcher regression test
+covers a deliberately mismatched local origin, and the QEMU scenario exercises
+click-to-focus after login and after an application restart.
+
+The initial Settings window is positioned with a visible strip to the left of
+the desktop shell, matching the exposed strips used by File Manager, Text Editor,
+and Task Manager. The QEMU interaction test clicks those exposed areas rather
+than coordinates occluded by the shell surface.
