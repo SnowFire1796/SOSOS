@@ -105,7 +105,7 @@ M22 is not complete until a clean CI build and QEMU run demonstrate all of the f
 
 ## Current implementation checkpoint
 
-M22-A has a bounded policy core in `user/include/sosos/window_manager.hpp` and host tests in `tests/test_window_manager.cpp`. M22-B now launches a dedicated WM process and enforces its identity at the production Display/Input IPC boundary. The orchestration layer in `user/include/sosos/window_manager_runtime.hpp` still has fake-backend tests only; it is not yet the live dispatcher for multiple windows. The WM executable currently hosts the existing login/session UI, while M22-C independent application processes remain unfinished.
+M22-A has a bounded policy core in `user/include/sosos/window_manager.hpp`. M22-B now runs the production `Dispatcher` and Display IPC backend inside the dedicated Ring 3 WM process. The dispatcher owns authenticated client registration, window lifecycle, focus, input routing, damage, movement, and dead-client cleanup. Init launches four separate Ring 3 GUI clients; File Manager and Text Editor use per-client FileSystem reply endpoints to avoid cross-consumption on a shared response queue. Live resize remains fail-closed until shared-buffer replacement is implemented. The application feature sets and full desktop chrome are still minimal.
 
 ## Explicit non-claims
 
@@ -241,17 +241,16 @@ is restarted. A host test covers
 malformed bindings, wrong service/session data, invalid manager IDs, and forged binder
 PIDs.
 
-**Remaining architectural gap:** the dedicated WM executable is now launched and
-registered, and it alone holds the Display/Input request capabilities. However, its
-initial implementation is still the existing single-surface login/shell UI compiled
-behind a WM-only entry point. The host-tested window_manager_authority.hpp policy is
-not yet the live dispatcher for a multi-window control protocol, and independent
-applications cannot register windows through it. The process boundary and sender
-authentication are in place; multi-window authority, independent apps, and automatic
-crash recovery remain unfinished.
+**Current integration:** the dedicated WM executable runs the production
+multi-window dispatcher. Init launches four independent Ring 3 clients; each
+authenticates through its process PID and session tuple, registers a separate
+surface, receives routed input, and can close independently. QEMU exercises their
+creation, editor FileSystem IPC, settings theme changes, process teardown, and
+abnormal Text Editor restart. The dispatcher still rejects live resize until the
+shared-buffer replacement protocol is complete.
 
 
-## Application-core prototypes (not yet independent processes)
+## Independent Ring 3 desktop applications (minimal feature set)
 
 `user/include/sosos/desktop_apps.hpp` adds bounded host-testable cores for three of the planned applications:
 
@@ -274,7 +273,7 @@ A bounded IPC dispatcher now exists in `user/include/sosos/window_manager_dispat
 
 `user/include/sosos/window_recovery.hpp` adds a fixed-capacity per-application checkpoint journal. It snapshots window titles, geometry, minimum sizes, creation flags, and minimized/maximized/visibility state before an application is torn down. A restarted process can resolve fresh surface IDs and recreate its windows through the Window Manager runtime. Restoration is transactional: on failure, already-created windows are rolled back and their surfaces are released only after the compositor detach succeeds; the checkpoint remains available for another attempt.
 
-The supervisor must still invoke capture before owner teardown and invoke restore after relaunch. This journal is currently an in-memory Ring 3 component, not a persistent power-loss journal or automatic Init/service-supervisor integration. Its host test is `test-window-recovery`.
+Init now distinguishes clean app exit from abnormal exit, restarts crashed desktop apps within a bounded budget, and the WM reaps the dead client's surfaces. The Text Editor reloads its last committed `/NOTES.TXT` document through a private FileSystem reply endpoint after restart; QEMU injects an abnormal exit and checks that reload. The `RecoveryJournal` itself is still not wired into the supervisor's capture/restore path, so window geometry, minimized/maximized state, and unsaved in-memory edits are not yet restored. It remains an in-memory Ring 3 component rather than a durable power-loss journal. Its host test is `test-window-recovery`.
 
 
 ## CSH / STU filesystem command additions
@@ -297,8 +296,10 @@ Host coverage in `tests/test_window_recovery.cpp` exercises round-trip
 persistence through a fake storage provider, corruption detection, truncation,
 and preservation of the prior journal after failed loads.
 
-**Remaining boundary:** this is a persistence codec and storage adapter, not
-yet automatic crash recovery. Init/Supervisor does not yet invoke the storage
-callbacks on application exit, provide an atomic durable FileSystem transaction,
-or relaunch the crashed application and resolve its new surfaces. CRC-32 detects
-accidental corruption; it is not an authenticity mechanism.
+**Remaining boundary:** basic automatic app-process restart and last-saved
+Text Editor document reload are integrated and exercised in QEMU. This codec is
+not yet connected to Init/Supervisor for durable window-state checkpoints or
+surface resolution after restart, and no atomic FileSystem journal transaction
+exists yet. Unsaved editor contents and window placement/state therefore remain
+unrecovered. CRC-32 detects accidental corruption; it is not an authenticity
+mechanism.
