@@ -104,6 +104,17 @@ int main() {
     }
     if(normal_count!=1U||max_count!=1U||min_count!=1U)return 12;
 
+    RecoveryJournal empty_snapshot;
+    if(!empty_snapshot.capture(runtime.manager(),99U,701U)||
+       empty_snapshot.count()!=0U||empty_snapshot.application_id()!=701U)return 25;
+    uint8_t empty_image[RecoveryJournal::kImageCapacity]{};
+    uint32_t empty_length=0U;
+    if(!empty_snapshot.serialize(empty_image,sizeof(empty_image),&empty_length)||
+       empty_length!=RecoveryJournal::kImageHeaderBytes)return 26;
+    RecoveryJournal empty_roundtrip;
+    if(!empty_roundtrip.deserialize(empty_image,empty_length)||
+       empty_roundtrip.count()!=0U||empty_roundtrip.application_id()!=701U)return 27;
+
     if(!journal.capture(runtime.manager(),20U,700U))return 13;
     if(!runtime.process_exit(20U))return 14;
     State failing{};failing.fail_apply=true;
