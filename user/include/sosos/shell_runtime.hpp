@@ -244,8 +244,8 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
     }
    }
    if(found){
-    char line[kMaxLine]{};for(uint32_t j=0U;j<line_length;++j)line[j]=contents[start+j];
-    if(!ops.print(ops.context,line))return Error::NotFound;
+    char matched_line[kMaxLine]{};for(uint32_t j=0U;j<line_length;++j)matched_line[j]=contents[start+j];
+    if(!ops.print(ops.context,matched_line))return Error::NotFound;
     matched=true;
    }
    start=i+1U;
