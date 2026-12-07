@@ -31,10 +31,12 @@ bool send_reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t
 }
 void handle_control(uint64_t control,sosos::input::Router<sosos::desktop::kMaxClients>& router,
                     ClientEndpoint* clients,uint32_t capacity,
-                    sosos::service::StackingOrder<sosos::desktop::kMaxClients>& stacking) noexcept {
+                    sosos::service::StackingOrder<sosos::desktop::kMaxClients>& stacking,
+                    uint32_t authority_pid) noexcept {
  alignas(8) uint8_t packet[64U]{};uint32_t sender=0U;
  const auto received=sosos::user::ipc_receive_from(control,packet,static_cast<uint32_t>(sizeof(packet)),&sender,0U);
- if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))return;
+ if(!received.ok()||sender!=authority_pid||
+    received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))return;
  const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
  if(header->version!=sosos::service::kProtocolVersion||
     header->service!=static_cast<uint16_t>(sosos::service::Service::Input)||header->status!=0||header->request_id==0U||
@@ -80,9 +82,11 @@ bool dispatch_event(const sosos::input::RoutedEvent& routed,uint64_t console_end
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
- if(argc<4U)return 20;
+ if(argc<6U)return 20;
  const uint64_t manager=parse_handle(argv[1]),console_events=parse_handle(argv[2]),control=parse_handle(argv[3]);
- if(manager==0U||console_events==0U||control==0U)return 21;
+ const uint64_t bind_endpoint=parse_handle(argv[4]);
+ const uint32_t init_pid=static_cast<uint32_t>(parse_handle(argv[5]));
+ if(manager==0U||console_events==0U||control==0U||bind_endpoint==0U||init_pid<=1U)return 21;
  sosos::user_abi::DisplayInfo display{};
  if(!sosos::user::display_info(&display).ok()||display.width==0U||display.height==0U)return 22;
  sosos::input::Router<sosos::desktop::kMaxClients> router(display.width,display.height);
@@ -104,12 +108,21 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   (void)sosos::user::yield();
  }
  if(!registered)return 24;
+ sosos::desktop::WindowManagerBind binding{};uint32_t binder_pid=0U;
+ const auto bind_received=sosos::user::ipc_receive_from(bind_endpoint,&binding,
+  static_cast<uint32_t>(sizeof(binding)),&binder_pid);
+ if(!bind_received.ok()||bind_received.value!=static_cast<int64_t>(sizeof(binding))||
+    binder_pid!=init_pid||!sosos::desktop::valid_window_manager_bind(binding,
+     static_cast<uint16_t>(sosos::service::Service::Input),init_pid))return 26;
+ const uint32_t window_manager_pid=binding.manager_pid;
+ diagnostic("SOSOS: PASS: Input authenticated exclusive Window Manager capability from Init\n");
  diagnostic("SOSOS: PASS: Ring 3 input service started with dynamic client registration and focus routing\n");
  sosos::input::Set1Decoder decoder;
  bool mouse_report_logged=false;
  bool dynamic_focus_logged=false;
  for(;;){
-  handle_control(control,router,clients,sosos::desktop::kMaxClients,stacking);
+  handle_control(control,router,clients,sosos::desktop::kMaxClients,stacking,
+                 window_manager_pid);
   uint8_t scan_codes[16U]{};
   const auto read=sosos::user::keyboard_read(scan_codes,static_cast<uint32_t>(sizeof(scan_codes)));
   if(!read.ok())return 25;
