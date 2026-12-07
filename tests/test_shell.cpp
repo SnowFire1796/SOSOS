@@ -13,7 +13,7 @@ int main(){
  assert(sosos::shell::parse("echo pre\" middle\"post",&c)==Error::None);
  assert(std::strcmp(c.argv[1],"pre middlepost")==0);
  assert(sosos::shell::parse("echo \"\" ''",&c)==Error::None);
- assert(c.argc==3U&&c.argv[1][0]=='\\0'&&c.argv[2][0]=='\\0');
+ assert(c.argc==3U&&c.argv[1][0]=='\0'&&c.argv[2][0]=='\0');
  assert(sosos::shell::parse("echo escaped\\ space",&c)==Error::None);
  assert(std::strcmp(c.argv[1],"escaped space")==0);
  assert(sosos::shell::parse("echo \"a\\\"b\"",&c)==Error::None);
