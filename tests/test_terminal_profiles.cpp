@@ -13,6 +13,8 @@ int main(){
  assert(translate("tasklist",mode,output,sizeof(output))==Error::None&&strcmp(output,"ps")==0);
  assert(translate("format c:",mode,output,sizeof(output))==Error::UnknownCommand);
  assert(translate("echo hello world",mode,output,sizeof(output))==Error::None&&strcmp(output,"echo hello world")==0);
+ assert(translate("copy source.txt target.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"cp source.txt target.txt")==0);
+ assert(translate("move source.txt target.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"mv source.txt target.txt")==0);
  assert(translate("pwd",mode,output,sizeof(output))==Error::None&&strcmp(output,"pwd")==0);
  assert(translate("del old.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"rm old.txt")==0);
  assert(translate("rd empty",mode,output,sizeof(output))==Error::None&&strcmp(output,"rm empty")==0);
@@ -31,6 +33,8 @@ int main(){
  assert(format_prompt(mode,"/",prompt_buffer,sizeof(prompt_buffer))==Error::None&&strcmp(prompt_buffer,"SOSOS:/ $ ")==0);
  assert(translate("ls -la",mode,output,sizeof(output))==Error::None&&strcmp(output,"ls -la")==0);
  assert(translate("rm old.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"rm old.txt")==0);
+ assert(translate("cp source.txt target.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"cp source.txt target.txt")==0);
+ assert(translate("mv source.txt target.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"mv source.txt target.txt")==0);
  assert(translate("touch new.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"touch new.txt")==0);
  assert(translate("clear",mode,output,sizeof(output))==Error::None&&strcmp(output,"clear")==0);
  assert(translate("true",mode,output,sizeof(output))==Error::None&&strcmp(output,"true")==0);
