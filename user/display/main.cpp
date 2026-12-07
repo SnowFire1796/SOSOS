@@ -155,11 +155,14 @@ int64_t send_hello(uint64_t manager) noexcept {
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
- if(argc<6U)return 20;
+ if(argc<8U)return 20;
  const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]);
  const uint64_t font_endpoint=parse_handle(argv[4]);
  const uint32_t font_pid=static_cast<uint32_t>(parse_handle(argv[5]));
- if(manager==0U||requests==0U||font_endpoint==0U||font_pid==0U)return 21;
+ const uint64_t bind_endpoint=parse_handle(argv[6]);
+ const uint32_t init_pid=static_cast<uint32_t>(parse_handle(argv[7]));
+ if(manager==0U||requests==0U||font_endpoint==0U||font_pid==0U||
+    bind_endpoint==0U||init_pid<=1U)return 21;
  const auto font_response_result=sosos::user::endpoint_create();
  if(!font_response_result.ok()||font_response_result.value==0)return 21;
  const uint64_t font_response=static_cast<uint64_t>(font_response_result.value);
@@ -237,6 +240,14 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  };
  if(!redraw())return 26;
  const int64_t hello_status=send_hello(manager);if(hello_status!=1)return hello_status;
+ sosos::desktop::WindowManagerBind binding{};uint32_t binder_pid=0U;
+ const auto bind_received=sosos::user::ipc_receive_from(bind_endpoint,&binding,
+  static_cast<uint32_t>(sizeof(binding)),&binder_pid);
+ if(!bind_received.ok()||bind_received.value!=static_cast<int64_t>(sizeof(binding))||
+    binder_pid!=init_pid||!sosos::desktop::valid_window_manager_bind(binding,
+     static_cast<uint16_t>(sosos::service::Service::Display),init_pid))return 27;
+ const uint32_t window_manager_pid=binding.manager_pid;
+ diagnostic("SOSOS: PASS: Display authenticated exclusive Window Manager capability from Init\n");
  diagnostic("SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC\n");
  bool liveness_checked=false;
  for(;;){
@@ -244,6 +255,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   uint32_t sender=0U;
   const auto received=sosos::user::ipc_receive_from(requests,packet,static_cast<uint32_t>(sizeof(packet)),&sender,1000U);
   if(!received.ok()){if(sweep_dead_clients())(void)redraw();continue;}
+  if(sender!=window_manager_pid)continue;
   if(received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))continue;
   const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
   if(header->version!=sosos::service::kProtocolVersion||
