@@ -3,11 +3,13 @@
 
 #include <stdint.h>
 #include "sosos/window_manager.hpp"
+#include "sosos/service_protocol.hpp"
 
 namespace sosos::wm {
 
 inline constexpr uint32_t kAuthorityMaxClients = 32U;
 inline constexpr uint32_t kAuthorityMaxWindowsPerClient = 8U;
+inline constexpr uint16_t kWindowManagerServiceId = 11U;
 
 enum class ControlOperation : uint16_t {
     Create = 80U, Destroy = 81U, Focus = 82U, Move = 83U,
@@ -15,22 +17,29 @@ enum class ControlOperation : uint16_t {
     SetTitle = 88U, SetVisible = 89U, CloseReply = 90U
 };
 
-struct ControlRequest {
-    uint32_t version;
-    uint16_t operation;
-    uint16_t flags;
+struct ControlHeader {
+    service::MessageHeader message;
     uint64_t session_id;
     uint32_t session_generation;
     uint32_t client_pid;
+};
+struct CreateRequest {
+    ControlHeader control;
     uint32_t surface_id;
-    uint32_t reserved;
-    Handle window;
     Rect bounds;
-    uint32_t window_flags;
     uint32_t min_width;
     uint32_t min_height;
-    char title[kMaxTitleBytes];
+    uint32_t window_flags;
 };
+struct WindowRequest { ControlHeader control; Handle window; };
+struct GeometryRequest { ControlHeader control; Handle window; Rect bounds; };
+struct TitleRequest { ControlHeader control; Handle window; char title[24U]; };
+
+static_assert(sizeof(ControlHeader) == 32U);
+static_assert(sizeof(CreateRequest) <= 64U);
+static_assert(sizeof(WindowRequest) <= 64U);
+static_assert(sizeof(GeometryRequest) <= 64U);
+static_assert(sizeof(TitleRequest) <= 64U);
 
 struct ClientRecord {
     uint32_t pid;
@@ -79,8 +88,9 @@ public:
 
     bool authorize_client(uint32_t sender_pid, uint32_t claimed_pid,
                           uint64_t session_id, uint32_t generation) const noexcept {
-        if (!authorize_manager(manager_pid_, session_id, generation) ||
-            sender_pid == 0U || sender_pid != claimed_pid) return false;
+        if (!active_ || session_id != session_id_ ||
+            generation != session_generation_ || sender_pid <= 1U ||
+            sender_pid != claimed_pid) return false;
         const ClientRecord* client = find(sender_pid);
         return client != nullptr && client->session_generation == generation;
     }
@@ -151,39 +161,52 @@ private:
     }
 };
 
-constexpr bool valid_control_request(const ControlRequest& request) noexcept {
-    if (request.version != 1U || request.session_id == 0U ||
-        request.session_generation == 0U || request.client_pid <= 1U ||
-        request.reserved != 0U || request.flags != 0U) return false;
-    switch (static_cast<ControlOperation>(request.operation)) {
-    case ControlOperation::Create:
-        return request.surface_id != 0U && valid_rect(request.bounds) &&
-               request.min_width >= 80U && request.min_height > kTitleBarHeight &&
-               request.min_width <= request.bounds.width &&
-               request.min_height <= request.bounds.height &&
-               (request.window_flags & ~kCreationFlags) == 0U;
-    case ControlOperation::Destroy:
-    case ControlOperation::Focus:
-    case ControlOperation::Minimize:
-    case ControlOperation::Maximize:
-    case ControlOperation::Restore:
-    case ControlOperation::SetVisible:
-    case ControlOperation::CloseReply:
-        return valid_handle(request.window);
-    case ControlOperation::Move:
-        return valid_handle(request.window) && request.bounds.x >= 0 &&
-               request.bounds.y >= 0;
-    case ControlOperation::Resize:
-        return valid_handle(request.window) && request.bounds.width != 0U &&
-               request.bounds.height > kTitleBarHeight;
-    case ControlOperation::SetTitle:
-        if (!valid_handle(request.window)) return false;
-        for (uint32_t i = 0U; i < sizeof(request.title); ++i)
-            if (request.title[i] == '\0') return i != 0U;
-        return false;
-    default:
-        return false;
-    }
+inline bool valid_control_header(const ControlHeader& control,
+                                 uint16_t operation) noexcept {
+    const auto& h = control.message;
+    return h.version == service::kProtocolVersion &&
+           h.service == kWindowManagerServiceId &&
+           h.operation == operation && h.request_id != 0U && h.status == 0 &&
+           h.payload_bytes + sizeof(service::MessageHeader) <= 64U &&
+           control.session_id != 0U && control.session_generation != 0U &&
+           control.client_pid > 1U;
+}
+
+inline bool valid_create_request(const CreateRequest& request) noexcept {
+    return valid_control_header(request.control, static_cast<uint16_t>(ControlOperation::Create)) &&
+           request.control.message.payload_bytes == sizeof(CreateRequest) - sizeof(service::MessageHeader) &&
+           request.surface_id != 0U && valid_rect(request.bounds) &&
+           request.min_width >= 80U && request.min_height > kTitleBarHeight &&
+           request.min_width <= request.bounds.width &&
+           request.min_height <= request.bounds.height &&
+           (request.window_flags & ~kCreationFlags) == 0U;
+}
+
+inline bool valid_window_request(const WindowRequest& request,
+                                 ControlOperation operation) noexcept {
+    return valid_control_header(request.control, static_cast<uint16_t>(operation)) &&
+           request.control.message.payload_bytes == sizeof(WindowRequest) - sizeof(service::MessageHeader) &&
+           valid_handle(request.window);
+}
+
+inline bool valid_geometry_request(const GeometryRequest& request,
+                                   ControlOperation operation) noexcept {
+    if (!valid_control_header(request.control, static_cast<uint16_t>(operation)) ||
+        request.control.message.payload_bytes != sizeof(GeometryRequest) - sizeof(service::MessageHeader) ||
+        !valid_handle(request.window)) return false;
+    if (operation == ControlOperation::Move)
+        return request.bounds.x >= 0 && request.bounds.y >= 0;
+    return operation == ControlOperation::Resize && request.bounds.width != 0U &&
+           request.bounds.height > kTitleBarHeight;
+}
+
+inline bool valid_title_request(const TitleRequest& request) noexcept {
+    if (!valid_control_header(request.control, static_cast<uint16_t>(ControlOperation::SetTitle)) ||
+        request.control.message.payload_bytes != sizeof(TitleRequest) - sizeof(service::MessageHeader) ||
+        !valid_handle(request.window)) return false;
+    for (uint32_t i = 0U; i < sizeof(request.title); ++i)
+        if (request.title[i] == '\0') return i != 0U;
+    return false;
 }
 
 } // namespace sosos::wm
