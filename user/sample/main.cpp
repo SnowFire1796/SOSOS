@@ -407,7 +407,8 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  uint64_t init_pid_value=0U;
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
  uint64_t client_requests=0U;
- if(!parse_decimal_pair(argv[7],&init_pid_value,&client_requests))
+ if(!parse_decimal_pair(argv[7],&init_pid_value,&client_requests)||
+    client_requests==0U)
   return desktop_failure("invalid Init PID / WM client endpoint pair",11);
 #else
  init_pid_value=parse_decimal(argv[7]);
