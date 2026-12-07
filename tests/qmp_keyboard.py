@@ -162,8 +162,11 @@ wait_marker("SOSOS: DEBUG: graphical account credentials verified", expected_cou
 wait_marker("SOSOS: PASS: graphical login session authenticated", expected_count=2)
 wait_marker("SOSOS: PASS: graphical desktop shell activated", expected_count=2)
 
-# Logout resets transient panels. Keep the second-login screenshot unobstructed.
-time.sleep(0.3)
+# Close the panels opened during the first login before the clean capture.
+press("s")
+time.sleep(0.25)
+press("n")
+time.sleep(0.4)
 command("screendump", {"filename": screenshot_path})
 # First Q logs out; second Q exits the unauthenticated Window Manager process.
 press("q")
