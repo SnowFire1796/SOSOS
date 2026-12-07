@@ -17,11 +17,13 @@ enum class ControlOperation : uint16_t {
     SetTitle = 88U, SetVisible = 89U, CloseReply = 90U
 };
 
+#pragma pack(push, 1)
 struct ControlHeader {
-    uint64_t session_id;
     service::MessageHeader message;
+    uint64_t session_id;
     uint32_t session_generation;
 };
+#pragma pack(pop)
 struct CreateRequest {
     ControlHeader control;
     uint32_t surface_id;
