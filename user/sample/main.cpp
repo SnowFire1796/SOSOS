@@ -30,7 +30,18 @@ bool parse_decimal_pair(const char* text,uint64_t* first,uint64_t* second) noexc
  if(text[length]!=':'||length==0U)return false;
  prefix[length]='\0';
  *first=parse_decimal(prefix);*second=parse_decimal(text+length+1U);
- return *first!=0U&&*second!=0U;
+ return true;
+}
+bool parse_decimal_triplet(const char* text,uint64_t* first,uint64_t* second,
+                           uint64_t* third) noexcept {
+ if(text==nullptr||first==nullptr||second==nullptr||third==nullptr)return false;
+ char pair_text[48U]{};uint32_t length=0U;
+ while(text[length]!='\\0'&&text[length]!=':'&&length+1U<sizeof(pair_text)){
+  pair_text[length]=text[length];++length;
+ }
+ if(text[length]!=':'||length==0U)return false;
+ pair_text[length]='\\0';*first=parse_decimal(pair_text);
+ return parse_decimal_pair(text+length+1U,second,third);
 }
 void diagnostic(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;(void)sosos::user::console_write(text,length);
@@ -181,18 +192,23 @@ bool render_independent_app(sosos::render::Surface& surface,const char* mode,
  return false;
 }
 int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept {
- if(argc!=11U||argv==nullptr||!equal_text(argv[0],"desktop-app"))
+ if(argc!=8U||argv==nullptr||!equal_text(argv[0],"desktop-app"))
   return desktop_failure("independent app arguments",60);
  const char* mode=argv[1];
  const uint32_t wm_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t client_requests=parse_decimal(argv[3]);
  const uint64_t session_id=parse_decimal(argv[4]);
  const uint32_t session_generation=static_cast<uint32_t>(parse_decimal(argv[5]));
- const uint64_t fs_requests=parse_decimal(argv[6]);
- const uint64_t fs_responses=parse_decimal(argv[7]);
- const uint32_t fs_pid=static_cast<uint32_t>(parse_decimal(argv[8]));
- const uint32_t files_pid=static_cast<uint32_t>(parse_decimal(argv[9]));
- const uint32_t settings_pid=static_cast<uint32_t>(parse_decimal(argv[10]));
+ uint64_t fs_requests=0U,fs_responses=0U,fs_pid_value=0U;
+ uint64_t files_pid_value=0U,settings_pid_value=0U;
+ if(!parse_decimal_triplet(argv[6],&fs_requests,&fs_responses,&fs_pid_value)||
+    !parse_decimal_pair(argv[7],&files_pid_value,&settings_pid_value)||
+    fs_pid_value>UINT32_MAX||files_pid_value>UINT32_MAX||
+    settings_pid_value>UINT32_MAX)
+  return desktop_failure("invalid filesystem / task-manager startup capabilities",61);
+ const uint32_t fs_pid=static_cast<uint32_t>(fs_pid_value);
+ const uint32_t files_pid=static_cast<uint32_t>(files_pid_value);
+ const uint32_t settings_pid=static_cast<uint32_t>(settings_pid_value);
  if(wm_pid<=1U||client_requests==0U||session_id==0U||session_generation==0U)
   return desktop_failure("independent app startup capabilities",61);
  const auto endpoint_result=sosos::user::endpoint_create();
@@ -825,7 +841,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
  return 127;
 #else
- if(argc==11U&&argv!=nullptr&&equal_text(argv[0],"desktop-app"))
+ if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"desktop-app"))
   return independent_desktop_app(argc,argv);
  if(argc==1U&&argv!=nullptr&&equal_text(argv[0],"terminate-probe")){for(;;)sosos::user::yield();}
  if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"desktop-client"))return desktop_client(argc,argv);
