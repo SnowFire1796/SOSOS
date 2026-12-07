@@ -12,6 +12,7 @@ struct State {
     sosos::wm::Rect last_bounds;
     bool last_focused;
     bool fail_apply;
+    uint32_t fail_remove_surface;
 };
 
 bool apply_window(void* context, const sosos::wm::Window& window,
@@ -25,11 +26,11 @@ bool apply_window(void* context, const sosos::wm::Window& window,
     state.last_focused = focused;
     return true;
 }
-bool remove_window(void* context, uint32_t owner, uint32_t) noexcept {
+bool remove_window(void* context, uint32_t owner, uint32_t surface) noexcept {
     auto& state = *static_cast<State*>(context);
     ++state.removed;
     state.last_owner = owner;
-    return true;
+    return state.fail_remove_surface != surface;
 }
 bool deliver_input(void* context, uint32_t owner,
                    const sosos::wm::WindowInputEvent& event) noexcept {
@@ -123,5 +124,26 @@ int main() {
         return 31;
     if (rejected.manager().get(rejected_handle) != nullptr || failing.removed != 1U)
         return 32;
+
+    // A failed compositor detach must not erase the WM's only ownership
+    // record. The supervisor can retry; already-detached surfaces are safe
+    // because Backend::remove_window is explicitly idempotent.
+    State partial{};
+    Runtime retryable;
+    Backend retry_backend{&partial, apply_window, remove_window, deliver_input, request_close};
+    if (!retryable.initialize(800U, 600U, retry_backend)) return 33;
+    Handle retry_first{}, retry_second{};
+    if (!retryable.create_window(77U, 701U, {20, 20, 220U, 140U},
+                                 100U, 80U, kCreationFlags, "Retry A", &retry_first)) return 34;
+    if (!retryable.create_window(77U, 702U, {260, 20, 220U, 140U},
+                                 100U, 80U, kCreationFlags, "Retry B", &retry_second)) return 35;
+    partial.fail_remove_surface = 702U;
+    if (retryable.process_exit(77U)) return 36;
+    if (retryable.manager().get(retry_first) == nullptr ||
+        retryable.manager().get(retry_second) == nullptr) return 37;
+    partial.fail_remove_surface = 0U;
+    if (!retryable.process_exit(77U)) return 38;
+    if (retryable.manager().get(retry_first) != nullptr ||
+        retryable.manager().get(retry_second) != nullptr) return 39;
     return 0;
 }
