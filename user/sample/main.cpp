@@ -382,16 +382,14 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
     request_id++,static_cast<uint32_t>(sizeof(destroy)-sizeof(sosos::service::MessageHeader)),0};
    destroy.control.session_id=session_id;destroy.control.session_generation=session_generation;
    destroy.window=window_handle;
-   sosos::wm::ControlReply result{};
-   if(!send_wm_request(client_requests,&destroy,static_cast<uint32_t>(sizeof(destroy)))){
-    diagnostic("SOSOS: WARN: WM destroy request send failed\\n");
-   }else if(!receive_wm_control_reply(endpoint,wm_pid,destroy.control.message.request_id,
-       static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),&result)){
-    diagnostic("SOSOS: WARN: WM destroy acknowledgement timed out\\n");
-   }else{
-    running=true;
-    diagnostic("SOSOS: DEBUG: WM destroyed independent app window\\n");
+   if(send_wm_request(client_requests,&destroy,static_cast<uint32_t>(sizeof(destroy)))){
+    // Do not block the client on compositor teardown. If the WM cannot
+    // process this request, its authenticated process-exit reaper owns the
+    // same cleanup path and retries failed surface detach operations.
     running=false;
+    diagnostic("SOSOS: DEBUG: app close queued; WM process-exit cleanup is authoritative\\n");
+   }else{
+    diagnostic("SOSOS: WARN: WM destroy request send failed\\n");
    }
   }else if(equal_text(mode,"settings")&&(key=='t'||key=='T')){
    light_theme=!light_theme;
