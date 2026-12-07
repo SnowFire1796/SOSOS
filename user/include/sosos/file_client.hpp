@@ -7,7 +7,7 @@ namespace sosos::user {
 class FileClient {
 public:
  FileClient(uint64_t request_endpoint,uint64_t response_endpoint) noexcept
-  :request_endpoint_(request_endpoint),response_endpoint_(response_endpoint),next_request_(1U){}
+  :request_endpoint_(request_endpoint),response_endpoint_(response_endpoint){}
  bool stat(const char* path,service::filesystem::InfoPayload* info) noexcept {
   if(info==nullptr)return false;service::filesystem::PathRequest request;
   if(!copy_path(request.path,path))return false;
@@ -90,8 +90,23 @@ public:
   return transact(&request,sizeof(request),id,service::Operation::Write,nullptr,0U,nullptr);
  }
 private:
- uint64_t request_endpoint_;uint64_t response_endpoint_;uint32_t next_request_;
- uint32_t next_id() noexcept {const uint32_t result=next_request_++;if(next_request_==0U)next_request_=1U;return result;}
+ uint64_t request_endpoint_;uint64_t response_endpoint_;
+ static uint32_t& request_sequence() noexcept {
+  static uint32_t sequence=0U;return sequence;
+ }
+ uint32_t next_id() noexcept {
+  uint32_t& sequence=request_sequence();
+  if(sequence==0U){
+   const auto self=sosos::user::process_self_id();
+   const uint32_t pid=self.ok()&&self.value>0&&self.value<=UINT32_MAX?
+       static_cast<uint32_t>(self.value):1U;
+   sequence=((pid&0xFFFFU)<<16U)|1U;
+   if(sequence==0U)sequence=1U;
+  }
+  const uint32_t result=sequence++;
+  if(sequence==0U)sequence=1U;
+  return result;
+ }
  static void copy_bytes(void* destination,const uint8_t* source,uint32_t count) noexcept {
   auto* output=static_cast<uint8_t*>(destination);for(uint32_t i=0U;i<count;++i)output[i]=source[i];
  }
@@ -109,16 +124,24 @@ private:
   const auto sent=syscall(9U,request_endpoint_,reinterpret_cast<uint64_t>(request),request_bytes,1000U);
   if(!sent.ok())return false;
   alignas(8) uint8_t response[64U];
-  const auto received=syscall(10U,response_endpoint_,reinterpret_cast<uint64_t>(response),sizeof(response),1000U);
-  if(!received.ok()||received.value<static_cast<int64_t>(sizeof(service::MessageHeader)))return false;
-  const auto* header=reinterpret_cast<const service::MessageHeader*>(response);
-  if(!service::valid(*header)||header->service!=static_cast<uint16_t>(service::Service::FileSystem)||
-     header->operation!=static_cast<uint16_t>(operation)||header->request_id!=id||header->status!=0||
-     header->payload_bytes!=static_cast<uint32_t>(received.value)-sizeof(*header)||
-     header->payload_bytes>capacity||(header->payload_bytes!=0U&&payload==nullptr))return false;
-  if(payload_bytes!=nullptr)*payload_bytes=header->payload_bytes;
-  if(payload!=nullptr)copy_bytes(payload,response+sizeof(*header),header->payload_bytes);
-  return true;
+  // A shared endpoint can retain late replies from timed-out requests or a
+  // restarted FileSystem. Ignore unrelated replies rather than poisoning the
+  // next transaction; request IDs are unique across FileClient instances in
+  // this process.
+  for(uint32_t attempt=0U;attempt<16U;++attempt){
+   const auto received=syscall(10U,response_endpoint_,reinterpret_cast<uint64_t>(response),sizeof(response),1000U);
+   if(!received.ok()||received.value<static_cast<int64_t>(sizeof(service::MessageHeader)))return false;
+   const auto* header=reinterpret_cast<const service::MessageHeader*>(response);
+   if(!service::valid(*header)||header->service!=static_cast<uint16_t>(service::Service::FileSystem)||
+      header->operation!=static_cast<uint16_t>(operation)||header->request_id!=id)continue;
+   if(header->status!=0||
+      header->payload_bytes!=static_cast<uint32_t>(received.value)-sizeof(*header)||
+      header->payload_bytes>capacity||(header->payload_bytes!=0U&&payload==nullptr))return false;
+   if(payload_bytes!=nullptr)*payload_bytes=header->payload_bytes;
+   if(payload!=nullptr)copy_bytes(payload,response+sizeof(*header),header->payload_bytes);
+   return true;
+  }
+  return false;
  }
 };
 }
