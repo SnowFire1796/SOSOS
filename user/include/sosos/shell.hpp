@@ -69,8 +69,6 @@ inline Error parse_program(const char* line,Program* output) noexcept {
    delimiter=2U;following=Connector::OnSuccess;
   }else if(current=='|'&&pos+1U<length&&line[pos+1U]=='|'){
    delimiter=2U;following=Connector::OnFailure;
-  }else if(current=='|'||current=='>'||current=='<'){
-   return Error::UnsupportedOperator;
   }
   if(delimiter==0U){++pos;continue;}
   uint32_t first=start,last=pos;
