@@ -115,7 +115,7 @@ wait_serial_count("sososcopy", 4)
 send_shell_line("sh")
 wait_serial_count("Switched to SOSOS Terminal Utility (STU)", 2)
 
-send_shell_line("grep sososcopy /qmpcopy3.txt")
+send_shell_line("grep sos /qmpcopy3.txt")
 wait_serial_count("sososcopy", 5)
 send_shell_line("wc /qmpcopy3.txt")
 wait_serial_count("1 1 9", 1)
