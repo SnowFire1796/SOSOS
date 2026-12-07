@@ -191,7 +191,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!receive_input_reply(response_endpoint,3U,&input_reply)||input_reply.status!=0||
     input_reply.client_id!=client_id)return desktop_failure("Input Register acknowledgement",23);
  if(!sosos::user::ipc_transfer(response_endpoint,init_pid,1U).ok())return desktop_failure("grant response endpoint to Init",24);
- diagnostic("SOSOS: PASS: dynamic application registered shared surface with Display and Input services\n");
+ diagnostic("SOSOS: PASS: Window Manager registered its session surface with Display and Input services\n");
  for(;;){
   alignas(8) uint8_t packet[64U]{};
   const auto received=sosos::user::ipc_receive_timed(response_endpoint,packet,sizeof(packet),0U);
