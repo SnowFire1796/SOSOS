@@ -7,6 +7,7 @@
 #include "sosos/vmm_paging.hpp"
 #include "sosos/window_manager_dispatcher.hpp"
 #include "sosos/window_manager_ipc_backend.hpp"
+#include "sosos/file_client.hpp"
 #include <stdint.h>
 namespace {
 bool equal_text(const char* left,const char* right) noexcept {
@@ -75,7 +76,7 @@ bool send_wm_request(uint64_t endpoint,const void* request,uint32_t bytes) noexc
  return sosos::user::ipc_send_timed(endpoint,request,bytes,1000U).ok();
 }
 bool render_independent_app(sosos::render::Surface& surface,const char* mode,
-                            const char* editor_text) noexcept {
+                            const char* editor_text,const char* files_text) noexcept {
  if(!sosos::render::fill_rect(surface,{0,0,surface.width,surface.height},0xFF151D2CU)||
     !sosos::render::fill_rect(surface,{0,0,surface.width,42U},0xFF263752U)||
     !sosos::render::fill_rect(surface,{0,42U,surface.width,2U},0xFF7196F8U)||
@@ -83,9 +84,7 @@ bool render_independent_app(sosos::render::Surface& surface,const char* mode,
     !sosos::render::draw_text(surface,18,62,mode,0xFF9DB8FFU,2U))return false;
  if(equal_text(mode,"FILE MANAGER")){
   return sosos::render::draw_text(surface,24,108,"LOCATION: /",0xFFFFFFFFU)&&
-   sosos::render::draw_text(surface,24,140,"INIT.SOS",0xFFD8E1F2U)&&
-   sosos::render::draw_text(surface,24,164,"WINMGR.SOS",0xFFD8E1F2U)&&
-   sosos::render::draw_text(surface,24,188,"APPS.SOS",0xFFD8E1F2U)&&
+   sosos::render::draw_text(surface,24,140,files_text,0xFFD8E1F2U)&&
    sosos::render::draw_text(surface,24,236,"F1 REFRESH   Q CLOSE",0xFF9AAAC4U);
  }
  if(equal_text(mode,"SETTINGS")){
@@ -111,13 +110,16 @@ bool render_independent_app(sosos::render::Surface& surface,const char* mode,
  return false;
 }
 int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept {
- if(argc!=6U||argv==nullptr||!equal_text(argv[0],"desktop-app"))
+ if(argc!=9U||argv==nullptr||!equal_text(argv[0],"desktop-app"))
   return desktop_failure("independent app arguments",60);
  const char* mode=argv[1];
  const uint32_t wm_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t client_requests=parse_decimal(argv[3]);
  const uint64_t session_id=parse_decimal(argv[4]);
  const uint32_t session_generation=static_cast<uint32_t>(parse_decimal(argv[5]));
+ const uint64_t fs_requests=parse_decimal(argv[6]);
+ const uint64_t fs_responses=parse_decimal(argv[7]);
+ const uint32_t fs_pid=static_cast<uint32_t>(parse_decimal(argv[8]));
  if(wm_pid<=1U||client_requests==0U||session_id==0U||session_generation==0U)
   return desktop_failure("independent app startup capabilities",61);
  const auto endpoint_result=sosos::user::endpoint_create();
@@ -185,10 +187,26 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
       static_cast<uint16_t>(sosos::wm::DispatcherOperation::SetTitle),&reply))return 71;
  ++request_id;
  char editor_text[64U]="Start typing...";
- if(!render_independent_app(surface,
-      equal_text(mode,"files")?"FILE MANAGER":
+ char files_text[64U]="Filesystem access unavailable";
+ if(equal_text(mode,"files")&&fs_requests!=0U&&fs_responses!=0U&&fs_pid>1U){
+  sosos::user::FileClient files(fs_requests,fs_responses);
+  uint32_t used=0U;
+  for(uint32_t index=0U;index<4U;++index){
+   sosos::service::filesystem::InfoPayload entry{};
+   if(!files.list("/",index,&entry))break;
+   for(uint32_t j=0U;j<sizeof(entry.name)&&entry.name[j]!='\0'&&
+       used+2U<sizeof(files_text);++j)files_text[used++]=entry.name[j];
+   if(used+2U<sizeof(files_text)){files_text[used++]=' ';files_text[used++]=' ';}
+  }
+  if(used==0U){
+   constexpr char empty[]="(directory empty or unavailable)";
+   for(uint32_t i=0U;i<sizeof(empty);++i)files_text[i]=empty[i];
+  }else files_text[used]='\0';
+ }
+ const char* app_mode=equal_text(mode,"files")?"FILE MANAGER":
       equal_text(mode,"settings")?"SETTINGS":
-      equal_text(mode,"tasks")?"TASK MANAGER":"TEXT EDITOR",editor_text))return 72;
+      equal_text(mode,"tasks")?"TASK MANAGER":"TEXT EDITOR";
+ if(!render_independent_app(surface,app_mode,editor_text,files_text))return 72;
  auto damage=[&]() noexcept -> bool {
   sosos::wm::WindowRequest request{};
   request.control.message={sosos::service::kProtocolVersion,
@@ -243,7 +261,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   }else if(equal_text(mode,"editor")&&key>=32U&&key<=126U){
    uint32_t length=0U;while(length+1U<sizeof(editor_text)&&editor_text[length]!='\0')++length;
    if(length+1U<sizeof(editor_text)){editor_text[length]=static_cast<char>(key);editor_text[length+1U]='\0';}
-   if(render_independent_app(surface,"TEXT EDITOR",editor_text))(void)damage();
+   if(render_independent_app(surface,"TEXT EDITOR",editor_text,files_text))(void)damage();
   }
   (void)sosos::user::yield();
  }
