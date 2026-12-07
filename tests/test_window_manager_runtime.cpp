@@ -76,6 +76,7 @@ int main() {
     if (runtime.manager().focused().generation != third.generation) return 5;
 
     if (!runtime.handle_input(mouse(1U, 150, 90))) return 5;
+    if (runtime.manager().focused().generation != second.generation) return 51;
     if (!runtime.handle_input(mouse(1U, 30, 20))) return 6;
     if (!runtime.handle_input(mouse(0U, 0, 0))) return 7;
     const Window* moved = runtime.manager().get(second);
