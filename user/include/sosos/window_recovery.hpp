@@ -21,6 +21,7 @@ struct RecoveryStorage {
     void* context;
     bool (*read)(void*, uint8_t*, uint32_t, uint32_t*) noexcept;
     bool (*write)(void*, const uint8_t*, uint32_t) noexcept;
+    bool (*select_application)(void*, uint32_t) noexcept;
 };
 
 struct RecoveryOperations {
