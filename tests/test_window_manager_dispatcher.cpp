@@ -107,8 +107,8 @@ int main() {
     const input::InputEvent key{input::kEventVersion, input::EventType::Key,
         static_cast<uint8_t>('K'), 0U, 0U, 0, 0};
     const input::RoutedEvent routed{10U, 100, 160, key};
-    if (!dispatcher.handle_input(99U, routed)) return 9;
-    if (dispatcher.handle_input(11U, routed) != false) return 10;
+    if (dispatcher.handle_input(99U, routed)) return 9;
+    if (!dispatcher.handle_input(11U, routed)) return 10;
     if (state.events != 1U || state.last_owner != 20U ||
         state.last_event_endpoint != 0xA2U ||
         state.last_event.kind != ClientEventKind::Input ||
