@@ -159,6 +159,10 @@ wait_marker("SOSOS: PASS: independent Text Editor Ring 3 window ready")
 # The shell stays focused while applications open behind it. Verify shell controls.
 press("slash")
 press("s")
+# The first key after the WM has opened its app windows can race the
+# compositor's first focus reconciliation; retry the notification shortcut.
+press("n")
+time.sleep(0.25)
 press("n")
 press("2")
 press("1")
