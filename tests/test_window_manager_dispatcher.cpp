@@ -236,7 +236,8 @@ int main() {
     crash_move.window = crash_window;
     crash_move.bounds = {175, 205, 320U, 220U};
     if (!dispatcher.handle_request(20U, &crash_move, sizeof(crash_move))) return 29;
-    if (!dispatcher.process_exit(20U) || recovery_memory.length == 0U) return 30;
+    if (!dispatcher.process_exit(20U) || recovery_memory.length == 0U ||
+        dispatcher.recovery_save_count() == 0U) return 30;
 
     ClientHello restarted_hello{};
     initialize_control(restarted_hello, static_cast<uint16_t>(DispatcherOperation::RegisterClient), 10U);
@@ -252,7 +253,7 @@ int main() {
     restarted_create.window_flags = Movable | Closable;
     if (!dispatcher.handle_request(21U, &restarted_create, sizeof(restarted_create))) return 32;
     const Window* restored = dispatcher.runtime().manager().get(state.last_reply.window);
-    if (restored == nullptr || restored->bounds.x != 175 || restored->bounds.y != 205)
-        return 33;
+    if (restored == nullptr || restored->bounds.x != 175 || restored->bounds.y != 205 ||
+        dispatcher.recovery_restore_count() != 1U) return 33;
     return 0;
 }
