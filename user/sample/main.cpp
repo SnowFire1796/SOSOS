@@ -85,6 +85,16 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!response.ok())return desktop_failure("response endpoint creation",13);
  const uint64_t response_endpoint=static_cast<uint64_t>(response.value);
  const uint64_t event_endpoint=response_endpoint;
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
+ const auto display_response_result=sosos::user::endpoint_create();
+ if(!display_response_result.ok()||display_response_result.value==0)
+  return desktop_failure("Display response endpoint creation",13);
+ const uint64_t display_response_endpoint=static_cast<uint64_t>(display_response_result.value);
+ sosos::wm::IpcBackend surface_backend;
+ if(!surface_backend.initialize(client_id,display_pid,display_requests,
+      display_response_endpoint))
+  return desktop_failure("initialize WM Display backend",14);
+#endif
  if(!sosos::user::ipc_transfer(response_endpoint,display_pid,1U).ok())return desktop_failure("response endpoint grant to Display",14);
  if(!sosos::user::ipc_transfer(response_endpoint,input_pid,1U).ok())return desktop_failure("response endpoint grant to Input",14);
  sosos::desktop::DisplayReserve reserve{
@@ -225,7 +235,9 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  diagnostic("SOSOS: PASS: Window Manager registered its session surface with Display and Input services\n");
  for(;;){
   alignas(8) uint8_t packet[64U]{};
-  const auto received=sosos::user::ipc_receive_timed(response_endpoint,packet,sizeof(packet),0U);
+  uint32_t sender_pid=0U;
+  const auto received=sosos::user::ipc_receive_from(response_endpoint,packet,
+      static_cast<uint32_t>(sizeof(packet)),&sender_pid,0U);
   if(received.ok()&&received.value>=static_cast<int64_t>(sizeof(sosos::service::MessageHeader))){
    const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
    if(header->service==static_cast<uint16_t>(sosos::service::Service::Shell)&&
