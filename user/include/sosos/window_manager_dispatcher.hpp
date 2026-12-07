@@ -132,6 +132,21 @@ public:
         return true;
     }
 
+    bool register_internal_client(uint32_t process_pid,
+                                  uint64_t response_endpoint,
+                                  uint64_t event_endpoint) noexcept {
+        if (!initialized_ || process_pid != manager_pid_ ||
+            response_endpoint == 0U || event_endpoint == 0U ||
+            find_client(process_pid) != nullptr) return false;
+        for (DispatcherClient& client : clients_) {
+            if (client.active != 0U) continue;
+            client = {process_pid, response_endpoint, event_endpoint,
+                1U, {0U, 0U, 0U, 0U, 0U, 0U, 0U}};
+            return true;
+        }
+        return false;
+    }
+
     bool handle_request(uint32_t sender_pid, const void* packet,
                        uint32_t packet_bytes) noexcept {
         if (!initialized_ || sender_pid <= 1U || packet == nullptr ||
