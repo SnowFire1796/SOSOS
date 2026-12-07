@@ -202,7 +202,7 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
     init_pid==0U||registry==nullptr){
   write_status("SOSOS: FAIL: invalid Window Manager startup parameters\n");return false;
  }
- char display_text[24],input_text[24],display_endpoint_text[24],input_endpoint_text[24],manager_text[24],init_pid_text[24],login_endpoint_text[24],client_requests_text[24],init_clients_text[48];
+ char display_text[24],input_text[24],display_endpoint_text[24],input_endpoint_text[24],manager_text[24],init_pid_text[24],login_endpoint_text[24],client_requests_text[24],init_clients_text[48],filesystem_pid_text[24],filesystem_requests_text[24];
  (void)decimal(display_text,display_pid);(void)decimal(input_text,input_pid);
  (void)decimal(display_endpoint_text,display_requests);(void)decimal(input_endpoint_text,input_control);
  (void)decimal(manager_text,manager);
@@ -1224,7 +1224,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  if(!start_window_manager(&desktop_handle,&desktop_pid,image_stage(),window_manager_image_size,
     static_cast<uint64_t>(manager.value),display.pid,input.pid,
     static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value),
-    static_cast<uint64_t>(login_requests.value),static_cast<uint64_t>(wm_clients.value),init_pid,&registry)){
+    static_cast<uint64_t>(login_requests.value),static_cast<uint64_t>(wm_clients.value),init_pid,
+    static_cast<uint64_t>(requests.value),filesystem.pid,&registry)){
   write_status("SOSOS: FAIL: dedicated Ring 3 Window Manager startup\n");return 62;
  }
  if(!send_window_manager_bind(static_cast<uint64_t>(display_bind.value),
