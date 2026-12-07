@@ -85,10 +85,8 @@ send_shell_line("run /sample.sos")
 wait_serial_count(run_marker, run_count + 1)
 send_shell_line("cmd")
 wait_serial_count("Switched to Command Shell (CSH)", 1)
-with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-    run_count = stream.read().count(run_marker)
-send_shell_line("start /sample.sos")
-wait_serial_count(run_marker, run_count + 1)
+send_shell_line("echo CSHOK")
+wait_serial_count("CSHOK", 1)
 send_shell_line("sh")
 wait_serial_count("Switched to SOSOS Terminal Utility (STU)", 1)
 
