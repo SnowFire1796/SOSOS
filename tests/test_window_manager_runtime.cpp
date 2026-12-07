@@ -125,6 +125,27 @@ int main() {
     if (rejected.manager().get(rejected_handle) != nullptr || failing.removed != 1U)
         return 32;
 
+    // A failed compositor detach during creation rollback must remain
+    // owned by Runtime until a later retry succeeds.
+    State rollback_cleanup{};
+    rollback_cleanup.fail_apply = true;
+    rollback_cleanup.fail_remove_surface = 808U;
+    Runtime rollback_retry;
+    Backend rollback_backend{&rollback_cleanup, apply_window, remove_window,
+                             deliver_input, request_close};
+    if (!rollback_retry.initialize(800U, 600U, rollback_backend)) return 47;
+    Handle rollback_handle{};
+    if (rollback_retry.create_window(88U, 808U, {20, 20, 220U, 140U},
+            100U, 80U, kCreationFlags, "Rollback retry", &rollback_handle)) return 48;
+    if (rollback_retry.manager().get(rollback_handle) != nullptr ||
+        rollback_retry.pending_removal_count() != 1U ||
+        rollback_cleanup.removed != 1U) return 49;
+    rollback_cleanup.fail_apply = false;
+    rollback_cleanup.fail_remove_surface = 0U;
+    if (rollback_retry.retry_pending_removals() != 0U ||
+        rollback_retry.pending_removal_count() != 0U ||
+        rollback_cleanup.removed != 2U) return 50;
+
     // A repaint failure on a surviving window cannot make an already
     // committed destroy ambiguous to the IPC dispatcher.
     State repaint{};
