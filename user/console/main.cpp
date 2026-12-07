@@ -209,7 +209,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
      char translated[128U]{};
      const auto translated_status=sosos::terminal::translate(line,terminal_mode,translated,sizeof(translated));
      if(translated_status==sosos::terminal::Error::None){
-      if(translated[0]!='\0'&&sosos::shell::execute(translated,&session,operations)!=sosos::shell::Error::None)
+      if(translated[0]!='\0'&&sosos::shell::execute_program(translated,&session,operations)!=sosos::shell::Error::None)
        (void)sosos::user::console_write("command failed\n",15U);
      }else{
       diagnostic(terminal_mode==sosos::terminal::Mode::Command?
