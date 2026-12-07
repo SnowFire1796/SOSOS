@@ -70,6 +70,8 @@ inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity
   else if(equal(verb,"write"))replacement="write";
   else if(equal(verb,"pwd"))replacement="pwd";
   else if(equal(verb,"echo"))replacement="echo";
+  else if(equal(verb,"rm")||equal(verb,"rmdir"))replacement="rm";
+  else if(equal(verb,"touch"))replacement="touch";
  }
  if(replacement==nullptr)return Error::UnknownCommand;
  uint32_t out=0U;for(uint32_t i=0U;replacement[i]!='\0';++i){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=replacement[i];}
