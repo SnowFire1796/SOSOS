@@ -177,11 +177,19 @@ press("slash")
 # The WM exposes each app titlebar outside the shell surface. Exercise editor
 # persistence, settings, and clean close of all four independent processes.
 click_at(120, 230)
+# Count existing acknowledgements so a stale marker from an earlier key
+# cannot satisfy this interaction.
+damage_marker = "SOSOS: DEBUG: Text Editor input rendered and damage acknowledged"
+with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+    prior_damage_count = stream.read().count(damage_marker)
 press("x")
-# Do not race a second key against the app's render -> WM -> Display damage
-# round-trip. Wait for the acknowledged damage, not merely key delivery.
-wait_marker("SOSOS: DEBUG: Text Editor input rendered and damage acknowledged", timeout=12)
+# Wait for this exact input's render -> WM -> Display damage round-trip.
+wait_marker(damage_marker, expected_count=prior_damage_count + 1, timeout=12)
+with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+    prior_save_key_count = stream.read().count("SOSOS: DEBUG: Text Editor received s key")
 press("s")
+wait_marker("SOSOS: DEBUG: Text Editor received s key",
+            expected_count=prior_save_key_count + 1, timeout=12)
 wait_marker("SOSOS: PASS: Text Editor saved its document through FileSystem IPC")
 # Simulate an abnormal Ring 3 exit. Init must reap/restart the app and the new
 # process must reload the last saved document through FileSystem IPC.
