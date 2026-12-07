@@ -33,7 +33,11 @@ bool print_text(void*,const char* text) noexcept {
  if(text[0]=='C'&&text[1]=='L'&&text[2]=='E'&&text[3]=='A'&&text[4]=='R'&&text[5]=='\0')
   return sosos::user::console_write("\x1B[2J\x1B[H",7U).ok();
  uint32_t n=0U;while(text[n]!='\0')++n;
- if(!sosos::user::console_write(text,n).ok())return false;
+ for(uint32_t offset=0U;offset<n;){
+  uint32_t amount=n-offset;if(amount>128U)amount=128U;
+  if(!sosos::user::console_write(text+offset,amount).ok())return false;
+  offset+=amount;
+ }
  return sosos::user::console_write("\n",1U).ok();
 }
 bool is_directory(void* context,const char* path) noexcept {
