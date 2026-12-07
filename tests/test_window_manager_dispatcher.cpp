@@ -1,0 +1,130 @@
+#include "sosos/window_manager_dispatcher.hpp"
+
+namespace {
+struct State {
+    uint32_t next_surface;
+    uint32_t created;
+    uint32_t removed;
+    uint32_t applied;
+    uint32_t events;
+    uint32_t replies;
+    uint32_t last_owner;
+    uint64_t last_event_endpoint;
+    sosos::wm::ControlReply last_reply;
+    sosos::wm::ClientEvent last_event;
+};
+
+bool create_surface(void* raw, uint32_t owner, const sosos::wm::Rect&,
+                    sosos::wm::SurfaceLease* lease) noexcept {
+    auto& state = *static_cast<State*>(raw);
+    if (lease == nullptr || owner <= 1U) return false;
+    const uint32_t id = ++state.next_surface;
+    *lease = {id, 0U, 0x1000U + id, 0x70000000ULL + static_cast<uint64_t>(id) * 0x10000ULL};
+    ++state.created;
+    state.last_owner = owner;
+    return true;
+}
+bool remove_surface(void* raw, uint32_t owner, uint32_t) noexcept {
+    auto& state = *static_cast<State*>(raw);
+    ++state.removed;
+    state.last_owner = owner;
+    return true;
+}
+bool apply_window(void* raw, const sosos::wm::Window&, bool) noexcept {
+    ++static_cast<State*>(raw)->applied;
+    return true;
+}
+bool send_event(void* raw, uint32_t owner, uint64_t endpoint,
+                const sosos::wm::ClientEvent& event) noexcept {
+    auto& state = *static_cast<State*>(raw);
+    ++state.events;
+    state.last_owner = owner;
+    state.last_event_endpoint = endpoint;
+    state.last_event = event;
+    return true;
+}
+bool send_reply(void* raw, uint64_t endpoint,
+                const sosos::wm::ControlReply& reply) noexcept {
+    auto& state = *static_cast<State*>(raw);
+    if (endpoint == 0U) return false;
+    ++state.replies;
+    state.last_reply = reply;
+    return true;
+}
+
+template <typename T>
+void initialize_control(T& request, uint16_t operation, uint32_t id) {
+    request.control.message = {sosos::service::kProtocolVersion,
+        sosos::wm::kWindowManagerServiceId, operation, id,
+        static_cast<uint32_t>(sizeof(T) - sizeof(sosos::service::MessageHeader)), 0};
+    request.control.session_id = 900U;
+    request.control.session_generation = 7U;
+}
+}
+
+int main() {
+    using namespace sosos;
+    using namespace sosos::wm;
+    State state{};
+    Dispatcher dispatcher;
+    const DispatcherBackend backend{&state, create_surface, remove_surface,
+        apply_window, send_event, send_reply};
+    if (!dispatcher.initialize(10U, 900U, 7U, 11U, 800U, 600U, backend)) return 1;
+
+    ClientHello hello{};
+    initialize_control(hello, static_cast<uint16_t>(DispatcherOperation::RegisterClient), 1U);
+    hello.response_endpoint = 0xA1U;
+    hello.event_endpoint = 0xA2U;
+    if (!dispatcher.handle_request(20U, &hello, sizeof(hello))) return 2;
+    if (dispatcher.authority().client(20U) == nullptr || state.replies != 1U) return 3;
+
+    CreateWindowRequest create{};
+    initialize_control(create, static_cast<uint16_t>(DispatcherOperation::Create), 2U);
+    create.bounds = {40, 50, 320U, 220U};
+    create.min_width = 120U;
+    create.min_height = 80U;
+    create.window_flags = kCreationFlags;
+    if (!dispatcher.handle_request(20U, &create, sizeof(create))) return 4;
+    const ControlReply created = state.last_reply;
+    if (created.control.message.status != 0 || created.window.generation == 0U ||
+        created.surface_id == 0U || created.shared_handle == 0U ||
+        created.client_mapping_base == 0U || state.created != 1U ||
+        dispatcher.authority().client(20U)->live_windows != 1U) return 5;
+
+    GeometryRequest move{};
+    initialize_control(move, static_cast<uint16_t>(DispatcherOperation::Move), 3U);
+    move.window = created.window;
+    move.bounds = {90, 100, 320U, 220U};
+    if (!dispatcher.handle_request(20U, &move, sizeof(move))) return 6;
+    const Window* moved = dispatcher.runtime().manager().get(created.window);
+    if (moved == nullptr || moved->bounds.x != 90 || moved->bounds.y != 100) return 7;
+
+    WindowRequest spoof{};
+    initialize_control(spoof, static_cast<uint16_t>(DispatcherOperation::Focus), 4U);
+    spoof.window = created.window;
+    if (dispatcher.handle_request(21U, &spoof, sizeof(spoof))) return 8;
+
+    const input::InputEvent key{input::kEventVersion, input::EventType::Key,
+        static_cast<uint8_t>('K'), 0U, 0U, 0, 0};
+    const input::RoutedEvent routed{10U, 100, 160, key};
+    if (!dispatcher.handle_input(99U, routed)) return 9;
+    if (dispatcher.handle_input(11U, routed) != false) return 10;
+    if (state.events != 1U || state.last_owner != 20U ||
+        state.last_event_endpoint != 0xA2U ||
+        state.last_event.kind != ClientEventKind::Input ||
+        state.last_event.input.ascii != static_cast<uint8_t>('K')) return 11;
+
+    WindowRequest destroy{};
+    initialize_control(destroy, static_cast<uint16_t>(DispatcherOperation::Destroy), 5U);
+    destroy.window = created.window;
+    if (!dispatcher.handle_request(20U, &destroy, sizeof(destroy))) return 12;
+    if (dispatcher.authority().client(20U)->live_windows != 0U ||
+        dispatcher.runtime().manager().get(created.window) != nullptr ||
+        state.removed != 1U) return 13;
+
+    ControlHeader bye{};
+    initialize_control(bye, static_cast<uint16_t>(DispatcherOperation::UnregisterClient), 6U);
+    if (!dispatcher.handle_request(20U, &bye, sizeof(bye))) return 14;
+    if (dispatcher.authority().client(20U) != nullptr) return 15;
+    return 0;
+}
