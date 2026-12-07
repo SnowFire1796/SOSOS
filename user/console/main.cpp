@@ -157,6 +157,39 @@ bool run_program(void* context,const char* path) noexcept {
  }
  return true;
 }
+bool source_file(void* context,const char* path,sosos::shell::Session* session,
+                const sosos::shell::Operations* operations) noexcept {
+ if(context==nullptr||path==nullptr||session==nullptr||operations==nullptr||
+    session->script_depth>=4U)return false;
+ auto& files=*static_cast<Context*>(context)->files;
+ sosos::service::filesystem::InfoPayload info{};
+ if(!files.stat(path,&info)||info.type!=static_cast<uint32_t>(sosos::storage::FileType::File)||
+    info.size>2048U)return false;
+ uint32_t handle=0U;if(!files.open(path,sosos::storage::ReadAccess,&handle))return false;
+ char script[2049U]{};uint32_t offset=0U;bool loaded=true;
+ while(offset<info.size){
+  uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
+  if(!files.read(handle,offset,reinterpret_cast<uint8_t*>(script+offset),amount,&count)||count!=amount){loaded=false;break;}
+  offset+=count;
+ }
+ const bool closed=files.close(handle);
+ if(!loaded||!closed)return false;
+ script[offset]='\0';++session->script_depth;
+ char line[128U]{};uint32_t used=0U;bool success=true;
+ for(uint32_t i=0U;i<=offset&&success;++i){
+  const char ch=i<offset?script[i]:'\n';
+  if(ch=='\r')continue;
+  if(ch=='\n'){
+   line[used]='\0';uint32_t first=0U;while(line[first]==' '||line[first]=='\t')++first;
+   if(line[first]!='\0'&&line[first]!='#')
+    success=sosos::shell::execute_program(line,session,*operations)==sosos::shell::Error::None;
+   used=0U;line[0]='\0';
+  }else if(used+1U<sizeof(line))line[used++]=ch;
+  else success=false;
+ }
+ --session->script_depth;
+ return success;
+}
 bool process_list(void*) noexcept {
  uint32_t ids[4U]{},count=0U;
  const auto listed=sosos::user::process_list(ids,4U,&count);
@@ -208,7 +241,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  if(!sosos::user::console_write(started,static_cast<uint32_t>(sizeof(started)-1U)).ok())return 23;
  sosos::user::FileClient files(requests,responses);
  Context context{&files,static_cast<uint32_t>(filesystem_pid)};
- const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text,remove_path,create_empty_file};
+ const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text,remove_path,create_empty_file,source_file};
  sosos::shell::Session session{};
  for(uint32_t i=0U;i<sizeof(session.cwd);++i)session.cwd[i]='\0';
  session.cwd[0]='/';
