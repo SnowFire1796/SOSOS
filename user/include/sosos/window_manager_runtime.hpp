@@ -306,7 +306,9 @@ private:
             if (region == HitRegion::MinimizeButton)
                 return minimize(window->owner_pid, hit);
             if (region == HitRegion::MaximizeButton)
-                return maximize(window->owner_pid, hit);
+                return (window->flags & Maximized) != 0U
+                    ? restore(window->owner_pid, hit)
+                    : maximize(window->owner_pid, hit);
             if (!manager_.pointer_down(pointer_x_, pointer_y_)) return false;
             const bool movable_title = region == HitRegion::TitleBar &&
                                        (window->flags & Movable) != 0U;
