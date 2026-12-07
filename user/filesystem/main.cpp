@@ -119,7 +119,15 @@ bool fat_create(void* context,const char* path,uint32_t type) noexcept {
  return type==0U?volume.create_directory(path):volume.create_file(path);
 }
 bool fat_replace(void* context,const char* path,const void* input,uint32_t bytes) noexcept {
- return context!=nullptr&&static_cast<sosos::storage::fat32::Volume*>(context)->write_file(path,input,bytes);
+ if(context==nullptr||path==nullptr)return false;
+ auto& volume=*static_cast<sosos::storage::fat32::Volume*>(context);
+ sosos::storage::fat32::Volume::DirectoryEntry entry{};
+ if(volume.stat_path(path,&entry)){
+  if((entry.attributes&0x10U)!=0U)return false;
+ }else if(!volume.create_file(path)){
+  return false;
+ }
+ return volume.write_file(path,input,bytes);
 }
 bool fat_remove(void* context,const char* path) noexcept {
  if(context==nullptr)return false;auto& volume=*static_cast<sosos::storage::fat32::Volume*>(context);
