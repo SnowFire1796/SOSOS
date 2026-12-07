@@ -121,14 +121,14 @@ bool copy_file(void* context,const char* source,const char* destination) noexcep
  }
  const bool input_closed=files.close(input),output_closed=files.close(output);
  if(!ok||!input_closed||!output_closed){(void)files.remove(destination);return false;}
- diagnostic("SOSOS: PASS: FileSystem copy completed\\n");
+ diagnostic("SOSOS: PASS: FileSystem copy completed\n");
  return true;
 }
 bool move_file(void* context,const char* source,const char* destination) noexcept {
  if(context==nullptr||source==nullptr||destination==nullptr||same_path(source,destination))return false;
  auto& files=*static_cast<Context*>(context)->files;
  if(!copy_file(context,source,destination))return false;
- if(files.remove(source)){diagnostic("SOSOS: PASS: FileSystem move completed\\n");return true;}
+ if(files.remove(source)){diagnostic("SOSOS: PASS: FileSystem move completed\n");return true;}
  // Preserve the original on a failed source removal; the copied destination
  // is intentionally retained rather than risking loss of the source bytes.
  return false;
