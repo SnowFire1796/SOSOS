@@ -32,6 +32,7 @@ bool parse_decimal_pair(const char* text,uint64_t* first,uint64_t* second) noexc
  *first=parse_decimal(prefix);*second=parse_decimal(text+length+1U);
  return true;
 }
+#ifndef SOSOS_WINDOW_MANAGER_IMAGE
 bool parse_decimal_triplet(const char* text,uint64_t* first,uint64_t* second,
                            uint64_t* third) noexcept {
  if(text==nullptr||first==nullptr||second==nullptr||third==nullptr)return false;
@@ -43,6 +44,7 @@ bool parse_decimal_triplet(const char* text,uint64_t* first,uint64_t* second,
  pair_text[length]='\0';*first=parse_decimal(pair_text);
  return parse_decimal_pair(text+length+1U,second,third);
 }
+#endif
 void diagnostic(const char* text) noexcept {
  uint32_t length=0U;while(text[length]!='\0')++length;(void)sosos::user::console_write(text,length);
 }
