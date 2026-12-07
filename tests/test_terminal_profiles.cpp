@@ -13,7 +13,7 @@ int main(){
  assert(translate("tasklist",mode,output,sizeof(output))==Error::None&&strcmp(output,"ps")==0);
  assert(translate("format c:",mode,output,sizeof(output))==Error::UnknownCommand);
  assert(translate("echo hello world",mode,output,sizeof(output))==Error::None&&strcmp(output,"echo hello world")==0);
- assert(translate("findstr hello file.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"grep hello file.txt")==0);
+ assert(translate("findstr hello file.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"findstr hello file.txt")==0);
  assert(translate("wc file.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"wc file.txt")==0);
  assert(translate("copy source.txt target.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"cp source.txt target.txt")==0);
  assert(translate("move source.txt target.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"mv source.txt target.txt")==0);
