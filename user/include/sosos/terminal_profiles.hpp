@@ -135,7 +135,7 @@ inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity
     output[out++]=line[pos+i];
    }
    pos+=delimiter;start=pos;
-   while(line[pos]==' '||line[pos]=='\\t'){
+   while(line[pos]==' '||line[pos]=='\t'){
     if(out+1U>=capacity)return Error::OutputTooSmall;
     output[out++]=line[pos++];start=pos;
    }
