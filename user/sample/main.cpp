@@ -212,7 +212,11 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Input),
    static_cast<uint16_t>(sosos::desktop::InputOperation::Register),3U,
    static_cast<uint32_t>(sizeof(sosos::desktop::InputRegister)-sizeof(sosos::service::MessageHeader)),0},
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
+  response_endpoint,event_endpoint,0,0,800U,600U,20U};
+#else
   response_endpoint,event_endpoint,x,y,width,height,20U};
+#endif
  if(!sosos::user::ipc_send(input_control,&input,static_cast<uint32_t>(sizeof(input))).ok())return desktop_failure("send Input Register",22);
  sosos::desktop::InputReply input_reply{};
  if(!receive_input_reply(response_endpoint,3U,&input_reply)||input_reply.status!=0||
