@@ -20,6 +20,11 @@ int main(){
  assert(translate("cls",mode,output,sizeof(output))==Error::None&&strcmp(output,"clear")==0);
  assert(translate("ver",mode,output,sizeof(output))==Error::None&&strcmp(output,"ver")==0);
  assert(translate("false",mode,output,sizeof(output))==Error::None&&strcmp(output,"false")==0);
+ assert(translate("set NAME=world",mode,output,sizeof(output))==Error::None&&strcmp(output,"set NAME=world")==0);
+ assert(translate("export NAME=world",mode,output,sizeof(output))==Error::None&&strcmp(output,"set NAME=world")==0);
+ assert(translate("env",mode,output,sizeof(output))==Error::None&&strcmp(output,"env")==0);
+ assert(translate("unset NAME",mode,output,sizeof(output))==Error::None&&strcmp(output,"unset NAME")==0);
+ assert(translate("source init.sh",mode,output,sizeof(output))==Error::None&&strcmp(output,"source init.sh")==0);
  assert(translate("dir; echo done",mode,output,sizeof(output))==Error::None&&strcmp(output,"ls; echo done")==0);
  assert(is_mode_command("bash",&mode)&&mode==Mode::Unix);
  assert(format_prompt(mode,"/home/user",prompt_buffer,sizeof(prompt_buffer))==Error::None&&strcmp(prompt_buffer,"SOSOS:/home/user $ ")==0);
@@ -29,6 +34,11 @@ int main(){
  assert(translate("touch new.txt",mode,output,sizeof(output))==Error::None&&strcmp(output,"touch new.txt")==0);
  assert(translate("clear",mode,output,sizeof(output))==Error::None&&strcmp(output,"clear")==0);
  assert(translate("true",mode,output,sizeof(output))==Error::None&&strcmp(output,"true")==0);
+ assert(translate("set NAME=world",mode,output,sizeof(output))==Error::None&&strcmp(output,"set NAME=world")==0);
+ assert(translate("export NAME=world",mode,output,sizeof(output))==Error::None&&strcmp(output,"set NAME=world")==0);
+ assert(translate("env",mode,output,sizeof(output))==Error::None&&strcmp(output,"env")==0);
+ assert(translate("unset NAME",mode,output,sizeof(output))==Error::None&&strcmp(output,"unset NAME")==0);
+ assert(translate(". init.sh",mode,output,sizeof(output))==Error::None&&strcmp(output,"source init.sh")==0);
  assert(translate("unknown || echo fallback",mode,output,sizeof(output))==Error::None&&strcmp(output,"unknown || echo fallback")==0);
  assert(translate("type file",mode,output,sizeof(output))==Error::UnknownCommand);
  assert(translate("cat \"a b.txt\"",mode,output,sizeof(output))==Error::None&&strcmp(output,"cat \"a b.txt\"")==0);
