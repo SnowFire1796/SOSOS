@@ -21,6 +21,7 @@ uint64_t parse_decimal(const char* text) noexcept {
   if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
  return value;
 }
+#ifndef SOSOS_WINDOW_MANAGER_IMAGE
 bool parse_decimal_pair(const char* text,uint64_t* first,uint64_t* second) noexcept {
  if(text==nullptr||first==nullptr||second==nullptr)return false;
  char prefix[24U]{};uint32_t length=0U;
@@ -32,7 +33,6 @@ bool parse_decimal_pair(const char* text,uint64_t* first,uint64_t* second) noexc
  *first=parse_decimal(prefix);*second=parse_decimal(text+length+1U);
  return true;
 }
-#ifndef SOSOS_WINDOW_MANAGER_IMAGE
 bool parse_decimal_triplet(const char* text,uint64_t* first,uint64_t* second,
                            uint64_t* third) noexcept {
  if(text==nullptr||first==nullptr||second==nullptr||third==nullptr)return false;
