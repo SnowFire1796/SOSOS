@@ -60,7 +60,8 @@ public:
 
     DispatcherBackend dispatcher_backend() noexcept {
         return {this, create_surface_adapter, remove_surface_adapter,
-            apply_window_adapter, damage_surface_adapter, send_event_adapter,
+            apply_window_adapter, damage_surface_adapter, resize_surface_adapter,
+            send_event_adapter,
             send_reply_adapter};
     }
 
@@ -285,6 +286,14 @@ private:
         return transact(damage, damage.header.operation, &reply);
     }
 
+    bool resize_surface(uint32_t, uint32_t, uint32_t,
+                        uint32_t) noexcept {
+        // A live resize must replace the shared buffer and notify the client
+        // with its new mapping lease. Until that transaction is implemented,
+        // reject it without mutating WM geometry or compositor state.
+        return false;
+    }
+
     bool send_event(uint32_t, uint64_t endpoint,
                     const ClientEvent& event) noexcept {
         return endpoint != 0U && sosos::user::ipc_send_timed(endpoint, &event,
@@ -318,6 +327,12 @@ private:
             uint32_t surface_id) noexcept {
         return static_cast<IpcBackend*>(context)->damage_surface(
             owner_pid, surface_id);
+    }
+
+    static bool resize_surface_adapter(void* context, uint32_t owner_pid,
+            uint32_t surface_id, uint32_t width, uint32_t height) noexcept {
+        return static_cast<IpcBackend*>(context)->resize_surface(
+            owner_pid, surface_id, width, height);
     }
 
     static bool send_event_adapter(void* context, uint32_t owner_pid,
