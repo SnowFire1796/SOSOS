@@ -194,7 +194,7 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
  }
  if(!sosos::user::resume_process(static_cast<uint64_t>(child.value)).ok()){
    terminate_and_reap_child(child.value);
-  write_status("SOSOS: FAIL: desktop client resume after capability setup\n");return false;
+  write_status("SOSOS: FAIL: Window Manager resume after capability setup\n");return false;
  }
  bool hello_received=false;
  for(uint32_t attempt=0U;attempt<200000U;++attempt){
@@ -212,11 +212,11 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
  }
  if(!hello_received){
   int64_t exit_code=0;const auto status=sosos::user::process_status(static_cast<uint64_t>(child.value),&exit_code);
-  write_status("SOSOS: DEBUG: desktop client startup process status: ");write_number(status.value);
+  write_status("SOSOS: DEBUG: Window Manager startup process status: ");write_number(status.value);
   if(status.ok()&&status.value==1){
-   write_status("SOSOS: DEBUG: desktop client startup exit code: ");write_number(exit_code);
+   write_status("SOSOS: DEBUG: Window Manager startup exit code: ");write_number(exit_code);
   }else{
-   write_status("SOSOS: DEBUG: desktop client did not exit before the Hello deadline\n");
+   write_status("SOSOS: DEBUG: Window Manager did not exit before the Hello deadline\n");
   }
   terminate_and_reap_child(child.value);
   return false;
@@ -815,7 +815,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto display_bind=sosos::user::endpoint_create();
  const auto input_bind=sosos::user::endpoint_create();
  const auto init_self=sosos::user::process_self_id();
- if(!init_self.ok()||init_self.value<=1||init_self.value>UINT32_MAX){write_status("SOSOS: FAIL: Init PID lookup for WM authority\n");return 50;}
+ if(!init_self.ok()||init_self.value<=0||init_self.value>UINT32_MAX){write_status("SOSOS: FAIL: Init PID lookup for WM authority\n");return 50;}
  const uint32_t init_pid=static_cast<uint32_t>(init_self.value);
  if(!manager.ok()||!login_requests.ok()||!requests.ok()||!responses.ok()||!events.ok()||
     !display_requests.ok()||!input_control.ok()||!font_requests.ok()||
