@@ -218,6 +218,10 @@ press("x")
 wait_marker(damage_marker, expected_count=prior_damage_count + 1, timeout=12)
 with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
     prior_save_key_count = stream.read().count("SOSOS: DEBUG: Text Editor received s key")
+# Reassert editor focus and allow its previous damage transaction to return
+# to the receive loop before sending the save shortcut.
+click_at(120, 230)
+time.sleep(0.25)
 press("s")
 wait_marker("SOSOS: DEBUG: Text Editor received s key",
             expected_count=prior_save_key_count + 1, timeout=12)
