@@ -271,29 +271,36 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
                        const char* mode,uint32_t wm_pid,
                        uint64_t client_requests,uint64_t session_id,
                        uint32_t session_generation,uint64_t fs_requests,
-                       uint64_t fs_responses,uint32_t fs_pid) noexcept {
+                       uint64_t fs_responses,uint32_t fs_pid,
+                       uint32_t files_pid,uint32_t settings_pid) noexcept {
  if(handle==nullptr||process_pid==nullptr||mode==nullptr||
     desktop_app_image_size==0U||wm_pid<=1U||client_requests==0U||
     session_id==0U||session_generation==0U)return false;
  char wm_text[24],endpoint_text[24],session_text[24],generation_text[24];
  char fs_requests_text[24],fs_responses_text[24],fs_pid_text[24];
+ char files_pid_text[24],settings_pid_text[24];
  (void)decimal(wm_text,wm_pid);(void)decimal(endpoint_text,client_requests);
  (void)decimal(session_text,session_id);
  (void)decimal(generation_text,session_generation);
  (void)decimal(fs_requests_text,fs_requests);
  (void)decimal(fs_responses_text,fs_responses);
  (void)decimal(fs_pid_text,fs_pid);
- const char* arguments[9]={"desktop-app",mode,wm_text,endpoint_text,
-    session_text,generation_text,fs_requests_text,fs_responses_text,fs_pid_text};
+ (void)decimal(files_pid_text,files_pid);(void)decimal(settings_pid_text,settings_pid);
+ const char* arguments[11]={"desktop-app",mode,wm_text,endpoint_text,
+    session_text,generation_text,fs_requests_text,fs_responses_text,fs_pid_text,
+    files_pid_text,settings_pid_text};
  const auto child=sosos::user::spawn_sos_suspended(image_stage(),
-    desktop_app_image_size,arguments,9U,nullptr,0U);
+    desktop_app_image_size,arguments,11U,nullptr,0U);
  if(!child.ok())return false;
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=1||child_id.value>UINT32_MAX){
   terminate_and_reap_child(child.value);return false;
  }
+ uint32_t app_permissions=g_session_account.permissions;
+ if(equal_text(mode,"tasks"))
+  app_permissions|=sosos::user_abi::kIdentityPermissionViewProcesses;
  const sosos::user_abi::ProcessIdentity app_identity{
-  g_session_account.id,g_session_account.id,g_session_account.permissions,
+  g_session_account.id,g_session_account.id,app_permissions,
   static_cast<uint8_t>(g_session_account.role),{0U,0U,0U}};
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
  const bool file_capabilities=!equal_text(mode,"files")||
@@ -316,7 +323,8 @@ bool launch_desktop_apps(uint32_t wm_pid,uint64_t client_requests,
  for(uint32_t i=0U;i<kDesktopAppCount;++i){
   if(!start_desktop_app(&g_desktop_app_handles[i],&g_desktop_app_pids[i],
       kDesktopAppModes[i],wm_pid,client_requests,session_id,1U,
-      fs_requests,fs_responses,fs_pid)){
+      fs_requests,fs_responses,fs_pid,
+      g_desktop_app_pids[0],g_desktop_app_pids[1])){
    for(uint32_t j=0U;j<i;++j){
     (void)terminate_and_reap_child(g_desktop_app_handles[j]);
     g_desktop_app_handles[j]=0;g_desktop_app_pids[j]=0U;
