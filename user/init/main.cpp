@@ -1222,7 +1222,9 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
      (void)sosos::user::wait_process(static_cast<uint64_t>(g_desktop_app_handles[app]));
      (void)sosos::user::reap_process(static_cast<uint64_t>(g_desktop_app_handles[app]));
      g_desktop_app_handles[app]=0;g_desktop_app_pids[app]=0U;
-     if(g_desktop_app_restarts[app]<3U){
+     if(app_exit==0){
+      write_status("SOSOS: PASS: desktop application exited cleanly and remains closed\n");
+     }else if(g_desktop_app_restarts[app]<3U){
       ++g_desktop_app_restarts[app];
       const uint64_t session_id=(static_cast<uint64_t>(desktop_pid)<<32U)|0x4D3232U;
       if(start_desktop_app(&g_desktop_app_handles[app],&g_desktop_app_pids[app],
