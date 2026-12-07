@@ -32,7 +32,7 @@ inline Error format_prompt(Mode mode,const char* cwd,char* output,uint32_t capac
  for(uint32_t i=0U;suffix[i]!='\0';++i){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=suffix[i];}
  output[out]='\0';return Error::None;
 }
-inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity) noexcept {
+inline Error translate_single(const char* line,Mode mode,char* output,uint32_t capacity) noexcept {
  if(line==nullptr||output==nullptr||capacity<2U)return Error::InvalidInput;
  uint32_t length=0U;while(line[length]!='\0'){if(length>=127U)return Error::LineTooLong;++length;}
  uint32_t start=0U;while(line[start]==' '||line[start]=='\t')++start;
@@ -80,11 +80,56 @@ inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity
   else if(equal(verb,"true"))replacement="true";
   else if(equal(verb,"false"))replacement="false";
  }
- if(replacement==nullptr)return Error::UnknownCommand;
+ if(replacement==nullptr)replacement=verb;
  uint32_t out=0U;for(uint32_t i=0U;replacement[i]!='\0';++i){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=replacement[i];}
  if(quote!='\0'&&line[end]==quote)++end;
  while(line[end]==' '||line[end]=='\t')++end;
  if(line[end]!='\0'){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=' ';while(line[end]!='\0'){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=line[end++];}}
+ output[out]='\0';return Error::None;
+}
+inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity) noexcept {
+ if(line==nullptr||output==nullptr||capacity<2U)return Error::InvalidInput;
+ uint32_t length=0U;while(line[length]!='\0'){if(length>=127U)return Error::LineTooLong;++length;}
+ uint32_t start=0U,out=0U;char quote='\0';
+ for(uint32_t pos=0U;pos<=length;){
+  const char current=pos<length?line[pos]:'\0';
+  if(current=='\\'&&pos+1U<length){pos+=2U;continue;}
+  if(quote!='\0'){
+   if(current==quote)quote='\0';
+   ++pos;continue;
+  }
+  if(current=='\''||current=='"'){quote=current;++pos;continue;}
+  uint32_t delimiter=0U;
+  if(current==';')delimiter=1U;
+  else if(current=='&'&&pos+1U<length&&line[pos+1U]=='&')delimiter=2U;
+  else if(current=='|'&&pos+1U<length&&line[pos+1U]=='|')delimiter=2U;
+  else if(current=='\0')delimiter=1U;
+  if(delimiter==0U){++pos;continue;}
+  uint32_t first=start,last=pos;
+  while(first<last&&(line[first]==' '||line[first]=='\t'))++first;
+  while(last>first&&(line[last-1U]==' '||line[last-1U]=='\t'))--last;
+  if(first<last){
+   char segment[128U]{},translated[128U]{};
+   const uint32_t bytes=last-first;
+   for(uint32_t i=0U;i<bytes;++i)segment[i]=line[first+i];
+   segment[bytes]='\0';
+   const Error status=translate_single(segment,mode,translated,sizeof(translated));
+   if(status!=Error::None)return status;
+   for(uint32_t i=0U;translated[i]!='\0';++i){
+    if(out+1U>=capacity)return Error::OutputTooSmall;
+    output[out++]=translated[i];
+   }
+  }
+  if(current!='\0'){
+   for(uint32_t i=0U;i<delimiter;++i){
+    if(out+1U>=capacity)return Error::OutputTooSmall;
+    output[out++]=line[pos+i];
+   }
+   pos+=delimiter;start=pos;
+  }else{
+   ++pos;
+  }
+ }
  output[out]='\0';return Error::None;
 }
 }
