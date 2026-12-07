@@ -163,10 +163,9 @@ private:
 inline bool valid_control_header(const ControlHeader& control,
                                  uint16_t operation) noexcept {
     const auto& h = control.message;
-    return h.version == service::kProtocolVersion &&
-           h.service == kWindowManagerServiceId &&
+    return service::valid(h) && h.service == kWindowManagerServiceId &&
            h.operation == operation && h.request_id != 0U && h.status == 0 &&
-           h.payload_bytes + sizeof(service::MessageHeader) <= 64U &&
+           h.payload_bytes <= service::kMaxPayload &&
            control.session_id != 0U && control.session_generation != 0U;
 }
 
