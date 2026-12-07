@@ -292,8 +292,18 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  char task_text[64U]="";
  char editor_status[64U]="TYPE TO EDIT; PRESS S TO SAVE";
  bool light_theme=false;
- sosos::user::FileClient file_client(fs_requests,fs_responses);
- if(equal_text(mode,"editor")&&fs_requests!=0U&&fs_responses!=0U&&
+ uint64_t app_fs_responses=0U;
+ if(equal_text(mode,"files")||equal_text(mode,"editor")){
+  if(fs_requests==0U||fs_pid<=1U)return desktop_failure("FileSystem IPC capabilities",72);
+  const auto fs_response_result=sosos::user::endpoint_create();
+  if(!fs_response_result.ok()||fs_response_result.value==0)
+   return desktop_failure("private FileSystem response endpoint",72);
+  app_fs_responses=static_cast<uint64_t>(fs_response_result.value);
+  if(!sosos::user::ipc_transfer(app_fs_responses,fs_pid,1U).ok())
+   return desktop_failure("grant private FileSystem response endpoint",72);
+ }
+ sosos::user::FileClient file_client(fs_requests,app_fs_responses);
+ if(equal_text(mode,"editor")&&fs_requests!=0U&&app_fs_responses!=0U&&
     load_editor_file(file_client,editor_text,sizeof(editor_text))){
   constexpr char restored[]="RESTORED: /NOTES.TXT";
   for(uint32_t i=0U;i<sizeof(restored);++i)editor_status[i]=restored[i];
@@ -403,7 +413,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
     diagnostic("SOSOS: PASS: Settings theme change rendered in its independent window\n");
    }
   }else if(equal_text(mode,"editor")&&(key=='s'||key=='S')){
-   const bool saved=fs_requests!=0U&&fs_responses!=0U&&
+   const bool saved=fs_requests!=0U&&app_fs_responses!=0U&&
       save_editor_file(file_client,editor_text);
    constexpr char success[]="SAVED: /NOTES.TXT";
    constexpr char failure[]="SAVE FAILED";
