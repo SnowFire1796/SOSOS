@@ -247,7 +247,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  const char* title="SOSOS App";
  if(equal_text(mode,"files")){x=40U;y=72U;width=440U;height=340U;title="File Manager";}
  else if(equal_text(mode,"settings")){x=40U;y=90U;width=420U;height=310U;title="Settings";}
- else if(equal_text(mode,"tasks")){x=270U;y=150U;width=440U;height=300U;title="Task Manager";}
+ else if(equal_text(mode,"tasks")){x=350U;y=150U;width=440U;height=300U;title="Task Manager";}
  else if(equal_text(mode,"editor")){x=100U;y=180U;width=480U;height=320U;title="Text Editor";}
  else return 67;
  sosos::wm::CreateWindowRequest create{};
@@ -714,6 +714,13 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
     sosos::input::RoutedEvent routed{};
     for(uint32_t i=0U;i<sizeof(routed);++i)reinterpret_cast<uint8_t*>(&routed)[i]=packet[i];
     (void)wm_dispatcher.handle_input(sender_pid,routed);
+    if(routed.event.type==sosos::input::EventType::Mouse&&routed.event.buttons!=0U){
+     const sosos::wm::Handle focused=wm_dispatcher.runtime().manager().focused();
+     const sosos::wm::Window* window=wm_dispatcher.runtime().manager().get(focused);
+     diagnostic("SOSOS: DEBUG: WM click focus: ");
+     diagnostic(window==nullptr?"none":window->title);
+     diagnostic("\n");
+    }
    }else if(received.value==static_cast<int64_t>(sizeof(sosos::wm::ClientEvent))&&
             sender_pid==client_id){
     sosos::wm::ClientEvent event{};
