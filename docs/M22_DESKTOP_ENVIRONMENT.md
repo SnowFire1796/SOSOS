@@ -260,3 +260,10 @@ This is still a host-side authority policy and wire-format foundation. It is not
 `user/include/sosos/window_recovery.hpp` adds a fixed-capacity per-application checkpoint journal. It snapshots window titles, geometry, minimum sizes, creation flags, and minimized/maximized/visibility state before an application is torn down. A restarted process can resolve fresh surface IDs and recreate its windows through the Window Manager runtime. Restoration is transactional: on failure, already-created windows are rolled back and their surfaces are released only after the compositor detach succeeds; the checkpoint remains available for another attempt.
 
 The supervisor must still invoke capture before owner teardown and invoke restore after relaunch. This journal is currently an in-memory Ring 3 component, not a persistent power-loss journal or automatic Init/service-supervisor integration. Its host test is `test-window-recovery`.
+
+
+## CSH / STU filesystem command additions
+
+The shared shell runtime now routes `rm`, `rmdir`, and `touch` through the FileSystem client. CSH accepts the common `del`, `erase`, `rd`, and `rmdir` spellings; STU accepts `rm`, `rmdir`, and `touch`. `touch` creates a missing regular file and succeeds without modifying an existing regular file. It does not yet update modification timestamps.
+
+This remains a small command interpreter, not full CMD or Bash compatibility: pipelines, redirection, shell scripting, variables, globbing, job control, environment expansion, and many built-ins are not implemented. Those require a richer lexer/parser, process groups, and additional runtime services.
