@@ -126,8 +126,8 @@ private:
                          uint32_t count) noexcept {
         while (count != 0U) {
             --count;
-            (void)runtime.destroy_window(owner, handles[count]);
-            ops.release_surface(ops.context, surfaces[count]);
+            if (runtime.destroy_window(owner, handles[count]))
+                ops.release_surface(ops.context, surfaces[count]);
         }
     }
 };
