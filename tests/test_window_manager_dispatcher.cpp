@@ -1,6 +1,27 @@
 #include "sosos/window_manager_dispatcher.hpp"
 
 namespace {
+struct RecoveryMemory {
+    uint8_t image[sosos::wm::RecoveryJournal::kImageCapacity];
+    uint32_t length;
+    uint32_t application_id;
+};
+bool select_recovery(void* raw,uint32_t application_id) noexcept {
+    auto& memory=*static_cast<RecoveryMemory*>(raw);
+    memory.application_id=application_id;return application_id!=0U;
+}
+bool read_recovery(void* raw,uint8_t* output,uint32_t capacity,uint32_t* length) noexcept {
+    auto& memory=*static_cast<RecoveryMemory*>(raw);
+    if(output==nullptr||length==nullptr||memory.length==0U||memory.length>capacity)return false;
+    for(uint32_t i=0U;i<memory.length;++i)output[i]=memory.image[i];
+    *length=memory.length;return true;
+}
+bool write_recovery(void* raw,const uint8_t* input,uint32_t length) noexcept {
+    auto& memory=*static_cast<RecoveryMemory*>(raw);
+    if(input==nullptr||length>sizeof(memory.image))return false;
+    for(uint32_t i=0U;i<length;++i)memory.image[i]=input[i];
+    memory.length=length;return true;
+}
 struct State {
     uint32_t next_surface;
     uint32_t created;
@@ -77,7 +98,10 @@ int main() {
     using namespace sosos;
     using namespace sosos::wm;
     State state{};
+    RecoveryMemory recovery_memory{};
     Dispatcher dispatcher;
+    const RecoveryStorage recovery_storage{&recovery_memory,read_recovery,write_recovery,select_recovery};
+    if (!dispatcher.configure_recovery(recovery_storage)) return 26;
     const DispatcherBackend backend{&state, create_surface, remove_surface,
         apply_window, damage_surface, resize_surface, supports_resize, send_event, send_reply};
     if (!dispatcher.initialize(10U, 900U, 7U, 11U, 800U, 600U, backend)) return 1;
@@ -89,6 +113,7 @@ int main() {
 
     ClientHello hello{};
     initialize_control(hello, static_cast<uint16_t>(DispatcherOperation::RegisterClient), 1U);
+    hello.application_id = 77U;
     hello.response_endpoint = 0xA1U;
     hello.event_endpoint = 0xA2U;
     if (!dispatcher.handle_request(20U, &hello, sizeof(hello))) return 2;
@@ -191,5 +216,43 @@ int main() {
     bye.session_generation = 7U;
     if (!dispatcher.handle_request(20U, &bye, sizeof(bye))) return 14;
     if (dispatcher.authority().client(20U) != nullptr) return 15;
+
+    ClientHello crash_hello{};
+    initialize_control(crash_hello, static_cast<uint16_t>(DispatcherOperation::RegisterClient), 7U);
+    crash_hello.application_id = 77U;
+    crash_hello.response_endpoint = 0xB1U;
+    crash_hello.event_endpoint = 0xB2U;
+    if (!dispatcher.handle_request(20U, &crash_hello, sizeof(crash_hello))) return 27;
+    CreateWindowRequest crash_create{};
+    initialize_control(crash_create, static_cast<uint16_t>(DispatcherOperation::Create), 8U);
+    crash_create.bounds = {40, 50, 320U, 220U};
+    crash_create.min_width = 120U;
+    crash_create.min_height = 80U;
+    crash_create.window_flags = Movable | Closable;
+    if (!dispatcher.handle_request(20U, &crash_create, sizeof(crash_create))) return 28;
+    const Handle crash_window = state.last_reply.window;
+    GeometryRequest crash_move{};
+    initialize_control(crash_move, static_cast<uint16_t>(DispatcherOperation::Move), 9U);
+    crash_move.window = crash_window;
+    crash_move.bounds = {175, 205, 320U, 220U};
+    if (!dispatcher.handle_request(20U, &crash_move, sizeof(crash_move))) return 29;
+    if (!dispatcher.process_exit(20U) || recovery_memory.length == 0U) return 30;
+
+    ClientHello restarted_hello{};
+    initialize_control(restarted_hello, static_cast<uint16_t>(DispatcherOperation::RegisterClient), 10U);
+    restarted_hello.application_id = 77U;
+    restarted_hello.response_endpoint = 0xC1U;
+    restarted_hello.event_endpoint = 0xC2U;
+    if (!dispatcher.handle_request(21U, &restarted_hello, sizeof(restarted_hello))) return 31;
+    CreateWindowRequest restarted_create{};
+    initialize_control(restarted_create, static_cast<uint16_t>(DispatcherOperation::Create), 11U);
+    restarted_create.bounds = {40, 50, 320U, 220U};
+    restarted_create.min_width = 120U;
+    restarted_create.min_height = 80U;
+    restarted_create.window_flags = Movable | Closable;
+    if (!dispatcher.handle_request(21U, &restarted_create, sizeof(restarted_create))) return 32;
+    const Window* restored = dispatcher.runtime().manager().get(state.last_reply.window);
+    if (restored == nullptr || restored->bounds.x != 175 || restored->bounds.y != 205)
+        return 33;
     return 0;
 }
