@@ -198,7 +198,7 @@ $(BUILD_DIR)/test-thread-handle: tests/test_thread_handle.cpp kernel/include/sos
 test-thread-handle: $(BUILD_DIR)/test-thread-handle
 	$(BUILD_DIR)/test-thread-handle
 $(BUILD_DIR)/test-keyboard-scancode: tests/test_keyboard_scancode.cpp user/include/sosos/keyboard_scancode.hpp user/include/sosos/input_protocol.hpp | $(BUILD_DIR)
-	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Iuser/include $< -o $@
+	$(CLANGXX) -std=$(CXX_STD) -O2 -Wall -Wextra -Werror -Wconversion -Wsign-conversion -Wshadow -Ikernel/include -Iuser/include $< -o $@
 test-keyboard-scancode: $(BUILD_DIR)/test-keyboard-scancode
 	$(BUILD_DIR)/test-keyboard-scancode
 
