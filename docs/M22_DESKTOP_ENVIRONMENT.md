@@ -280,3 +280,23 @@ The supervisor must still invoke capture before owner teardown and invoke restor
 The shared shell runtime now routes `rm`, `rmdir`, and `touch` through the FileSystem client. CSH accepts the common `del`, `erase`, `rd`, and `rmdir` spellings; STU accepts `rm`, `rmdir`, and `touch`. `touch` creates a missing regular file and succeeds without modifying an existing regular file. It does not yet update modification timestamps.
 
 This remains a small command interpreter, not full CMD or Bash compatibility: pipelines, redirection, shell scripting, variables, globbing, job control, environment expansion, and many built-ins are not implemented. Those require a richer lexer/parser, process groups, and additional runtime services.
+
+## Persistent recovery image codec (incremental)
+
+`user/include/sosos/window_recovery.hpp` now defines a bounded, versioned,
+little-endian recovery image format with explicit field encoding, CRC-32
+integrity checking, strict geometry/flag/title validation, and storage
+callbacks. Loading is transactional: malformed, truncated, unsupported-version,
+or checksum-invalid images do not replace the current in-memory journal.
+The image format is capped at `RecoveryJournal::kImageCapacity` bytes and
+does not serialize compiler-dependent structure padding.
+
+Host coverage in `tests/test_window_recovery.cpp` exercises round-trip
+persistence through a fake storage provider, corruption detection, truncation,
+and preservation of the prior journal after failed loads.
+
+**Remaining boundary:** this is a persistence codec and storage adapter, not
+yet automatic crash recovery. Init/Supervisor does not yet invoke the storage
+callbacks on application exit, provide an atomic durable FileSystem transaction,
+or relaunch the crashed application and resolve its new surfaces. CRC-32 detects
+accidental corruption; it is not an authenticity mechanism.
