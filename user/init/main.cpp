@@ -994,9 +994,15 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
    ++input_restarts;write_status("SOSOS: WARN: input service exited; restarting\n");
    while(!start_service(&input,sosos_input_service_start,static_cast<uint32_t>(input_end-input_start),
           "input","SERVICE=input",static_cast<uint16_t>(sosos::service::Service::Input),static_cast<uint64_t>(manager.value),
-          static_cast<uint64_t>(events.value),kSendRight,static_cast<uint64_t>(input_control.value),kReceiveRight,&registry)){
+          static_cast<uint64_t>(events.value),kSendRight,static_cast<uint64_t>(input_control.value),kReceiveRight,&registry,
+          static_cast<uint64_t>(input_bind.value),kReceiveRight,init_pid)){
     if(++input_restarts>=3U){write_status("SOSOS: WARN: input restart budget exhausted\n");for(;;)delay(10000U);}
     delay(100000U);
+   }
+   if(desktop_handle!=0&&desktop_pid>1U&&
+      !send_window_manager_bind(static_cast<uint64_t>(input_bind.value),
+       static_cast<uint16_t>(sosos::service::Service::Input),desktop_pid,init_pid)){
+    write_status("SOSOS: WARN: could not rebind Window Manager to restarted Input Service\n");
    }
   }
   const auto console_live=sosos::user::process_status(static_cast<uint64_t>(console.handle),&exit_code);
@@ -1034,9 +1040,16 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
    ++display_restarts;write_status("SOSOS: WARN: display service exited; restarting\n");
    while(!start_service(&display,sosos_display_service_start,static_cast<uint32_t>(display_end-display_start),
           "display","SERVICE=display",static_cast<uint16_t>(sosos::service::Service::Display),static_cast<uint64_t>(manager.value),
-          static_cast<uint64_t>(display_requests.value),kReceiveRight,0U,0U,&registry,static_cast<uint64_t>(font_requests.value),kSendRight,font.pid)){
+          static_cast<uint64_t>(display_requests.value),kReceiveRight,0U,0U,&registry,
+          static_cast<uint64_t>(font_requests.value),kSendRight,font.pid,
+          static_cast<uint64_t>(display_bind.value),kReceiveRight,init_pid)){
     if(++display_restarts>=3U){write_status("SOSOS: WARN: display restart budget exhausted\n");for(;;)delay(10000U);}
     delay(100000U);
+   }
+   if(desktop_handle!=0&&desktop_pid>1U&&
+      !send_window_manager_bind(static_cast<uint64_t>(display_bind.value),
+       static_cast<uint16_t>(sosos::service::Service::Display),desktop_pid,init_pid)){
+    write_status("SOSOS: WARN: could not rebind Window Manager to restarted Display Service\n");
    }
   }
   delay(100U);
