@@ -301,7 +301,7 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
     session_id==0U||session_generation==0U)return false;
  char wm_text[24],endpoint_text[24],session_text[24],generation_text[24];
  char fs_requests_text[24],fs_responses_text[24],fs_pid_text[24];
- char files_pid_text[24],settings_pid_text[24];
+ char files_pid_text[24],settings_pid_text[24],fs_tuple[72],task_pair[48];
  (void)decimal(wm_text,wm_pid);(void)decimal(endpoint_text,client_requests);
  (void)decimal(session_text,session_id);
  (void)decimal(generation_text,session_generation);
@@ -309,11 +309,27 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
  (void)decimal(fs_responses_text,fs_responses);
  (void)decimal(fs_pid_text,fs_pid);
  (void)decimal(files_pid_text,files_pid);(void)decimal(settings_pid_text,settings_pid);
- const char* arguments[11]={"desktop-app",mode,wm_text,endpoint_text,
-    session_text,generation_text,fs_requests_text,fs_responses_text,fs_pid_text,
-    files_pid_text,settings_pid_text};
+ uint32_t fs_tuple_index=0U;
+ for(uint32_t i=0U;fs_requests_text[i]!='\\0'&&fs_tuple_index+1U<sizeof(fs_tuple);++i)
+  fs_tuple[fs_tuple_index++]=fs_requests_text[i];
+ fs_tuple[fs_tuple_index++]=':';
+ for(uint32_t i=0U;fs_responses_text[i]!='\\0'&&fs_tuple_index+1U<sizeof(fs_tuple);++i)
+  fs_tuple[fs_tuple_index++]=fs_responses_text[i];
+ fs_tuple[fs_tuple_index++]=':';
+ for(uint32_t i=0U;fs_pid_text[i]!='\\0'&&fs_tuple_index+1U<sizeof(fs_tuple);++i)
+  fs_tuple[fs_tuple_index++]=fs_pid_text[i];
+ fs_tuple[fs_tuple_index]='\\0';
+ uint32_t task_pair_index=0U;
+ for(uint32_t i=0U;files_pid_text[i]!='\\0'&&task_pair_index+1U<sizeof(task_pair);++i)
+  task_pair[task_pair_index++]=files_pid_text[i];
+ task_pair[task_pair_index++]=':';
+ for(uint32_t i=0U;settings_pid_text[i]!='\\0'&&task_pair_index+1U<sizeof(task_pair);++i)
+  task_pair[task_pair_index++]=settings_pid_text[i];
+ task_pair[task_pair_index]='\\0';
+ const char* arguments[8]={"desktop-app",mode,wm_text,endpoint_text,
+    session_text,generation_text,fs_tuple,task_pair};
  const auto child=sosos::user::spawn_sos_suspended(image_stage(),
-    desktop_app_image_size,arguments,11U,nullptr,0U);
+    desktop_app_image_size,arguments,8U,nullptr,0U);
  if(!child.ok())return false;
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=1||child_id.value>UINT32_MAX){
