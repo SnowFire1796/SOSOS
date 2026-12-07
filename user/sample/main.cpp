@@ -119,9 +119,6 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  const uint32_t session_generation=static_cast<uint32_t>(parse_decimal(argv[5]));
  if(wm_pid<=1U||client_requests==0U||session_id==0U||session_generation==0U)
   return desktop_failure("independent app startup capabilities",61);
- const auto self=sosos::user::process_self_id();
- if(!self.ok()||self.value<=1||self.value>UINT32_MAX)return 62;
- const uint32_t self_pid=static_cast<uint32_t>(self.value);
  const auto endpoint_result=sosos::user::endpoint_create();
  if(!endpoint_result.ok()||endpoint_result.value==0)return 63;
  const uint64_t endpoint=static_cast<uint64_t>(endpoint_result.value);
@@ -163,6 +160,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  ++request_id;
  if(!sosos::wm::valid_handle(reply.window)||reply.surface_id==0U||
     reply.shared_handle==0U||reply.client_mapping_base==0U)return 69;
+ const sosos::wm::Handle window_handle=reply.window;
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
  const uint64_t pixels=static_cast<uint64_t>(width)*height;
  const uint32_t pages=static_cast<uint32_t>((pixels*4ULL+4095ULL)/4096ULL);
@@ -178,7 +176,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   request_id,static_cast<uint32_t>(sizeof(title_request)-sizeof(sosos::service::MessageHeader)),0};
  title_request.control.session_id=session_id;title_request.control.session_generation=session_generation;
  title_request.window=reply.window;
- for(uint32_t i=0U;i<sizeof(title_request.title);++i)title_request.title[i]=i<24U?'\0':'\0';
+ for(uint32_t i=0U;i<sizeof(title_request.title);++i)title_request.title[i]='\0';
  for(uint32_t i=0U;title[i]!='\0'&&i<sizeof(title_request.title)-1U;++i)
   title_request.title[i]=title[i];
  if(!send_wm_request(client_requests,&title_request,static_cast<uint32_t>(sizeof(title_request)))||
@@ -197,7 +195,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
    static_cast<uint16_t>(sosos::wm::DispatcherOperation::Damage),
    request_id++,static_cast<uint32_t>(sizeof(request)-sizeof(sosos::service::MessageHeader)),0};
   request.control.session_id=session_id;request.control.session_generation=session_generation;
-  request.window=reply.window;
+  request.window=window_handle;
   sosos::wm::ControlReply result{};
   return send_wm_request(client_requests,&request,static_cast<uint32_t>(sizeof(request)))&&
    receive_wm_control_reply(endpoint,wm_pid,request.control.message.request_id,
@@ -212,8 +210,8 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
       static_cast<uint32_t>(sizeof(event)),&sender,100U);
   if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(event))||
      sender!=wm_pid){(void)sosos::user::yield();continue;}
-  if(event.window.slot!=reply.window.slot||
-     event.window.generation!=reply.window.generation)continue;
+  if(event.window.slot!=window_handle.slot||
+     event.window.generation!=window_handle.generation)continue;
   if(event.kind==sosos::wm::ClientEventKind::CloseRequest){
    sosos::wm::StateRequest close{};
    close.control.message={sosos::service::kProtocolVersion,
@@ -221,7 +219,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
     static_cast<uint16_t>(sosos::wm::DispatcherOperation::CloseReply),
     request_id++,static_cast<uint32_t>(sizeof(close)-sizeof(sosos::service::MessageHeader)),0};
    close.control.session_id=session_id;close.control.session_generation=session_generation;
-   close.window=reply.window;close.value=1U;
+   close.window=window_handle;close.value=1U;
    (void)send_wm_request(client_requests,&close,static_cast<uint32_t>(sizeof(close)));
    running=false;continue;
   }
@@ -235,7 +233,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
     static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),
     request_id++,static_cast<uint32_t>(sizeof(destroy)-sizeof(sosos::service::MessageHeader)),0};
    destroy.control.session_id=session_id;destroy.control.session_generation=session_generation;
-   destroy.window=reply.window;
+   destroy.window=window_handle;
    sosos::wm::ControlReply result{};
    if(send_wm_request(client_requests,&destroy,static_cast<uint32_t>(sizeof(destroy)))&&
       receive_wm_control_reply(endpoint,wm_pid,destroy.control.message.request_id,
@@ -255,7 +253,6 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   request_id++,static_cast<uint32_t>(sizeof(unregister)-sizeof(sosos::service::MessageHeader)),0};
  unregister.session_id=session_id;unregister.session_generation=session_generation;
  (void)send_wm_request(client_requests,&unregister,static_cast<uint32_t>(sizeof(unregister)));
- (void)self_pid;
  return 0;
 }
 
