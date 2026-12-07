@@ -371,6 +371,10 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 }
 
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
+ if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
+ return 127;
+#else
  if(argc==1U&&argv!=nullptr&&equal_text(argv[0],"terminate-probe")){for(;;)sosos::user::yield();}
  if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"desktop-client"))return desktop_client(argc,argv);
  if(argc==1U&&argv!=nullptr&&equal_text(argv[0],"display-denied")){
@@ -401,4 +405,5 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  static constexpr char message[]="SOSOS: PASS: disk-loaded sample application executed\n";
  (void)sosos::user::console_write(message,static_cast<uint32_t>(sizeof(message)-1U));
  return 0;
+#endif
 }
