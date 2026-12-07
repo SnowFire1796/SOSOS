@@ -265,7 +265,9 @@ These are application logic components only. They are not yet standalone Ring 3 
 
 The WM control envelope carries the generic service header first, followed by session ID and generation, and is packed to keep the full control header at 32 bytes. This keeps current create/title/window requests within the existing 64-byte IPC transport. Header validation is shared with the generic service protocol; malformed service IDs, operation IDs, request IDs, payload lengths, and session metadata are rejected. The authority model also prevents unregistering clients while they still own windows and authenticates process-exit cleanup as a WM-originated action.
 
-The host-side authority policy remains a separate future control dispatcher. A standalone FAT32-bundled WM executable is now started by Init with exclusive Display/Input send capabilities, and both services enforce the Init-bound WM PID. The live window-manager runtime and per-window control dispatcher are not yet wired into those IPC paths.
+A bounded IPC dispatcher now exists in `user/include/sosos/window_manager_dispatcher.hpp`. It validates authenticated client registration, session-bound requests, per-client window quotas, ownership on every window operation, and routes focused input/close events to the registered client's event endpoint. It connects the existing policy/runtime through injected surface, compositor, event, and reply backends. Its host regression test is `test-window-manager-dispatcher`, included in `test-static`.
+
+**Production integration boundary:** this dispatcher is now a real, compiled, host-tested service component, but it is not yet the event loop used by the FAT32-bundled WM executable. Init has not yet provisioned a shared client-control endpoint or launched independent GUI clients through it. The Display backend still needs a production surface allocator/resize lifecycle, and Input events still need to be routed through this dispatcher in the live WM process.
 
 
 ## Window crash-recovery journal prototype
