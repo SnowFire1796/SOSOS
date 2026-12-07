@@ -106,6 +106,13 @@ def press(key):
     command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 120})
     time.sleep(0.04)
 
+def press_exclamation():
+    command("send-key", {"keys": [
+        {"type": "qcode", "data": "shift"},
+        {"type": "qcode", "data": "1"},
+    ], "hold-time": 120})
+    time.sleep(0.12)
+
 def type_text(value):
     for character in value:
         if character.isupper():
@@ -173,6 +180,13 @@ click_at(120, 190)
 press("x")
 press("s")
 wait_marker("SOSOS: PASS: Text Editor saved its document through FileSystem IPC")
+# Simulate an abnormal Ring 3 exit. Init must reap/restart the app and the new
+# process must reload the last saved document through FileSystem IPC.
+press_exclamation()
+wait_marker("SOSOS: PASS: crashed desktop app restarted in the active session")
+wait_marker("SOSOS: PASS: independent Text Editor Ring 3 window ready", expected_count=2)
+wait_marker("SOSOS: PASS: Text Editor restored saved document from FileSystem")
+click_at(120, 190)
 press("q")
 wait_marker("SOSOS: PASS: independent Text Editor closed cleanly")
 click_at(200, 100)
