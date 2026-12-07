@@ -7,7 +7,19 @@ inline constexpr uint32_t kPathBytes=24U;
 inline constexpr uint32_t kReadChunkBytes=24U;
 inline constexpr uint32_t kWriteChunkBytes=12U;
 inline constexpr uint32_t kRequestRoutingMagic=0x46535250U;
-struct RequestRouting { uint32_t magic;uint32_t reserved;uint64_t response_endpoint; };
+struct RequestRouting { uint32_t magic;uint8_t response_endpoint_le[8U]; };
+inline RequestRouting make_request_routing(uint64_t endpoint) noexcept {
+ RequestRouting routing{};routing.magic=kRequestRoutingMagic;
+ for(uint32_t i=0U;i<8U;++i)
+  routing.response_endpoint_le[i]=static_cast<uint8_t>(endpoint>>(i*8U));
+ return routing;
+}
+inline uint64_t routed_response_endpoint(const RequestRouting& routing) noexcept {
+ uint64_t endpoint=0U;
+ for(uint32_t i=0U;i<8U;++i)
+  endpoint|=static_cast<uint64_t>(routing.response_endpoint_le[i])<<(i*8U);
+ return endpoint;
+}
 struct PathRequest { MessageHeader header;RequestRouting routing;char path[kPathBytes]; };
 struct CreateRequest { MessageHeader header;RequestRouting routing;uint32_t type;char path[24U]; };
 struct OpenRequest { MessageHeader header;RequestRouting routing;uint32_t access;char path[24U]; };
@@ -26,14 +38,14 @@ inline bool terminated(const char* value,uint32_t capacity) noexcept {
  return false;
 }
 static_assert(sizeof(MessageHeader)==20U);
-static_assert(sizeof(RequestRouting)==16U);
-static_assert(sizeof(PathRequest)==60U);
-static_assert(sizeof(CreateRequest)==64U);
-static_assert(sizeof(OpenRequest)==64U);
-static_assert(sizeof(HandleRequest)==40U);
-static_assert(sizeof(ReadRequest)==48U);
-static_assert(sizeof(WriteRequest)==60U);
-static_assert(sizeof(ListRequest)==64U);
+static_assert(sizeof(RequestRouting)==12U);
+static_assert(sizeof(PathRequest)==56U);
+static_assert(sizeof(CreateRequest)==60U);
+static_assert(sizeof(OpenRequest)==60U);
+static_assert(sizeof(HandleRequest)==36U);
+static_assert(sizeof(ReadRequest)==44U);
+static_assert(sizeof(WriteRequest)==56U);
+static_assert(sizeof(ListRequest)==60U);
 static_assert(sizeof(ReplaceSharedRequest)==56U);
 static_assert(sizeof(InfoPayload)==24U);
 }
