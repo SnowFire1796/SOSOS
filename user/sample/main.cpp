@@ -348,7 +348,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   }else if(equal_text(mode,"editor")&&key>=32U&&key<=126U){
    uint32_t length=0U;while(length+1U<sizeof(editor_text)&&editor_text[length]!='\0')++length;
    if(length+1U<sizeof(editor_text)){editor_text[length]=static_cast<char>(key);editor_text[length+1U]='\0';}
-   if(render_independent_app(surface,"TEXT EDITOR",editor_text,files_text,task_text,editor_status))(void)damage();
+   if(render_independent_app(surface,"TEXT EDITOR",editor_text,files_text,task_text,editor_status,light_theme))(void)damage();
   }
   (void)sosos::user::yield();
  }
