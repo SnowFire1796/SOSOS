@@ -101,7 +101,7 @@ public:
     constexpr Dispatcher() noexcept
         : authority_{}, runtime_{}, backend_{}, clients_{}, manager_pid_(0U),
           input_pid_(0U), session_id_(0U), session_generation_(0U),
-          initialized_(false) {}
+          internal_surface_id_(0U), initialized_(false) {}
 
     bool initialize(uint32_t manager_pid, uint64_t session_id,
                     uint32_t session_generation, uint32_t input_pid,
@@ -130,6 +130,30 @@ public:
         }
         initialized_ = true;
         return true;
+    }
+
+    bool create_internal_window(uint32_t process_pid, const Rect& bounds,
+                                uint32_t min_width, uint32_t min_height,
+                                uint32_t flags, const char* title,
+                                Handle* output) noexcept {
+        return initialized_ && process_pid == manager_pid_ &&
+            runtime_.create_window(process_pid,
+                internal_surface_id_, bounds, min_width, min_height,
+                flags, title, output);
+    }
+
+    bool set_internal_surface_id(uint32_t process_pid,
+                                 uint32_t surface_id) noexcept {
+        if (!initialized_ || process_pid != manager_pid_ ||
+            surface_id == 0U || internal_surface_id_ != 0U) return false;
+        internal_surface_id_ = surface_id;
+        return true;
+    }
+
+    bool destroy_internal_window(uint32_t process_pid,
+                                 Handle window) noexcept {
+        return initialized_ && process_pid == manager_pid_ &&
+            runtime_.destroy_window(process_pid, window);
     }
 
     bool register_internal_client(uint32_t process_pid,
@@ -280,6 +304,7 @@ private:
     uint32_t input_pid_;
     uint64_t session_id_;
     uint32_t session_generation_;
+    uint32_t internal_surface_id_;
     bool initialized_;
 
     static void copy_bytes(void* destination, const void* source,
