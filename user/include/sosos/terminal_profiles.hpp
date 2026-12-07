@@ -59,6 +59,10 @@ inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity
   else if(equal(verb,"touch"))replacement="touch";
   else if(equal(verb,"del")||equal(verb,"erase")||equal(verb,"rm")||equal(verb,"rmdir")||equal(verb,"rd"))replacement="rm";
   else if(equal(verb,"touch"))replacement="touch";
+  else if(equal(verb,"cls")||equal(verb,"clear"))replacement="clear";
+  else if(equal(verb,"ver")||equal(verb,"version"))replacement="ver";
+  else if(equal(verb,"true"))replacement="true";
+  else if(equal(verb,"false"))replacement="false";
  }else{
   if(equal(verb,"ls"))replacement="ls";
   else if(equal(verb,"cd"))replacement="cd";
@@ -72,6 +76,9 @@ inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity
   else if(equal(verb,"echo"))replacement="echo";
   else if(equal(verb,"rm")||equal(verb,"rmdir"))replacement="rm";
   else if(equal(verb,"touch"))replacement="touch";
+  else if(equal(verb,"clear"))replacement="clear";
+  else if(equal(verb,"true"))replacement="true";
+  else if(equal(verb,"false"))replacement="false";
  }
  if(replacement==nullptr)return Error::UnknownCommand;
  uint32_t out=0U;for(uint32_t i=0U;replacement[i]!='\0';++i){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=replacement[i];}
