@@ -1,0 +1,60 @@
+#include "sosos/window_recovery.hpp"
+
+namespace {
+struct State { uint32_t removed=0U, released=0U; bool fail_apply=false; };
+bool apply(void* p,const sosos::wm::Window&,bool) noexcept {
+    return !static_cast<State*>(p)->fail_apply;
+}
+bool remove(void* p,uint32_t,uint32_t) noexcept {
+    ++static_cast<State*>(p)->removed;return true;
+}
+bool deliver(void*,uint32_t,const sosos::wm::WindowInputEvent&) noexcept{return true;}
+bool close_request(void*,uint32_t,sosos::wm::Handle) noexcept{return true;}
+bool resolve(void*,uint32_t old_id,uint32_t* new_id) noexcept {
+    if(new_id==nullptr||old_id>UINT32_MAX-1000U)return false;
+    *new_id=old_id+1000U;return true;
+}
+void release(void* p,uint32_t) noexcept {++static_cast<State*>(p)->released;}
+}
+
+int main() {
+    using namespace sosos::wm;
+    State state{};
+    Runtime runtime;
+    Backend backend{&state,apply,remove,deliver,close_request};
+    if(!runtime.initialize(800U,600U,backend))return 1;
+    Handle normal{},maximized{},minimized{};
+    if(!runtime.create_window(10U,101U,{10,10,240U,160U},100U,80U,kCreationFlags,"Normal",&normal))return 2;
+    if(!runtime.create_window(10U,102U,{270,10,240U,160U},100U,80U,kCreationFlags,"Maximized",&maximized))return 3;
+    if(!runtime.create_window(10U,103U,{10,190,240U,160U},100U,80U,kCreationFlags,"Minimized",&minimized))return 4;
+    if(!runtime.maximize(10U,maximized)||!runtime.minimize(10U,minimized))return 5;
+
+    RecoveryJournal journal;
+    if(!journal.capture(runtime.manager(),10U,700U)||journal.count()!=3U)return 6;
+    if(!runtime.process_exit(10U))return 7;
+    RecoveryOperations ops{&state,resolve,release};
+    if(!journal.restore(runtime,20U,700U,ops)||journal.count()!=0U)return 8;
+    uint32_t normal_count=0U,max_count=0U,min_count=0U;
+    for(uint32_t i=0U;i<kMaxWindows;++i){
+        const Window* w=runtime.manager().at(i);
+        if(w==nullptr)continue;
+        if(w->owner_pid!=20U)return 9;
+        if(w->surface_id==1101U)++normal_count;
+        if(w->surface_id==1102U){++max_count;if((w->flags&Maximized)==0U)return 10;}
+        if(w->surface_id==1103U){++min_count;if((w->flags&Minimized)==0U)return 11;}
+    }
+    if(normal_count!=1U||max_count!=1U||min_count!=1U)return 12;
+
+    if(!journal.capture(runtime.manager(),20U,700U))return 13;
+    if(!runtime.process_exit(20U))return 14;
+    State failing{};failing.fail_apply=true;
+    Runtime rejected;
+    Backend bad{&failing,apply,remove,deliver,close_request};
+    if(!rejected.initialize(800U,600U,bad))return 15;
+    RecoveryOperations failing_ops{&failing,resolve,release};
+    if(journal.restore(rejected,30U,700U,failing_ops))return 16;
+    if(journal.count()!=3U||failing.released!=1U||
+       rejected.manager().at(0U)!=nullptr)return 17;
+    if(journal.restore(rejected,31U,701U,ops))return 18;
+    return 0;
+}
