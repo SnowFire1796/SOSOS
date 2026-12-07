@@ -691,7 +691,7 @@ bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
 bool load_window_manager_image(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
  sosos::service::filesystem::InfoPayload info{};
- if(!files.stat("/WINDOWMGR.SOS",&info)||info.type!=2U||
+ if(!files.stat("/WINMGR.SOS",&info)||info.type!=2U||
     info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(sample_image))return false;
  uint32_t handle=0U;
  if(!files.open("/WINDOWMGR.SOS",1U,&handle))return false;
