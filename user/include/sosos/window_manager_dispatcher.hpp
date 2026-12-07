@@ -3,6 +3,7 @@
 
 #include "sosos/window_manager_authority.hpp"
 #include "sosos/window_manager_runtime.hpp"
+#include "sosos/window_recovery.hpp"
 #include "sosos/input_router.hpp"
 #include "sosos/runtime.hpp"
 #include <stdint.h>
@@ -30,6 +31,8 @@ enum class ClientEventKind : uint16_t { Input = 1U, CloseRequest = 2U };
 
 struct ClientHello {
     ControlHeader control;
+    uint32_t application_id;
+    uint32_t reserved;
     uint64_t response_endpoint;
     uint64_t event_endpoint;
 };
@@ -92,6 +95,7 @@ struct DispatcherBackend {
 
 struct DispatcherClient {
     uint32_t pid;
+    uint32_t application_id;
     uint64_t response_endpoint;
     uint64_t event_endpoint;
     uint8_t active;
@@ -103,7 +107,8 @@ public:
     constexpr Dispatcher() noexcept
         : authority_{}, runtime_{}, backend_{}, clients_{}, manager_pid_(0U),
           input_pid_(0U), session_id_(0U), session_generation_(0U),
-          internal_surface_id_(0U), internal_window_{}, initialized_(false) {}
+          internal_surface_id_(0U), internal_window_{}, recovery_storage_{},
+          recovery_enabled_(false), initialized_(false) {}
 
     bool initialize(uint32_t manager_pid, uint64_t session_id,
                     uint32_t session_generation, uint32_t input_pid,
@@ -132,6 +137,15 @@ public:
             return false;
         }
         initialized_ = true;
+        return true;
+    }
+
+    bool configure_recovery(const RecoveryStorage& storage) noexcept {
+        if (initialized_ || storage.context == nullptr || storage.read == nullptr ||
+            storage.write == nullptr || storage.select_application == nullptr)
+            return false;
+        recovery_storage_ = storage;
+        recovery_enabled_ = true;
         return true;
     }
 
@@ -174,7 +188,7 @@ public:
             find_client(process_pid) != nullptr) return false;
         for (DispatcherClient& client : clients_) {
             if (client.active != 0U) continue;
-            client = {process_pid, response_endpoint, event_endpoint,
+            client = {process_pid, 0U, response_endpoint, event_endpoint,
                 1U, {0U, 0U, 0U, 0U, 0U, 0U, 0U}};
             return true;
         }
@@ -297,6 +311,13 @@ public:
         if (client == nullptr) return false;
         const ClientRecord* record = authority_.client(sender_pid);
         if (record == nullptr) return false;
+        if (recovery_enabled_ && client->application_id != 0U) {
+            RecoveryJournal journal;
+            if (recovery_storage_.select_application(recovery_storage_.context,
+                    client->application_id) &&
+                journal.capture(runtime_.manager(), sender_pid, client->application_id))
+                (void)journal.save_to_storage(recovery_storage_);
+        }
         if (record->live_windows != 0U && !runtime_.process_exit(sender_pid))
             return false;
         if (!authority_.client_exited(manager_pid_, sender_pid,
@@ -330,6 +351,8 @@ private:
     uint32_t session_generation_;
     uint32_t internal_surface_id_;
     Handle internal_window_;
+    RecoveryStorage recovery_storage_;
+    bool recovery_enabled_;
     bool initialized_;
 
     static void copy_bytes(void* destination, const void* source,
@@ -354,6 +377,7 @@ private:
                 static_cast<uint16_t>(DispatcherOperation::RegisterClient)) ||
             request.control.message.payload_bytes !=
                 sizeof(ClientHello) - sizeof(service::MessageHeader) ||
+            request.application_id == 0U || request.reserved != 0U ||
             request.response_endpoint == 0U || request.event_endpoint == 0U ||
             find_client(sender_pid) != nullptr) return false;
         DispatcherClient* slot = nullptr;
@@ -361,8 +385,8 @@ private:
             if (client.active == 0U) { slot = &client; break; }
         if (slot == nullptr || !authority_.register_client(manager_pid_, sender_pid,
                 control.session_id, control.session_generation)) return false;
-        *slot = {sender_pid, request.response_endpoint, request.event_endpoint,
-            1U, {0U, 0U, 0U, 0U, 0U, 0U, 0U}};
+        *slot = {sender_pid, request.application_id, request.response_endpoint,
+            request.event_endpoint, 1U, {0U, 0U, 0U, 0U, 0U, 0U, 0U}};
         if (send_status(*slot, control, 0)) return true;
         (void)authority_.unregister_client(manager_pid_, sender_pid,
             session_id_, session_generation_);
@@ -377,6 +401,13 @@ private:
         const ClientRecord* record = authority_.client(sender_pid);
         if (client == nullptr || record == nullptr || record->live_windows != 0U)
             return false;
+        if (recovery_enabled_ && client->application_id != 0U) {
+            RecoveryJournal empty;
+            if (recovery_storage_.select_application(recovery_storage_.context,
+                    client->application_id) &&
+                empty.capture(runtime_.manager(), sender_pid, client->application_id))
+                (void)empty.save_to_storage(recovery_storage_);
+        }
         if (!authority_.unregister_client(manager_pid_, sender_pid,
                 control.session_id, control.session_generation)) return false;
         const bool sent = send_status(*client, control, 0);
@@ -404,6 +435,25 @@ private:
         const ClientRecord* record = authority_.client(owner_pid);
         if (record == nullptr || record->live_windows >= kAuthorityMaxWindowsPerClient)
             return false;
+        RecoveryJournal recovery;
+        const WindowCheckpoint* checkpoint = nullptr;
+        if (recovery_enabled_ && client.application_id != 0U &&
+            recovery_storage_.select_application(recovery_storage_.context,
+                client.application_id) &&
+            recovery.load_from_storage(recovery_storage_) &&
+            recovery.application_id() == client.application_id &&
+            recovery.count() != 0U) {
+            checkpoint = recovery.at(0U);
+            if (checkpoint != nullptr &&
+                checkpoint->restore_bounds.width == request.bounds.width &&
+                checkpoint->restore_bounds.height == request.bounds.height) {
+                request.bounds.x = checkpoint->restore_bounds.x;
+                request.bounds.y = checkpoint->restore_bounds.y;
+                request.min_width = checkpoint->min_width;
+                request.min_height = checkpoint->min_height;
+                request.window_flags = checkpoint->creation_flags;
+            } else checkpoint = nullptr;
+        }
         SurfaceLease surface{};
         if (!backend_.create_surface(backend_.context, owner_pid,
                 request.bounds, &surface) || surface.surface_id == 0U ||
@@ -417,10 +467,28 @@ private:
         // Clicking an application window still promotes it through the WM.
         if (internal_window_.generation != 0U)
             (void)runtime_.focus(internal_window_);
+        if (checkpoint != nullptr) {
+            bool restored = true;
+            if ((checkpoint->state_flags & Minimized) != 0U)
+                restored = runtime_.minimize(owner_pid, window);
+            else if ((checkpoint->state_flags & Visible) == 0U)
+                restored = runtime_.set_visible(owner_pid, window, false);
+            if (!restored) {
+                (void)runtime_.destroy_window(owner_pid, window);
+                return false;
+            }
+        }
         if (!authority_.note_window_created(manager_pid_, owner_pid,
                 control.session_id, control.session_generation)) {
             (void)runtime_.destroy_window(owner_pid, window);
             return false;
+        }
+        if (recovery_enabled_ && client.application_id != 0U) {
+            RecoveryJournal updated;
+            if (recovery_storage_.select_application(recovery_storage_.context,
+                    client.application_id) &&
+                updated.capture(runtime_.manager(), owner_pid, client.application_id))
+                (void)updated.save_to_storage(recovery_storage_);
         }
         ControlReply reply{};
         reply.control = control;
