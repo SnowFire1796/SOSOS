@@ -21,5 +21,11 @@ int main() {
     assert(order.order_of(20U) == 0U);
     assert(order.order_of(40U) == replacement);
     assert(order.count() == 3U);
+    const uint32_t previous_first = order.order_of(10U);
+    uint32_t raised = 0U;
+    assert(order.raise(10U, &raised));
+    assert(raised > replacement && raised > third && raised > previous_first);
+    assert(order.order_of(10U) == raised);
+    assert(!order.raise(99U, &raised));
     return 0;
 }
