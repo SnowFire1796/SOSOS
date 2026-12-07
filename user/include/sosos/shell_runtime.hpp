@@ -3,7 +3,7 @@
 #include "sosos/shell.hpp"
 namespace sosos::shell {
 inline constexpr uint32_t kMaxPathBytes=128U;
-enum class Builtin:uint8_t { Help,Ls,Cd,Cat,Mkdir,Write,Run,Ps,Pwd,Echo,Unknown };
+enum class Builtin:uint8_t { Help,Ls,Cd,Cat,Mkdir,Write,Run,Ps,Pwd,Echo,Remove,Touch,Unknown };
 struct Operations {
  void* context;
  bool(*is_directory)(void*,const char*) noexcept;
@@ -14,6 +14,8 @@ struct Operations {
  bool(*run)(void*,const char*) noexcept;
  bool(*process_list)(void*) noexcept;
  bool(*print)(void*,const char*) noexcept;
+ bool(*remove)(void*,const char*) noexcept;
+ bool(*create_file)(void*,const char*) noexcept;
 };
 struct Session { char cwd[kMaxPathBytes]; };
 inline bool equal_name(const char* a,const char* b) noexcept {
@@ -30,6 +32,8 @@ inline Builtin identify(const char* name) noexcept {
  if(equal_name(name,"ps")||equal_name(name,"tasklist"))return Builtin::Ps;
  if(equal_name(name,"pwd")||equal_name(name,"cd."))return Builtin::Pwd;
  if(equal_name(name,"echo"))return Builtin::Echo;
+ if(equal_name(name,"rm")||equal_name(name,"del")||equal_name(name,"erase")||equal_name(name,"rmdir")||equal_name(name,"rd"))return Builtin::Remove;
+ if(equal_name(name,"touch"))return Builtin::Touch;
  return Builtin::Unknown;
 }
 inline bool valid_session(const Session& session) noexcept {
@@ -44,7 +48,7 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  switch(command_id){
  case Builtin::Help:
   if(command.argc!=1U||ops.print==nullptr)return Error::InvalidPath;
-  return ops.print(ops.context,"help ls cd cat mkdir write run ps pwd echo")?Error::None:Error::InvalidPath;
+  return ops.print(ops.context,"help ls cd cat mkdir write run ps pwd echo rm rmdir touch")?Error::None:Error::InvalidPath;
  case Builtin::Ps:
   if(command.argc!=1U||ops.process_list==nullptr)return Error::InvalidPath;
   return ops.process_list(ops.context)?Error::None:Error::NotFound;
@@ -87,6 +91,12 @@ inline Error execute(const char* line,Session* session,const Operations& ops) no
  case Builtin::Run:
   if(command.argc!=2U||ops.run==nullptr||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
   return ops.run(ops.context,path)?Error::None:Error::NotFound;
+ case Builtin::Remove:
+  if(command.argc!=2U||ops.remove==nullptr||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
+  return ops.remove(ops.context,path)?Error::None:Error::NotFound;
+ case Builtin::Touch:
+  if(command.argc!=2U||ops.create_file==nullptr||normalize_path(command.argv[1],session->cwd,path,sizeof(path))!=Error::None)return Error::InvalidPath;
+  return ops.create_file(ops.context,path)?Error::None:Error::NotFound;
  case Builtin::Unknown:return Error::UnknownCommand;
  }
  return Error::Empty;
