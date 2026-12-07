@@ -48,8 +48,16 @@ public:
     bool create_window(uint32_t owner_pid, uint32_t surface_id, Rect bounds,
                        uint32_t min_width, uint32_t min_height, uint32_t flags,
                        const char* title, Handle* output) noexcept {
-        if (!initialized_ || !manager_.create(owner_pid, surface_id, bounds,
-                min_width, min_height, flags, title, output)) return false;
+        if (!initialized_) return false;
+        if (!manager_.create(owner_pid, surface_id, bounds,
+                min_width, min_height, flags, title, output)) {
+            // A caller may have already reserved a compositor surface before
+            // asking the policy manager to allocate its generation-checked
+            // window handle. Do not leak that reservation on policy rejection.
+            (void)backend_.remove_window(backend_.context, owner_pid, surface_id);
+            if (output != nullptr) *output = {};
+            return false;
+        }
         if (sync_all()) return true;
         (void)backend_.remove_window(backend_.context, owner_pid, surface_id);
         (void)manager_.destroy(owner_pid, *output);
