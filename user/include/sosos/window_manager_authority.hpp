@@ -118,7 +118,7 @@ public:
                            uint64_t session_id, uint32_t generation) noexcept {
         if (!authorize_manager(sender_pid, session_id, generation)) return false;
         ClientRecord* client = find(client_pid);
-        if (client == nullptr) return false;
+        if (client == nullptr || client->live_windows != 0U) return false;
         *client = {};
         return true;
     }
