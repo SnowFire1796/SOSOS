@@ -55,6 +55,7 @@ inline Error parse_program(const char* line,Program* output) noexcept {
  char quote='\0';
  for(uint32_t pos=0U;pos<=length;){
   const char current=pos<length?line[pos]:'\0';
+  if(current=='\0'&&next!=Connector::Always)return Error::Empty;
   if(current=='\\'&&pos+1U<length){pos+=2U;continue;}
   if(quote!='\0'){
    if(current==quote)quote='\0';
@@ -63,7 +64,7 @@ inline Error parse_program(const char* line,Program* output) noexcept {
   if(current=='\''||current=='"'){quote=current;++pos;continue;}
   uint32_t delimiter=0U;
   Connector following=Connector::Always;
-  if(current==';'){delimiter=1U;following=Connector::Always;}
+  if(current==';'||current=='\0'){delimiter=1U;following=Connector::Always;}
   else if(current=='&'&&pos+1U<length&&line[pos+1U]=='&'){
    delimiter=2U;following=Connector::OnSuccess;
   }else if(current=='|'&&pos+1U<length&&line[pos+1U]=='|'){
