@@ -17,6 +17,12 @@ struct WindowCheckpoint {
     char title[kMaxTitleBytes];
 };
 
+struct RecoveryStorage {
+    void* context;
+    bool (*read)(void*, uint8_t*, uint32_t, uint32_t*) noexcept;
+    bool (*write)(void*, const uint8_t*, uint32_t) noexcept;
+};
+
 struct RecoveryOperations {
     void* context;
     bool (*resolve_surface)(void*, uint32_t, uint32_t*) noexcept;
@@ -53,7 +59,95 @@ public:
         return true;
     }
 
-    bool restore(Runtime& runtime, uint32_t new_owner_pid,
+
+    // The journal image is an explicit little-endian wire format. Never dump
+    // WindowCheckpoint directly: its padding and ABI layout are not persistent.
+    bool serialize(uint8_t* output, uint32_t capacity,
+                   uint32_t* written) const noexcept {
+        if (output == nullptr || written == nullptr || count_ == 0U ||
+            count_ > kMaxWindows || capacity < kImageHeaderBytes +
+                count_ * kImageRecordBytes || application_id_ == 0U) return false;
+        for (uint32_t i = 0U; i < kImageHeaderBytes +
+                count_ * kImageRecordBytes; ++i) output[i] = 0U;
+        put32(output, kImageMagic);
+        put16(output + 4U, kImageVersion);
+        put16(output + 6U, static_cast<uint16_t>(count_));
+        put32(output + 8U, application_id_);
+        for (uint32_t i = 0U; i < count_; ++i) {
+            const WindowCheckpoint& r = records_[i];
+            if (!valid_record(r)) return false;
+            uint8_t* p = output + kImageHeaderBytes + i * kImageRecordBytes;
+            put32(p, r.old_surface_id); p += 4U;
+            put32(p, static_cast<uint32_t>(r.restore_bounds.x)); p += 4U;
+            put32(p, static_cast<uint32_t>(r.restore_bounds.y)); p += 4U;
+            put32(p, r.restore_bounds.width); p += 4U;
+            put32(p, r.restore_bounds.height); p += 4U;
+            put32(p, r.min_width); p += 4U;
+            put32(p, r.min_height); p += 4U;
+            put32(p, r.creation_flags); p += 4U;
+            put32(p, r.state_flags); p += 4U;
+            for (uint32_t j = 0U; j < kMaxTitleBytes; ++j) *p++ =
+                static_cast<uint8_t>(r.title[j]);
+        }
+        put32(output + 12U, crc32(output + kImageHeaderBytes,
+                                   count_ * kImageRecordBytes));
+        *written = kImageHeaderBytes + count_ * kImageRecordBytes;
+        return true;
+    }
+
+    bool deserialize(const uint8_t* input, uint32_t length) noexcept {
+        if (input == nullptr || length < kImageHeaderBytes ||
+            get32(input) != kImageMagic || get16(input + 4U) != kImageVersion)
+            return false;
+        const uint32_t count = get16(input + 6U);
+        const uint32_t app = get32(input + 8U);
+        if (count == 0U || count > kMaxWindows || app == 0U ||
+            length != kImageHeaderBytes + count * kImageRecordBytes ||
+            get32(input + 12U) != crc32(input + kImageHeaderBytes,
+                                         count * kImageRecordBytes))
+            return false;
+        WindowCheckpoint candidate[kMaxWindows]{};
+        for (uint32_t i = 0U; i < count; ++i) {
+            const uint8_t* p = input + kImageHeaderBytes + i * kImageRecordBytes;
+            WindowCheckpoint& r = candidate[i];
+            r.application_id = app;
+            r.old_surface_id = get32(p); p += 4U;
+            r.restore_bounds.x = static_cast<int32_t>(get32(p)); p += 4U;
+            r.restore_bounds.y = static_cast<int32_t>(get32(p)); p += 4U;
+            r.restore_bounds.width = get32(p); p += 4U;
+            r.restore_bounds.height = get32(p); p += 4U;
+            r.min_width = get32(p); p += 4U;
+            r.min_height = get32(p); p += 4U;
+            r.creation_flags = get32(p); p += 4U;
+            r.state_flags = get32(p); p += 4U;
+            for (uint32_t j = 0U; j < kMaxTitleBytes; ++j) r.title[j] =
+                static_cast<char>(*p++);
+            if (!valid_record(r)) return false;
+            for (uint32_t j = 0U; j < i; ++j)
+                if (candidate[j].old_surface_id == r.old_surface_id) return false;
+        }
+        for (uint32_t i = 0U; i < kMaxWindows; ++i) records_[i] = candidate[i];
+        count_ = count;
+        application_id_ = app;
+        return true;
+    }
+
+    bool save_to_storage(const RecoveryStorage& storage) const noexcept {
+        if (storage.context == nullptr || storage.write == nullptr) return false;
+        uint8_t image[kImageCapacity]{};
+        uint32_t length = 0U;
+        return serialize(image, sizeof(image), &length) &&
+               storage.write(storage.context, image, length);
+    }
+
+    bool load_from_storage(const RecoveryStorage& storage) noexcept {
+        if (storage.context == nullptr || storage.read == nullptr) return false;
+        uint8_t image[kImageCapacity]{};
+        uint32_t length = 0U;
+        return storage.read(storage.context, image, sizeof(image), &length) &&
+               deserialize(image, length);
+    }
+\n    bool restore(Runtime& runtime, uint32_t new_owner_pid,
                  uint32_t application_id, const RecoveryOperations& ops) noexcept {
         if (count_ == 0U || application_id == 0U ||
             application_id != application_id_ || new_owner_pid <= 1U ||
@@ -112,7 +206,50 @@ private:
     uint32_t count_;
     uint32_t application_id_;
 
-    static void copy_title(char* out, const char* in) noexcept {
+
+    static void put16(uint8_t* p, uint16_t v) noexcept {
+        p[0] = static_cast<uint8_t>(v); p[1] = static_cast<uint8_t>(v >> 8U);
+    }
+    static void put32(uint8_t* p, uint32_t v) noexcept {
+        for (uint32_t i = 0U; i < 4U; ++i)
+            p[i] = static_cast<uint8_t>(v >> (i * 8U));
+    }
+    static uint16_t get16(const uint8_t* p) noexcept {
+        return static_cast<uint16_t>(static_cast<uint16_t>(p[0]) |
+               (static_cast<uint16_t>(p[1]) << 8U));
+    }
+    static uint32_t get32(const uint8_t* p) noexcept {
+        uint32_t v = 0U;
+        for (uint32_t i = 0U; i < 4U; ++i)
+            v |= static_cast<uint32_t>(p[i]) << (i * 8U);
+        return v;
+    }
+    static uint32_t crc32(const uint8_t* data, uint32_t length) noexcept {
+        uint32_t crc = 0xFFFFFFFFU;
+        for (uint32_t i = 0U; i < length; ++i) {
+            crc ^= data[i];
+            for (uint32_t bit = 0U; bit < 8U; ++bit)
+                crc = (crc >> 1U) ^ ((crc & 1U) != 0U ? 0xEDB88320U : 0U);
+        }
+        return ~crc;
+    }
+    static bool valid_record(const WindowCheckpoint& r) noexcept {
+        if (r.application_id == 0U || r.old_surface_id == 0U ||
+            !valid_rect(r.restore_bounds) || r.min_width < 80U ||
+            r.min_height <= kTitleBarHeight ||
+            r.min_width > r.restore_bounds.width ||
+            r.min_height > r.restore_bounds.height ||
+            (r.creation_flags & ~kCreationFlags) != 0U ||
+            (r.state_flags & ~kStateFlags) != 0U ||
+            (r.state_flags & (Minimized | Maximized)) == (Minimized | Maximized))
+            return false;
+        bool terminated = false;
+        for (uint32_t i = 0U; i < kMaxTitleBytes; ++i) {
+            if (r.title[i] == '\\0') { terminated = i != 0U; break; }
+        }
+        return terminated;
+    }
+\n    static void copy_title(char* out, const char* in) noexcept {
         uint32_t i = 0U;
         while (i + 1U < kMaxTitleBytes && in[i] != '\0') {
             out[i] = in[i]; ++i;
