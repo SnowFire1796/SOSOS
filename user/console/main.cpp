@@ -25,7 +25,8 @@ uint64_t parse_handle(const char* text) noexcept {
  return value;
 }
 struct Context { sosos::user::FileClient* files;uint32_t filesystem_pid; };
-uint8_t executable_image[4096U];
+constexpr uint32_t kMaxShellExecutableBytes=64U*1024U;
+uint8_t executable_image[kMaxShellExecutableBytes];
 bool print_text(void*,const char* text) noexcept {
  if(text==nullptr)return false;
  if(text[0]=='C'&&text[1]=='L'&&text[2]=='E'&&text[3]=='A'&&text[4]=='R'&&text[5]=='\0')
