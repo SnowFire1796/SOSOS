@@ -70,7 +70,7 @@ inline bool emit_line(Session* session,const Operations& ops,const char* text) n
  if(session==nullptr||text==nullptr)return false;
  if(session->capture_output==0U)return ops.print!=nullptr&&ops.print(ops.context,text);
  uint32_t length=0U;while(text[length]!='\0')++length;
- return emit_raw(session,ops,text,length)&&emit_raw(session,ops,"\\n",1U);
+ return emit_raw(session,ops,text,length)&&emit_raw(session,ops,"\n",1U);
 }
 inline bool valid_session(const Session& session) noexcept {
  if(session.cwd[0]!='/')return false;
