@@ -178,6 +178,9 @@ press("slash")
 # persistence, settings, and clean close of all four independent processes.
 click_at(120, 230)
 press("x")
+# Do not race a second key against the app's render -> WM -> Display damage
+# round-trip. Wait for the acknowledged damage, not merely key delivery.
+wait_marker("SOSOS: DEBUG: Text Editor input rendered and damage acknowledged", timeout=12)
 press("s")
 wait_marker("SOSOS: PASS: Text Editor saved its document through FileSystem IPC")
 # Simulate an abnormal Ring 3 exit. Init must reap/restart the app and the new
