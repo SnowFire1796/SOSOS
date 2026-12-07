@@ -20,6 +20,10 @@ bool block_flush(void*) noexcept { return sosos::user::block_flush().ok(); }
 struct HandleOwner { uint32_t handle; uint32_t process_id; uint32_t required_permission; };
 HandleOwner handle_owners[64U]{};
 alignas(16) uint8_t replace_shared_buffer[8192U]{};
+void wipe_replace_buffer(uint32_t bytes) noexcept {
+ volatile uint8_t* buffer=replace_shared_buffer;
+ for(uint32_t i=0U;i<bytes&&i<8192U;++i)buffer[i]=0U;
+}
 constexpr uint32_t kReadFiles=1U<<0U;
 constexpr uint32_t kWriteFiles=1U<<1U;
 constexpr uint32_t kManageUsers=1U<<6U;
@@ -313,11 +317,11 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     if(!unpinned)(void)sosos::user::yield();
    }
    if(!unpinned){
-    for(uint32_t i=0U;i<request->bytes;++i)replace_shared_buffer[i]=0U;
+    wipe_replace_buffer(request->bytes);
     status=-1;break;
    }
    status=vfs.replace(path,replace_shared_buffer,request->bytes)?0:-1;
-   for(uint32_t i=0U;i<request->bytes;++i)replace_shared_buffer[i]=0U;
+   wipe_replace_buffer(request->bytes);
    break;
   }
   default:break;
