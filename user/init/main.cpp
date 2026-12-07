@@ -21,8 +21,6 @@ extern "C" const uint8_t sosos_display_service_start[];
 extern "C" const uint8_t sosos_display_service_end[];
 extern "C" const uint8_t sosos_font_service_start[];
 extern "C" const uint8_t sosos_font_service_end[];
-extern "C" const uint8_t sosos_window_manager_service_start[];
-extern "C" const uint8_t sosos_window_manager_service_end[];
 namespace {
 void write_status(const char* text) noexcept;
 void write_number(int64_t value) noexcept;
@@ -830,12 +828,11 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const uintptr_t display_end=reinterpret_cast<uintptr_t>(sosos_display_service_end);
  const uintptr_t font_start=reinterpret_cast<uintptr_t>(sosos_font_service_start);
  const uintptr_t font_end=reinterpret_cast<uintptr_t>(sosos_font_service_end);
- const uintptr_t wm_start=reinterpret_cast<uintptr_t>(sosos_window_manager_service_start);
- const uintptr_t wm_end=reinterpret_cast<uintptr_t>(sosos_window_manager_service_end);
  if(fs_end<=fs_start||console_end<=console_start||input_end<=input_start||display_end<=display_start||
-    font_end<=font_start||wm_end<=wm_start||fs_end-fs_start>65536U||console_end-console_start>65536U||
-    input_end-input_start>65536U||display_end-display_start>65536U||font_end-font_start>65536U||
-    wm_end-wm_start>65536U){write_status("SOSOS: FAIL: embedded service image bounds\\n");return 51;}
+    font_end<=font_start||fs_end-fs_start>65536U||console_end-console_start>65536U||
+    input_end-input_start>65536U||display_end-display_start>65536U||font_end-font_start>65536U){
+  write_status("SOSOS: FAIL: embedded service image bounds\\n");return 51;
+ }
  uint32_t fs_restarts=0U,input_restarts=0U,console_restarts=0U,display_restarts=0U,font_restarts=0U;
  while(!start_service(&filesystem,sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start),
        "filesystem","SERVICE=filesystem",static_cast<uint16_t>(sosos::service::Service::FileSystem),static_cast<uint64_t>(manager.value),
@@ -970,9 +967,14 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   }
  }
  write_status("SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering\n");
- if(!start_window_manager(&desktop_handle,&desktop_pid,sosos_window_manager_service_start,
-    static_cast<uint32_t>(wm_end-wm_start),static_cast<uint64_t>(manager.value),
-    display.pid,input.pid,static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value),
+ if(!load_window_manager_image(static_cast<uint64_t>(requests.value),
+     static_cast<uint64_t>(responses.value))){
+  write_status("SOSOS: FAIL: load dedicated Window Manager image from FAT32\\n");return 62;
+ }
+ write_status("SOSOS: PASS: dedicated Window Manager image loaded from FAT32\\n");
+ if(!start_window_manager(&desktop_handle,&desktop_pid,sample_image,sample_image_size,
+    static_cast<uint64_t>(manager.value),display.pid,input.pid,
+    static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value),
     static_cast<uint64_t>(login_requests.value),&registry)){
   write_status("SOSOS: FAIL: dedicated Ring 3 Window Manager startup\n");return 62;
  }
