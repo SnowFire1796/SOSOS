@@ -255,5 +255,43 @@ int main() {
     const Window* restored = dispatcher.runtime().manager().get(state.last_reply.window);
     if (restored == nullptr || restored->bounds.x != 175 || restored->bounds.y != 205 ||
         dispatcher.recovery_restore_count() != 1U) return 33;
+
+    GeometryRequest persisted_move{};
+    initialize_control(persisted_move, static_cast<uint16_t>(DispatcherOperation::Move), 12U);
+    persisted_move.window = state.last_reply.window;
+    persisted_move.bounds = {250, 260, 320U, 220U};
+    if (!dispatcher.handle_request(21U, &persisted_move, sizeof(persisted_move)))
+        return 34;
+
+    // Simulate a full OS reboot: a fresh dispatcher has no process-exit callback
+    // to help it, so it must reconstruct the moved placement from disk storage.
+    State reboot_state{};
+    Dispatcher rebooted;
+    if (!rebooted.configure_recovery(recovery_storage)) return 35;
+    const DispatcherBackend reboot_backend{&reboot_state, create_surface, remove_surface,
+        apply_window, damage_surface, resize_surface, supports_resize, send_event, send_reply};
+    if (!rebooted.initialize(30U, 900U, 7U, 31U, 800U, 600U, reboot_backend) ||
+        !rebooted.set_internal_surface_id(30U, 199U)) return 36;
+    Handle reboot_shell{};
+    if (!rebooted.create_internal_window(30U, {140, 110, 520U, 320U},
+            80U, 80U, Movable | Closable, "Desktop Shell", &reboot_shell) ||
+        !rebooted.register_internal_client(30U, 0xD0U, 0xD0U)) return 37;
+    ClientHello reboot_hello{};
+    initialize_control(reboot_hello, static_cast<uint16_t>(DispatcherOperation::RegisterClient), 13U);
+    reboot_hello.application_id = 77U;
+    reboot_hello.response_endpoint = 0xD1U;
+    reboot_hello.event_endpoint = 0xD2U;
+    if (!rebooted.handle_request(22U, &reboot_hello, sizeof(reboot_hello))) return 38;
+    CreateWindowRequest reboot_create{};
+    initialize_control(reboot_create, static_cast<uint16_t>(DispatcherOperation::Create), 14U);
+    reboot_create.bounds = {40, 50, 320U, 220U};
+    reboot_create.min_width = 120U;
+    reboot_create.min_height = 80U;
+    reboot_create.window_flags = Movable | Closable;
+    if (!rebooted.handle_request(22U, &reboot_create, sizeof(reboot_create))) return 39;
+    const Window* reboot_restored = rebooted.runtime().manager().get(reboot_state.last_reply.window);
+    if (reboot_restored == nullptr || reboot_restored->bounds.x != 250 ||
+        reboot_restored->bounds.y != 260 || rebooted.recovery_restore_count() != 1U)
+        return 40;
     return 0;
 }
