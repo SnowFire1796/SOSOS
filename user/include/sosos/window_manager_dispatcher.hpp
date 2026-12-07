@@ -103,7 +103,7 @@ public:
     constexpr Dispatcher() noexcept
         : authority_{}, runtime_{}, backend_{}, clients_{}, manager_pid_(0U),
           input_pid_(0U), session_id_(0U), session_generation_(0U),
-          internal_surface_id_(0U), initialized_(false) {}
+          internal_surface_id_(0U), internal_window_{}, initialized_(false) {}
 
     bool initialize(uint32_t manager_pid, uint64_t session_id,
                     uint32_t session_generation, uint32_t input_pid,
@@ -139,11 +139,14 @@ public:
                                 uint32_t min_width, uint32_t min_height,
                                 uint32_t flags, const char* title,
                                 Handle* output) noexcept {
-        return initialized_ && process_pid == manager_pid_ &&
-            (((flags & Resizable) == 0U) || backend_.supports_resize(backend_.context)) &&
-            runtime_.create_window(process_pid,
-                internal_surface_id_, bounds, min_width, min_height,
-                flags, title, output);
+        if (!initialized_ || process_pid != manager_pid_ ||
+            output == nullptr || internal_window_.generation != 0U ||
+            (((flags & Resizable) != 0U) && !backend_.supports_resize(backend_.context)))
+            return false;
+        if (!runtime_.create_window(process_pid, internal_surface_id_, bounds,
+                min_width, min_height, flags, title, output)) return false;
+        internal_window_ = *output;
+        return true;
     }
 
     bool set_internal_surface_id(uint32_t process_pid,
@@ -156,8 +159,11 @@ public:
 
     bool destroy_internal_window(uint32_t process_pid,
                                  Handle window) noexcept {
-        return initialized_ && process_pid == manager_pid_ &&
-            runtime_.destroy_window(process_pid, window);
+        if (!initialized_ || process_pid != manager_pid_ ||
+            !runtime_.destroy_window(process_pid, window)) return false;
+        if (internal_window_.slot == window.slot &&
+            internal_window_.generation == window.generation) internal_window_ = {};
+        return true;
     }
 
     bool register_internal_client(uint32_t process_pid,
@@ -319,6 +325,7 @@ private:
     uint64_t session_id_;
     uint32_t session_generation_;
     uint32_t internal_surface_id_;
+    Handle internal_window_;
     bool initialized_;
 
     static void copy_bytes(void* destination, const void* source,
@@ -402,6 +409,10 @@ private:
         if (!runtime_.create_window(owner_pid, surface.surface_id, request.bounds,
                 request.min_width, request.min_height, request.window_flags,
                 "Application", &window)) return false;
+        // Preserve desktop-shell keyboard focus while applications open.
+        // Clicking an application window still promotes it through the WM.
+        if (internal_window_.generation != 0U)
+            (void)runtime_.focus(internal_window_);
         if (!authority_.note_window_created(manager_pid_, owner_pid,
                 control.session_id, control.session_generation)) {
             (void)runtime_.destroy_window(owner_pid, window);
