@@ -209,7 +209,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  sosos::user::FileClient files(requests,responses);
  Context context{&files,static_cast<uint32_t>(filesystem_pid)};
  const sosos::shell::Operations operations{&context,is_directory,list_directory,cat_file,make_directory,write_file,run_program,process_list,print_text,remove_path,create_empty_file};
- sosos::shell::Session session;
+ sosos::shell::Session session{};
  for(uint32_t i=0U;i<sizeof(session.cwd);++i)session.cwd[i]='\0';
  session.cwd[0]='/';
  char line[128];uint32_t used=0U;line[0]='\0';
