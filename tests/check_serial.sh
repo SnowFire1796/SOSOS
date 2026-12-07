@@ -76,6 +76,10 @@ for marker in \
   'SOSOS: PASS: independent Settings Ring 3 window ready' \
   'SOSOS: PASS: independent Task Manager Ring 3 window ready' \
   'SOSOS: PASS: independent Text Editor Ring 3 window ready' \
+  'SOSOS: PASS: Text Editor saved its document through FileSystem IPC' \
+  'SOSOS: PASS: crashed desktop app restarted in the active session' \
+  'SOSOS: PASS: Text Editor restored saved document from FileSystem' \
+  'SOSOS: PASS: independent Text Editor closed cleanly' \
   'SOSOS: PASS: Init launched dedicated Ring 3 Window Manager process' \
   'SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application' \
   'SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory' \
