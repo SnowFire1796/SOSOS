@@ -40,7 +40,7 @@ constexpr bool known_operation(uint16_t operation) noexcept {
  case Operation::WindowResize:case Operation::WindowMinimize:
  case Operation::WindowMaximize:case Operation::WindowRestore:
  case Operation::WindowSetTitle:case Operation::WindowSetVisible:
- case Operation::WindowCloseReply:
+ case Operation::WindowCloseReply:case static_cast<Operation>(96U):
   return true;
  default:return false;
  }
