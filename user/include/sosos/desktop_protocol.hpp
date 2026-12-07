@@ -11,6 +11,27 @@ inline constexpr uint64_t kClientSurfaceRegionBytes=static_cast<uint64_t>(kMaxCl
 inline constexpr uint64_t kFontCacheBase=kClientSurfaceBase+kClientSurfaceRegionBytes;
 enum class DisplayOperation:uint16_t { Reserve=48U,Attach=49U,Detach=50U,Damage=51U,Move=52U };
 enum class InputOperation:uint16_t { Register=64U,Unregister=65U };
+enum class AuthorityOperation:uint16_t { Bind=96U };
+struct WindowManagerBind {
+ service::MessageHeader header;
+ uint32_t manager_pid;
+ uint32_t session_generation;
+ uint64_t session_id;
+ uint32_t init_pid;
+ uint32_t reserved;
+};
+constexpr bool valid_window_manager_bind(const WindowManagerBind& bind,
+                                         uint16_t service_id,
+                                         uint32_t init_pid) noexcept {
+ return bind.header.version==service::kProtocolVersion&&
+        bind.header.service==service_id&&
+        bind.header.operation==static_cast<uint16_t>(AuthorityOperation::Bind)&&
+        bind.header.request_id==1U&&
+        bind.header.payload_bytes==sizeof(WindowManagerBind)-sizeof(service::MessageHeader)&&
+        bind.header.status==0&&bind.manager_pid>1U&&bind.manager_pid!=init_pid&&
+        bind.session_generation!=0U&&bind.session_id!=0U&&
+        bind.init_pid==init_pid&&bind.reserved==0U;
+}
 struct DisplayReserve {
  service::MessageHeader header;uint64_t response_endpoint;
  uint32_t width,height,stride;int32_t x,y;uint32_t z_order;
@@ -54,6 +75,7 @@ constexpr uint64_t surface_base(uint32_t slot) noexcept {
 }
 static_assert(kFontCacheBase>=kClientSurfaceBase+kClientSurfaceRegionBytes);
 static_assert((kFontCacheBase&4095ULL)==0U);
+static_assert(sizeof(WindowManagerBind)<=64U);
 static_assert(sizeof(DisplayReserve)<=64U);
 static_assert(sizeof(DisplayAttach)<=64U);
 static_assert(sizeof(DisplayControl)<=64U);
