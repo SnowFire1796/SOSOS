@@ -55,7 +55,7 @@ inline Error parse_program(const char* line,Program* output) noexcept {
  char quote='\0';
  for(uint32_t pos=0U;pos<=length;){
   const char current=pos<length?line[pos]:'\0';
-  if(current=='\0'&&next!=Connector::Always)return Error::Empty;
+  if(current=='\0'&&start==length&&next!=Connector::Always)return Error::Empty;
   if(current=='\\'&&pos+1U<length){pos+=2U;continue;}
   if(quote!='\0'){
    if(current==quote)quote='\0';
