@@ -303,7 +303,8 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
   g_session_account.id,g_session_account.id,app_permissions,
   static_cast<uint8_t>(g_session_account.role),{0U,0U,0U}};
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
- const bool file_capabilities=!equal_text(mode,"files")||
+ const bool uses_filesystem=equal_text(mode,"files")||equal_text(mode,"editor");
+ const bool file_capabilities=!uses_filesystem||
     (fs_requests!=0U&&fs_responses!=0U&&fs_pid>1U&&
      sosos::user::ipc_transfer(fs_requests,pid,kSendRight).ok()&&
      sosos::user::ipc_transfer(fs_responses,pid,kReceiveRight).ok());
@@ -1189,7 +1190,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
       if(start_desktop_app(&g_desktop_app_handles[app],&g_desktop_app_pids[app],
           kDesktopAppModes[app],desktop_pid,static_cast<uint64_t>(wm_clients.value),
           session_id,1U,static_cast<uint64_t>(requests.value),
-          static_cast<uint64_t>(responses.value),filesystem.pid))
+          static_cast<uint64_t>(responses.value),filesystem.pid,
+          g_desktop_app_pids[0],g_desktop_app_pids[1]))
        write_status("SOSOS: PASS: crashed desktop app restarted in the active session\n");
       else write_status("SOSOS: WARN: desktop app restart attempt failed\n");
      }else write_status("SOSOS: WARN: desktop app restart budget exhausted\n");
