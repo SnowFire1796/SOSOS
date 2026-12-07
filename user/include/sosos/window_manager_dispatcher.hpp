@@ -84,6 +84,7 @@ struct DispatcherBackend {
     bool (*apply_window)(void*, const Window&, bool) noexcept;
     bool (*damage_surface)(void*, uint32_t, uint32_t) noexcept;
     bool (*resize_surface)(void*, uint32_t, uint32_t, uint32_t, uint32_t) noexcept;
+    bool (*supports_resize)(void*) noexcept;
     bool (*send_event)(void*, uint32_t, uint64_t, const ClientEvent&) noexcept;
     bool (*send_reply)(void*, uint64_t, const ControlReply&) noexcept;
 };
@@ -112,7 +113,8 @@ public:
             session_generation == 0U || backend.context == nullptr ||
             backend.create_surface == nullptr || backend.remove_surface == nullptr ||
             backend.apply_window == nullptr || backend.damage_surface == nullptr ||
-            backend.resize_surface == nullptr || backend.send_event == nullptr ||
+            backend.resize_surface == nullptr || backend.supports_resize == nullptr ||
+            backend.send_event == nullptr ||
             backend.send_reply == nullptr) return false;
         backend_ = backend;
         manager_pid_ = manager_pid;
@@ -137,6 +139,7 @@ public:
                                 uint32_t flags, const char* title,
                                 Handle* output) noexcept {
         return initialized_ && process_pid == manager_pid_ &&
+            (((flags & Resizable) == 0U) || backend_.supports_resize(backend_.context)) &&
             runtime_.create_window(process_pid,
                 internal_surface_id_, bounds, min_width, min_height,
                 flags, title, output);
@@ -373,7 +376,9 @@ private:
             request.min_height <= kTitleBarHeight ||
             request.min_width > request.bounds.width ||
             request.min_height > request.bounds.height ||
-            (request.window_flags & ~kCreationFlags) != 0U) return false;
+            (request.window_flags & ~kCreationFlags) != 0U ||
+            (((request.window_flags & Resizable) != 0U) &&
+             !backend_.supports_resize(backend_.context))) return false;
         const ClientRecord* record = authority_.client(owner_pid);
         if (record == nullptr || record->live_windows >= kAuthorityMaxWindowsPerClient)
             return false;
