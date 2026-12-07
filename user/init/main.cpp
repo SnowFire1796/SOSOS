@@ -694,7 +694,7 @@ bool load_window_manager_image(uint64_t requests,uint64_t responses) noexcept {
  if(!files.stat("/WINMGR.SOS",&info)||info.type!=2U||
     info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(sample_image))return false;
  uint32_t handle=0U;
- if(!files.open("/WINDOWMGR.SOS",1U,&handle))return false;
+ if(!files.open("/WINMGR.SOS",1U,&handle))return false;
  uint32_t offset=0U;bool loaded=true;
  while(offset<info.size){
   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
