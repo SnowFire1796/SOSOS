@@ -86,7 +86,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  const uint64_t manager=parse_handle(argv[1]),console_events=parse_handle(argv[2]),control=parse_handle(argv[3]);
  const uint64_t bind_endpoint=parse_handle(argv[4]);
  const uint32_t init_pid=static_cast<uint32_t>(parse_handle(argv[5]));
- if(manager==0U||console_events==0U||control==0U||bind_endpoint==0U||init_pid<=1U)return 21;
+ if(manager==0U||console_events==0U||control==0U||bind_endpoint==0U||init_pid==0U)return 21;
  sosos::user_abi::DisplayInfo display{};
  if(!sosos::user::display_info(&display).ok()||display.width==0U||display.height==0U)return 22;
  sosos::input::Router<sosos::desktop::kMaxClients> router(display.width,display.height);
