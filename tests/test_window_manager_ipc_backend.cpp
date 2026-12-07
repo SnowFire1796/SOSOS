@@ -5,7 +5,8 @@ int main() {
     const sosos::wm::DispatcherBackend callbacks = backend.dispatcher_backend();
     if (callbacks.context != &backend || callbacks.create_surface == nullptr ||
         callbacks.remove_surface == nullptr || callbacks.apply_window == nullptr ||
-        callbacks.damage_surface == nullptr || callbacks.send_event == nullptr ||
+        callbacks.damage_surface == nullptr || callbacks.resize_surface == nullptr ||
+        callbacks.send_event == nullptr ||
         callbacks.send_reply == nullptr) return 1;
     static_assert(sosos::wm::kIpcBackendMaxSurfaces ==
                   sosos::desktop::kMaxClients);
