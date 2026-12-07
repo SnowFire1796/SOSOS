@@ -80,7 +80,7 @@ inline Error translate_single(const char* line,Mode mode,char* output,uint32_t c
   else if(equal(verb,"true"))replacement="true";
   else if(equal(verb,"false"))replacement="false";
  }
- if(replacement==nullptr)replacement=verb;
+ if(replacement==nullptr)return Error::UnknownCommand;
  uint32_t out=0U;for(uint32_t i=0U;replacement[i]!='\0';++i){if(out+1U>=capacity)return Error::OutputTooSmall;output[out++]=replacement[i];}
  if(quote!='\0'&&line[end]==quote)++end;
  while(line[end]==' '||line[end]=='\t')++end;
@@ -90,7 +90,7 @@ inline Error translate_single(const char* line,Mode mode,char* output,uint32_t c
 inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity) noexcept {
  if(line==nullptr||output==nullptr||capacity<2U)return Error::InvalidInput;
  uint32_t length=0U;while(line[length]!='\0'){if(length>=127U)return Error::LineTooLong;++length;}
- uint32_t start=0U,out=0U;char quote='\0';
+ uint32_t start=0U,out=0U;char quote='\0';bool has_command_list=false;
  for(uint32_t pos=0U;pos<=length;){
   const char current=pos<length?line[pos]:'\0';
   if(current=='\\'&&pos+1U<length){pos+=2U;continue;}
@@ -105,6 +105,7 @@ inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity
   else if(current=='|'&&pos+1U<length&&line[pos+1U]=='|')delimiter=2U;
   else if(current=='\0')delimiter=1U;
   if(delimiter==0U){++pos;continue;}
+  if(current!='\0')has_command_list=true;
   uint32_t first=start,last=pos;
   while(first<last&&(line[first]==' '||line[first]=='\t'))++first;
   while(last>first&&(line[last-1U]==' '||line[last-1U]=='\t'))--last;
@@ -114,7 +115,11 @@ inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity
    for(uint32_t i=0U;i<bytes;++i)segment[i]=line[first+i];
    segment[bytes]='\0';
    const Error status=translate_single(segment,mode,translated,sizeof(translated));
-   if(status!=Error::None)return status;
+   if(status!=Error::None){
+    if(status!=Error::UnknownCommand||!has_command_list)return status;
+    for(uint32_t i=0U;i<bytes;++i)translated[i]=segment[i];
+    translated[bytes]='\0';
+   }
    for(uint32_t i=0U;translated[i]!='\0';++i){
     if(out+1U>=capacity)return Error::OutputTooSmall;
     output[out++]=translated[i];
@@ -130,6 +135,7 @@ inline Error translate(const char* line,Mode mode,char* output,uint32_t capacity
    ++pos;
   }
  }
+ if(quote!='\0')return Error::InvalidInput;
  output[out]='\0';return Error::None;
 }
 }
