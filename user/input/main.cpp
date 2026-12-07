@@ -112,8 +112,8 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  const auto bind_received=sosos::user::ipc_receive_from(bind_endpoint,&binding,
   static_cast<uint32_t>(sizeof(binding)),&binder_pid);
  if(!bind_received.ok()||bind_received.value!=static_cast<int64_t>(sizeof(binding))||
-    binder_pid!=init_pid||!sosos::desktop::valid_window_manager_bind(binding,
-     static_cast<uint16_t>(sosos::service::Service::Input),init_pid))return 26;
+    !sosos::desktop::valid_window_manager_bind(binding,
+     static_cast<uint16_t>(sosos::service::Service::Input),init_pid,binder_pid))return 26;
  const uint32_t window_manager_pid=binding.manager_pid;
  diagnostic("SOSOS: PASS: Input authenticated exclusive Window Manager capability from Init\n");
  diagnostic("SOSOS: PASS: Ring 3 input service started with dynamic client registration and focus routing\n");
