@@ -29,7 +29,7 @@ bool equal_text(const char* left,const char* right) noexcept;
 constexpr uint8_t kSendRight=1U;
 constexpr uint8_t kReceiveRight=2U;
 struct ServiceInstance { int64_t handle;uint32_t pid;uint64_t manager_endpoint;uint16_t service_id; };
-uint8_t sample_image[49152U];
+uint8_t* sample_image=nullptr;
 uint32_t desktop_app_image_size=0U;
 constexpr uint32_t kDesktopAppCount=4U;
 int64_t g_desktop_app_handles[kDesktopAppCount]{};
@@ -842,10 +842,12 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses,
  return true;
 }
 bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
+ if(!initialize_image_staging())return false;
+ sample_image=image_stage();
  sosos::user::FileClient files(requests,responses);
  sosos::service::filesystem::InfoPayload info{};
- if(!files.stat("/SAMPLE.SOS",&info)||info.type!=2U||
-    info.size<sizeof(sosos::sos_image::Header)||info.size>sizeof(sample_image)){
+ if(sample_image==nullptr||!files.stat("/SAMPLE.SOS",&info)||info.type!=2U||
+    info.size<sizeof(sosos::sos_image::Header)||info.size>kImageStageCapacity){
   write_status("SOSOS: DEBUG: disk sample stat/size validation failed\n");return false;
  }
  write_status("SOSOS: DEBUG: disk sample size=");write_number(info.size);write_status("\n");
