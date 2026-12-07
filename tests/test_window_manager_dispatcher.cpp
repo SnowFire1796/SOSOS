@@ -109,6 +109,16 @@ int main() {
     const Window* moved = dispatcher.runtime().manager().get(created.window);
     if (moved == nullptr || moved->bounds.x != 90 || moved->bounds.y != 100) return 7;
 
+    GeometryRequest resize{};
+    initialize_control(resize, static_cast<uint16_t>(DispatcherOperation::Resize), 30U);
+    resize.window = created.window;
+    resize.bounds = {90, 100, 360U, 240U};
+    if (!dispatcher.handle_request(20U, &resize, sizeof(resize)) ||
+        state.resized != 1U) return 17;
+    moved = dispatcher.runtime().manager().get(created.window);
+    if (moved == nullptr || moved->bounds.width != 360U ||
+        moved->bounds.height != 240U) return 18;
+
     WindowRequest damage{};
     initialize_control(damage, static_cast<uint16_t>(DispatcherOperation::Damage), 31U);
     damage.window = created.window;
