@@ -4,6 +4,7 @@
 #include "sosos/window_manager_authority.hpp"
 #include "sosos/window_manager_runtime.hpp"
 #include "sosos/input_router.hpp"
+#include "sosos/runtime.hpp"
 #include <stdint.h>
 
 namespace sosos::wm {
@@ -293,6 +294,16 @@ public:
                 session_id_, session_generation_)) return false;
         *client = {};
         return true;
+    }
+
+    void reap_dead_clients() noexcept {
+        if (!initialized_) return;
+        for (const DispatcherClient& client : clients_) {
+            if (client.active == 0U || client.pid == manager_pid_) continue;
+            const auto alive = sosos::user::process_alive(client.pid);
+            if (alive.ok() && alive.value == 0)
+                (void)process_exit(client.pid);
+        }
     }
 
     const Runtime& runtime() const noexcept { return runtime_; }
