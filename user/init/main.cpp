@@ -21,6 +21,8 @@ extern "C" const uint8_t sosos_display_service_start[];
 extern "C" const uint8_t sosos_display_service_end[];
 extern "C" const uint8_t sosos_font_service_start[];
 extern "C" const uint8_t sosos_font_service_end[];
+extern "C" const uint8_t sosos_window_manager_service_start[];
+extern "C" const uint8_t sosos_window_manager_service_end[];
 namespace {
 void write_status(const char* text) noexcept;
 void write_number(int64_t value) noexcept;
@@ -162,12 +164,12 @@ bool send_window_manager_bind(uint64_t endpoint,uint16_t service_id,
   manager_pid,1U,session_id,init_pid,0U};
  return sosos::user::ipc_send(endpoint,&bind,static_cast<uint32_t>(sizeof(bind))).ok();
 }
-bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager,
+bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* image,uint32_t image_size,uint64_t manager,
                              uint32_t display_pid,uint32_t input_pid,
                              uint64_t display_requests,uint64_t input_control,
                              uint64_t login_endpoint,
                              sosos::services::Registry* registry) noexcept {
- if(handle==nullptr||process_pid==nullptr||sample_image_size==0U||registry==nullptr)return false;
+ if(handle==nullptr||process_pid==nullptr||image==nullptr||image_size==0U||registry==nullptr)return false;
  char display_text[24],input_text[24],display_endpoint_text[24],input_endpoint_text[24],manager_text[24],init_pid_text[24],login_endpoint_text[24];
  (void)decimal(display_text,display_pid);(void)decimal(input_text,input_pid);
  (void)decimal(display_endpoint_text,display_requests);(void)decimal(input_endpoint_text,input_control);
@@ -176,8 +178,8 @@ bool start_desktop_client(int64_t* handle,uint32_t* process_pid,uint64_t manager
  const auto self_id=sosos::user::process_self_id();
  if(!self_id.ok()||self_id.value<=0||self_id.value>UINT32_MAX)return false;
  (void)decimal(init_pid_text,static_cast<uint64_t>(self_id.value));
- const char* arguments[8]={"desktop-client",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,login_endpoint_text,init_pid_text};
- const auto child=sosos::user::spawn_sos_suspended(sample_image,sample_image_size,arguments,8U,nullptr,0U);
+ const char* arguments[8]={"window-manager",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,login_endpoint_text,init_pid_text};
+ const auto child=sosos::user::spawn_sos_suspended(image,image_size,arguments,8U,nullptr,0U);
  if(!child.ok())return false;
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=0||child_id.value>UINT32_MAX){
@@ -828,7 +830,12 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const uintptr_t display_end=reinterpret_cast<uintptr_t>(sosos_display_service_end);
  const uintptr_t font_start=reinterpret_cast<uintptr_t>(sosos_font_service_start);
  const uintptr_t font_end=reinterpret_cast<uintptr_t>(sosos_font_service_end);
- if(fs_end<=fs_start||console_end<=console_start||input_end<=input_start||display_end<=display_start||font_end<=font_start||fs_end-fs_start>65536U||console_end-console_start>65536U||input_end-input_start>65536U||display_end-display_start>65536U||font_end-font_start>65536U){write_status("SOSOS: FAIL: embedded service image bounds\n");return 51;}
+ const uintptr_t wm_start=reinterpret_cast<uintptr_t>(sosos_window_manager_service_start);
+ const uintptr_t wm_end=reinterpret_cast<uintptr_t>(sosos_window_manager_service_end);
+ if(fs_end<=fs_start||console_end<=console_start||input_end<=input_start||display_end<=display_start||
+    font_end<=font_start||wm_end<=wm_start||fs_end-fs_start>65536U||console_end-console_start>65536U||
+    input_end-input_start>65536U||display_end-display_start>65536U||font_end-font_start>65536U||
+    wm_end-wm_start>65536U){write_status("SOSOS: FAIL: embedded service image bounds\\n");return 51;}
  uint32_t fs_restarts=0U,input_restarts=0U,console_restarts=0U,display_restarts=0U,font_restarts=0U;
  while(!start_service(&filesystem,sosos_filesystem_service_start,static_cast<uint32_t>(fs_end-fs_start),
        "filesystem","SERVICE=filesystem",static_cast<uint16_t>(sosos::service::Service::FileSystem),static_cast<uint64_t>(manager.value),
@@ -963,10 +970,11 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   }
  }
  write_status("SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering\n");
- if(!start_desktop_client(&desktop_handle,&desktop_pid,static_cast<uint64_t>(manager.value),
+ if(!start_window_manager(&desktop_handle,&desktop_pid,sosos_window_manager_service_start,
+    static_cast<uint32_t>(wm_end-wm_start),static_cast<uint64_t>(manager.value),
     display.pid,input.pid,static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value),
     static_cast<uint64_t>(login_requests.value),&registry)){
-  write_status("SOSOS: FAIL: dynamic Ring 3 desktop client registration\n");return 62;
+  write_status("SOSOS: FAIL: dedicated Ring 3 Window Manager startup\n");return 62;
  }
  if(!send_window_manager_bind(static_cast<uint64_t>(display_bind.value),
       static_cast<uint16_t>(sosos::service::Service::Display),desktop_pid,init_pid)||
@@ -975,7 +983,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: Init could not bind the trusted Window Manager identity\n");return 62;
  }
  write_status("SOSOS: PASS: Init bound the desktop session process as the exclusive Window Manager authority\n");
- write_status("SOSOS: PASS: Init launched dynamic Ring 3 desktop client\n");
+ write_status("SOSOS: PASS: Init launched dedicated Ring 3 Window Manager process\n");
  write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, font, and Window Manager services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
@@ -1033,9 +1041,9 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
        g_session.state==sosos::identity::SessionState::Locked)
      (void)logout_active_session();
     if(!waited.ok()||!reaped.ok()||reaped.value!=0){
-     write_status("SOSOS: WARN: dynamic desktop client exited with a nonzero status\n");
+     write_status("SOSOS: WARN: Window Manager process exited with a nonzero status\n");
     }else{
-     write_status("SOSOS: PASS: Init observed and reaped the detached desktop client\n");
+     write_status("SOSOS: PASS: Init observed and reaped the Window Manager process\n");
     }
     (void)registry.unregister_service(
      static_cast<uint16_t>(sosos::service::Service::WindowManager),desktop_pid);
