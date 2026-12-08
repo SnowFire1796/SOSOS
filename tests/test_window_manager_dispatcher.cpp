@@ -339,7 +339,7 @@ int main() {
     if (reboot_restored == nullptr || reboot_restored->bounds.x != 250 ||
         reboot_restored->bounds.y != 260 ||
         reboot_restored->title[0] != 'R' ||
-        reboot_restored->title[10] != 't' ||
+        reboot_restored->title[13] != 't' ||
         rebooted.recovery_restore_count() != 1U)
         return 40;
     return 0;
