@@ -56,7 +56,11 @@ public:
    return false;
   service::filesystem::ReplaceSharedRequest request{};
   if(!copy_path(request.path,path))return false;
-  if(!sosos::user::shared_grant(shared_handle,filesystem_pid).ok())return false;
+  diagnostic("SOSOS: DEBUG: FileClient ReplaceShared granting shared buffer\\n");
+  if(!sosos::user::shared_grant(shared_handle,filesystem_pid).ok()){
+   diagnostic("SOSOS: DEBUG: FileClient ReplaceShared grant failed\\n");return false;
+  }
+  diagnostic("SOSOS: DEBUG: FileClient ReplaceShared grant succeeded\\n");
   request.bytes=bytes;
   request.response_endpoint_low=static_cast<uint32_t>(response_endpoint_);
   request.response_endpoint_high=static_cast<uint32_t>(response_endpoint_>>32U);
@@ -64,8 +68,12 @@ public:
   const uint32_t id=next_id();
   request.header=service::filesystem::make_header(service::Operation::ReplaceShared,
       id,sizeof(request)-sizeof(request.header));
-  return transact(&request,sizeof(request),id,service::Operation::ReplaceShared,
+  diagnostic("SOSOS: DEBUG: FileClient ReplaceShared transaction starting\\n");
+  const bool replaced=transact(&request,sizeof(request),id,service::Operation::ReplaceShared,
                   nullptr,0U,nullptr);
+  diagnostic(replaced?"SOSOS: DEBUG: FileClient ReplaceShared transaction succeeded\\n":
+                      "SOSOS: DEBUG: FileClient ReplaceShared transaction failed\\n");
+  return replaced;
  }
  bool close(uint32_t handle) noexcept {
   service::filesystem::HandleRequest request;request.routing=service::filesystem::make_request_routing(response_endpoint_);request.handle=handle;
@@ -90,6 +98,11 @@ public:
   return transact(&request,sizeof(request),id,service::Operation::Write,nullptr,0U,nullptr);
  }
 private:
+ static void diagnostic(const char* text) noexcept {
+  uint32_t length=0U;while(text[length]!='\\0')++length;
+  (void)sosos::user::console_write(text,length);
+ }
+
  uint64_t request_endpoint_;uint64_t response_endpoint_;
  static uint32_t& request_sequence() noexcept {
   static uint32_t sequence=0U;return sequence;
@@ -121,19 +134,36 @@ private:
   if(request_endpoint_==0U||response_endpoint_==0U||request==nullptr||
      request_bytes<sizeof(service::MessageHeader)||request_bytes>64U||
      capacity>service::kMaxPayload||(capacity!=0U&&payload==nullptr))return false;
+  if(operation==service::Operation::ReplaceShared)
+   diagnostic("SOSOS: DEBUG: FileClient sending ReplaceShared IPC request\\n");
   const auto sent=syscall(9U,request_endpoint_,reinterpret_cast<uint64_t>(request),request_bytes,1000U);
-  if(!sent.ok())return false;
+  if(!sent.ok()){
+   if(operation==service::Operation::ReplaceShared)
+    diagnostic("SOSOS: DEBUG: FileClient ReplaceShared IPC send failed\\n");
+   return false;
+  }
+  if(operation==service::Operation::ReplaceShared)
+   diagnostic("SOSOS: DEBUG: FileClient ReplaceShared IPC request sent\\n");
   alignas(8) uint8_t response[64U];
   // A shared endpoint can retain late replies from timed-out requests or a
   // restarted FileSystem. Ignore unrelated replies rather than poisoning the
   // next transaction; request IDs are unique across FileClient instances in
   // this process.
   for(uint32_t attempt=0U;attempt<16U;++attempt){
+   if(operation==service::Operation::ReplaceShared)
+    diagnostic("SOSOS: DEBUG: FileClient waiting for ReplaceShared IPC reply\\n");
    const auto received=syscall(10U,response_endpoint_,reinterpret_cast<uint64_t>(response),sizeof(response),1000U);
-   if(!received.ok()||received.value<static_cast<int64_t>(sizeof(service::MessageHeader)))return false;
+   if(!received.ok()||received.value<static_cast<int64_t>(sizeof(service::MessageHeader))){
+    if(operation==service::Operation::ReplaceShared)
+     diagnostic("SOSOS: DEBUG: FileClient ReplaceShared IPC receive failed\\n");
+    return false;
+   }
    const auto* header=reinterpret_cast<const service::MessageHeader*>(response);
    if(!service::valid(*header)||header->service!=static_cast<uint16_t>(service::Service::FileSystem)||
       header->operation!=static_cast<uint16_t>(operation)||header->request_id!=id)continue;
+   if(operation==service::Operation::ReplaceShared)
+    diagnostic(header->status==0?"SOSOS: DEBUG: FileClient received successful ReplaceShared reply\\n":
+                                  "SOSOS: DEBUG: FileClient received failed ReplaceShared reply\\n");
    if(header->status!=0||
       header->payload_bytes!=static_cast<uint32_t>(received.value)-sizeof(*header)||
       header->payload_bytes>capacity||(header->payload_bytes!=0U&&payload==nullptr))return false;
