@@ -13,6 +13,13 @@ int main(){
  if(!topology.upsert({2U,1920U,1080U,144000U,1366,0,1U,0U,90U,0U}))return 6;
  if(topology.count()!=2U||topology.primary()==nullptr||topology.primary()->id!=1U)return 7;
  if(!topology.set_primary(2U)||topology.primary()->id!=2U)return 8;
+ if(topology.upsert({3U,1366U,768U,60000U,0,0,0U,1U,0U,0U}))return 35;
+ if(!topology.upsert({1U,1366U,768U,60000U,0,0,0U,0U,0U,0U})||
+    topology.primary()==nullptr||topology.primary()->id!=2U)return 36;
+ if(!topology.upsert({2U,1920U,1080U,144000U,1366,0,0U,0U,90U,0U})||
+    topology.primary()!=nullptr)return 37;
+ if(!topology.upsert({2U,1920U,1080U,144000U,1366,0,1U,1U,90U,0U})||
+    topology.primary()==nullptr||topology.primary()->id!=2U)return 38;
  if(topology.upsert({3U,100U,100U,60000U,0,0,1U,0U,0U,0U}))return 9;
  if(!topology.remove(2U)||topology.primary()==nullptr||topology.primary()->id!=1U)return 10;
  WidgetLayout widgets;uint32_t clock=0U;
