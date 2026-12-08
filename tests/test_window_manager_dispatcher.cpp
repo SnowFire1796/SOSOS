@@ -33,6 +33,7 @@ struct State {
     uint32_t replies;
     uint32_t last_owner;
     bool fail_next_surface;
+    bool invalid_next_surface;
     uint64_t last_event_endpoint;
     sosos::wm::ControlReply last_reply;
     sosos::wm::ClientEvent last_event;
@@ -47,7 +48,12 @@ bool create_surface(void* raw, uint32_t owner, const sosos::wm::Rect&,
         return false;
     }
     const uint32_t id = ++state.next_surface;
-    *lease = {id, 0U, 0x1000U + id, 0x70000000ULL + static_cast<uint64_t>(id) * 0x10000ULL};
+    if (state.invalid_next_surface) {
+        state.invalid_next_surface = false;
+        *lease = {id, 0U, 0U, 0x70000000ULL + static_cast<uint64_t>(id) * 0x10000ULL};
+    } else {
+        *lease = {id, 0U, 0x1000U + id, 0x70000000ULL + static_cast<uint64_t>(id) * 0x10000ULL};
+    }
     ++state.created;
     state.last_owner = owner;
     return true;
@@ -244,6 +250,14 @@ int main() {
         state.last_reply.control.message.status == 0 ||
         state.last_reply.control.message.operation !=
             static_cast<uint16_t>(DispatcherOperation::Create)) return 42;
+    const uint32_t removed_before_invalid_lease = state.removed;
+    state.invalid_next_surface = true;
+    rejected_create.control.message.request_id = 51U;
+    if (dispatcher.handle_request(20U, &rejected_create,
+            sizeof(rejected_create)) ||
+        state.removed != removed_before_invalid_lease + 1U ||
+        state.last_reply.control.message.request_id != 51U ||
+        state.last_reply.control.message.status == 0) return 77;
 
     ControlHeader bye{};
     bye.message = {service::kProtocolVersion, kWindowManagerServiceId,
