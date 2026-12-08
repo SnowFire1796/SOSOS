@@ -310,6 +310,7 @@ public:
                 return false;
             }
             const bool changed = runtime_.set_title(sender_pid, request.window, request.title);
+            if (changed) (void)persist_checkpoint(*client, sender_pid);
             return send_status(*client, control, changed ? 0 : -1);
         }
         if (operation == static_cast<uint16_t>(DispatcherOperation::SetVisible) ||
@@ -515,9 +516,11 @@ private:
             surface.shared_handle == 0U || surface.client_mapping_base == 0U)
             return false;
         Handle window{};
+        const char* restored_title = checkpoint != nullptr
+            ? checkpoint->title : "Application";
         if (!runtime_.create_window(owner_pid, surface.surface_id, request.bounds,
                 request.min_width, request.min_height, request.window_flags,
-                "Application", &window)) return false;
+                restored_title, &window)) return false;
         if (!authority_.note_window_created(manager_pid_, owner_pid,
                 control.session_id, control.session_generation)) {
             (void)runtime_.destroy_window(owner_pid, window);
