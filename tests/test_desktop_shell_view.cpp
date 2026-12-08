@@ -22,6 +22,8 @@ int main(){
  if(pixels[12U*640U+12U]!=theme.colors.surface_alt)return 12;
  if(pixels[12U*640U+(640U-190U)]!=theme.colors.surface_alt)return 13;
  if(render_desktop_shell(surface,theme,desktop,{0U,0U,0U,0U,{0U,0U,0U}},apps,widgets,notices,quick))return 11;
+ PanelConfig no_panel=desktop.panel();no_panel.visible=0U;
+ if(!desktop.configure_panel(no_panel))return 20;
  uint32_t small_pixels[320U*240U]{};
  sosos::render::Surface small{small_pixels,320U*240U,320U,240U,320U};
  for(uint32_t i=0U;i<12U;++i){
