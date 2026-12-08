@@ -10,10 +10,11 @@ static bool read_disk(void*,uint64_t lba,uint32_t count,void* out) noexcept {
  auto* d=static_cast<uint8_t*>(out);for(uint32_t i=0;i<count*512U;++i)d[i]=disk[lba*512U+i];return true;
 }
 static uint32_t flush_count=0U;
+static bool fail_next_flush=false;
 static uint64_t watched_directory_lba=UINT64_MAX;
 static uint32_t flushes_at_directory_write=0U;
 static bool watch_directory_write=false;
-static bool flush_disk(void*) noexcept {++flush_count;return true;}
+static bool flush_disk(void*) noexcept {++flush_count;if(fail_next_flush){fail_next_flush=false;return false;}return true;}
 static bool write_disk(void*,uint64_t lba,uint32_t count,const void* in) noexcept {
  if(lba>=kSectors||count>kSectors-lba)return false;
  if(watch_directory_write&&lba<=watched_directory_lba&&
@@ -90,6 +91,16 @@ int main(){
  assert(!watch_directory_write&&flushes_at_directory_write>replace_flush_before);
  uint8_t nested_updated[600U]{};assert(volume.read_file("/SUBDIR/NEST.TXT",nested_updated,sizeof(nested_updated),&count));assert(count==sizeof(nested_updated));
  for(uint32_t i=0U;i<600U;++i)assert(nested_updated[i]==updated[i]);
+ uint8_t before_failed_replace[600U]{};
+ assert(volume.read_file("/SUBDIR/NEST.TXT",before_failed_replace,
+     sizeof(before_failed_replace),&count)&&count==sizeof(before_failed_replace));
+ fail_next_flush=true;
+ assert(!volume.write_file("/SUBDIR/NEST.TXT",content,sizeof(content)));
+ uint8_t after_failed_replace[600U]{};
+ assert(volume.read_file("/SUBDIR/NEST.TXT",after_failed_replace,
+     sizeof(after_failed_replace),&count)&&count==sizeof(after_failed_replace));
+ for(uint32_t i=0U;i<sizeof(before_failed_replace);++i)
+  assert(before_failed_replace[i]==after_failed_replace[i]);
  assert(!volume.read_file("/SUBDIR/MISSING.TXT",nested,sizeof(nested),&count));
  const uint32_t flush_before=flush_count;
  watched_directory_lba=1234U;watch_directory_write=true;
