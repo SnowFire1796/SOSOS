@@ -21,6 +21,8 @@ int main(){
  if(!topology.upsert({2U,1920U,1080U,144000U,1366,0,1U,1U,90U,0U})||
     topology.primary()==nullptr||topology.primary()->id!=2U)return 38;
  if(topology.upsert({3U,100U,100U,60000U,0,0,1U,0U,0U,0U}))return 9;
+ if(!topology.upsert({1U,1366U,768U,60000U,0,0,1U,0U,0U,0U})||
+    topology.primary()==nullptr||topology.primary()->id!=2U)return 39;
  if(!topology.remove(2U)||topology.primary()==nullptr||topology.primary()->id!=1U)return 10;
  WidgetLayout widgets;uint32_t clock=0U;
  if(!widgets.add(WidgetKind::Clock,10,10,180U,64U,1U,&clock)||clock==0U)return 11;
