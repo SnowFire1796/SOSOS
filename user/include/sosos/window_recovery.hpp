@@ -193,7 +193,7 @@ public:
                 ok = runtime.minimize(new_owner_pid, created[restored - 1U]);
             else if ((record.state_flags & Maximized) != 0U)
                 ok = runtime.maximize(new_owner_pid, created[restored - 1U]);
-            else if ((record.state_flags & Visible) == 0U)
+            if (ok && (record.state_flags & Visible) == 0U)
                 ok = runtime.set_visible(new_owner_pid, created[restored - 1U], false);
             if (!ok) {
                 rollback(runtime, new_owner_pid, ops, created, surfaces, restored);
