@@ -520,8 +520,7 @@ private:
             // supplied a usable surface identifier, release that reservation
             // instead of leaking it on an invalid lease response.
             if (surface.surface_id != 0U)
-                (void)backend_.remove_surface(backend_.context, owner_pid,
-                    surface.surface_id);
+                (void)runtime_.remove_or_defer(owner_pid, surface.surface_id);
             return false;
         }
         Handle window{};
