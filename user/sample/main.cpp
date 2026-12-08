@@ -194,20 +194,28 @@ bool save_editor_file(sosos::user::FileClient& files,const char* text,
  uint32_t length=0U;
  while(length<8192U&&text[length]!='\0')++length;
  if(length==0U||length>=8192U)return false;
+ diagnostic("SOSOS: DEBUG: Text Editor save preparing shared buffer\n");
  const uint32_t pages=(length+4095U)/4096U;
  const auto object=sosos::user::shared_create(pages);
- if(!object.ok()||object.value==0)return false;
+ if(!object.ok()||object.value==0){diagnostic("SOSOS: DEBUG: Text Editor shared_create failed\n");return false;}
  const uint64_t handle=static_cast<uint64_t>(object.value);
  constexpr uint64_t save_base=64ULL*1024ULL*1024ULL*1024ULL+768ULL*1024ULL*1024ULL;
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|
                                  sosos::vmm::kNoExecute;
  if(!sosos::user::shared_map(handle,0U,save_base,permissions).ok()){
+  diagnostic("SOSOS: DEBUG: Text Editor shared_map failed\n");
   (void)sosos::user::shared_revoke(handle);return false;
  }
+ diagnostic("SOSOS: DEBUG: Text Editor shared buffer mapped\n");
  auto* destination=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(save_base));
  for(uint32_t i=0U;i<length;++i)destination[i]=static_cast<uint8_t>(text[i]);
+ diagnostic("SOSOS: DEBUG: Text Editor calling FileSystem ReplaceShared\n");
  const bool saved=files.replace_shared("/NOTES.TXT",length,handle,filesystem_pid);
+ diagnostic(saved?"SOSOS: DEBUG: Text Editor ReplaceShared returned success\n":
+                 "SOSOS: DEBUG: Text Editor ReplaceShared returned failure\n");
  const bool revoked=revoke_shared_retry(handle);
+ diagnostic(revoked?"SOSOS: DEBUG: Text Editor shared buffer revoked\n":
+                   "SOSOS: DEBUG: Text Editor shared buffer revoke failed\n");
  return saved&&revoked;
  }
 void append_task_process(char* output,uint32_t capacity,uint32_t* used,

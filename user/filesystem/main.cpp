@@ -91,6 +91,10 @@ uint64_t parse_handle(const char* text) noexcept {
  for(uint32_t i=0U;text[i]!='\0';++i){const char c=text[i];if(c<'0'||c>'9')return 0U;const uint64_t digit=static_cast<uint64_t>(c-'0');if(value>(UINT64_MAX-digit)/10U)return 0U;value=value*10U+digit;}
  return value;
 }
+void diagnostic(const char* text) noexcept {
+ uint32_t length=0U;while(text[length]!=0)++length;
+ (void)sosos::user::console_write(text,length);
+}
 bool reply(uint64_t endpoint,uint16_t operation,uint32_t request_id,int32_t status,const void* payload,uint32_t bytes) noexcept {
  if(bytes>sosos::service::kMaxPayload||(bytes!=0U&&payload==nullptr))return false;
  alignas(8) uint8_t buffer[64U];
@@ -306,6 +310,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    break;
   }
   case sosos::service::Operation::ReplaceShared:{
+   diagnostic("SOSOS: DEBUG: FileSystem ReplaceShared received\n");
    if(header->payload_bytes!=sizeof(sosos::service::filesystem::ReplaceSharedRequest)-sizeof(*header))break;
    const auto* request=reinterpret_cast<const sosos::service::filesystem::ReplaceSharedRequest*>(buffer);
    const uint64_t requested_response_endpoint=
@@ -318,6 +323,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    if(!copy_path(path,request->path,sizeof(request->path))||!require_path_permission(sender_pid,path,true)||
       request->shared_handle==0U||
       request->bytes==0U||request->bytes>8192U)break;
+   diagnostic("SOSOS: DEBUG: FileSystem validating ReplaceShared buffer\n");
    sosos::user_abi::SharedInfo shared{};
    const uint32_t required_pages=(request->bytes+4095U)/4096U;
    constexpr uint64_t map_permissions=sosos::vmm::kUser|sosos::vmm::kNoExecute;
@@ -328,8 +334,10 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
       !sosos::user::shared_info(request->shared_handle,&shared).ok()||
       shared.owner_pid!=sender_pid||shared.page_count!=required_pages||
       shared.mapping_base!=kReplaceSharedBase)break;
-   if(!sosos::user::shared_pin(request->shared_handle).ok()){status=-1;break;}
-   const auto* shared_bytes=reinterpret_cast<const volatile uint8_t*>(
+   diagnostic("SOSOS: DEBUG: FileSystem ReplaceShared mapping validated\n");
+    if(!sosos::user::shared_pin(request->shared_handle).ok()){status=-1;break;}
+   diagnostic("SOSOS: DEBUG: FileSystem ReplaceShared pinned buffer\n");
+    const auto* shared_bytes=reinterpret_cast<const volatile uint8_t*>(
       static_cast<uintptr_t>(kReplaceSharedBase));
    for(uint32_t i=0U;i<request->bytes;++i)replace_shared_buffer[i]=shared_bytes[i];
    bool unpinned=false;
@@ -341,13 +349,18 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     wipe_replace_buffer(request->bytes);
     status=-1;break;
    }
-   status=vfs.replace(path,replace_shared_buffer,request->bytes)?0:-1;
-   wipe_replace_buffer(request->bytes);
+   diagnostic("SOSOS: DEBUG: FileSystem committing ReplaceShared to VFS\n");
+    status=vfs.replace(path,replace_shared_buffer,request->bytes)?0:-1;
+   diagnostic(status==0?"SOSOS: DEBUG: FileSystem VFS ReplaceShared succeeded\n":
+        "SOSOS: DEBUG: FileSystem VFS ReplaceShared failed\n");
+    wipe_replace_buffer(request->bytes);
    break;
   }
   default:break;
   }
-  (void)reply(reply_endpoint,header->operation,header->request_id,status,output,reply_bytes);
+  if(operation==sosos::service::Operation::ReplaceShared)
+    diagnostic("SOSOS: DEBUG: FileSystem sending ReplaceShared reply\n");
+   (void)reply(reply_endpoint,header->operation,header->request_id,status,output,reply_bytes);
   reclaim_dead_handles(vfs);
  }
 }
