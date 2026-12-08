@@ -137,17 +137,23 @@ private:
     }
 
     bool cancel_reservation(uint32_t slot) noexcept {
-        sosos::desktop::DisplayControl request{};
-        request.header = {sosos::service::kProtocolVersion,
-            static_cast<uint16_t>(sosos::service::Service::Display),
-            static_cast<uint16_t>(sosos::desktop::DisplayOperation::Cancel),
-            take_request_id(),
-            static_cast<uint32_t>(sizeof(request) -
-                sizeof(sosos::service::MessageHeader)), 0};
-        request.response_endpoint = display_response_;
-        request.slot = slot;
-        sosos::desktop::DisplayReply reply{};
-        return transact(request, request.header.operation, &reply);
+        // Cancellation is idempotent in Display. Retry with fresh request IDs
+        // because a lost acknowledgement must not strand a reserved slot.
+        for (uint32_t attempt = 0U; attempt < 3U; ++attempt) {
+            sosos::desktop::DisplayControl request{};
+            request.header = {sosos::service::kProtocolVersion,
+                static_cast<uint16_t>(sosos::service::Service::Display),
+                static_cast<uint16_t>(sosos::desktop::DisplayOperation::Cancel),
+                take_request_id(),
+                static_cast<uint32_t>(sizeof(request) -
+                    sizeof(sosos::service::MessageHeader)), 0};
+            request.response_endpoint = display_response_;
+            request.slot = slot;
+            sosos::desktop::DisplayReply reply{};
+            if (transact(request, request.header.operation, &reply)) return true;
+            (void)sosos::user::yield();
+        }
+        return false;
     }
 
     bool create_surface(uint32_t owner_pid, const Rect& bounds,
@@ -194,8 +200,14 @@ private:
             static_cast<uint64_t>(slot) * sosos::desktop::kSurfaceStrideBytes;
         const auto created = sosos::user::shared_create(pages);
         if (!created.ok() || created.value == 0) {
-            (void)cancel_reservation(slot);
-            return false;
+            if (cancel_reservation(slot)) return false;
+            // Keep a reservation-only record so the dispatcher can defer
+            // cleanup through Runtime instead of permanently losing the slot.
+            records_[slot] = {owner_pid, slot, bounds.width, bounds.height,
+                0U, 0U, client_base, 1U, 1U, 0U,
+                {0U, 0U, 0U, 0U, 0U}};
+            *lease = {slot + 1U, 0U, 0U, client_base};
+            return true;
         }
         const uint64_t shared_handle = static_cast<uint64_t>(created.value);
         const bool mapped = sosos::user::shared_map(shared_handle, 0U,
@@ -205,9 +217,16 @@ private:
         const bool client_granted = display_granted &&
             sosos::user::shared_grant(shared_handle, owner_pid).ok();
         if (!client_granted) {
-            (void)sosos::user::shared_revoke(shared_handle);
-            (void)cancel_reservation(slot);
-            return false;
+            const bool cancelled = cancel_reservation(slot);
+            const bool revoked = sosos::user::shared_revoke(shared_handle).ok();
+            if (cancelled && revoked) return false;
+            records_[slot] = {owner_pid, slot, bounds.width, bounds.height,
+                revoked ? 0U : shared_handle, revoked ? 0U : local_base,
+                client_base, 1U, 1U, 0U,
+                {0U, 0U, 0U, 0U, 0U}};
+            *lease = {slot + 1U, 0U,
+                revoked ? 0U : shared_handle, client_base};
+            return true;
         }
 
         sosos::desktop::DisplayAttach attach{};
@@ -226,9 +245,18 @@ private:
         attach.mapping_base = reserved.mapping_base;
         sosos::desktop::DisplayReply attached{};
         if (!transact(attach, attach.header.operation, &attached)) {
-            (void)cancel_reservation(slot);
-            (void)sosos::user::shared_revoke(shared_handle);
-            return false;
+            const bool cancelled = cancel_reservation(slot);
+            const bool revoked = cancelled &&
+                sosos::user::shared_revoke(shared_handle).ok();
+            if (revoked) return false;
+            // The Attach result is ambiguous after a timeout: Display may
+            // already own a live mapping. Preserve the lease and let Runtime
+            // either complete the first Move or enqueue a Detach retry.
+            records_[slot] = {owner_pid, slot, bounds.width, bounds.height,
+                shared_handle, local_base, client_base, 1U, 1U, 0U,
+                {0U, 0U, 0U, 0U, 0U}};
+            *lease = {slot + 1U, 0U, shared_handle, client_base};
+            return true;
         }
 
         records_[slot] = {owner_pid, slot, bounds.width, bounds.height,
@@ -259,7 +287,8 @@ private:
             if (!transact(detach, detach.header.operation, &reply)) return false;
             record.attached = 0U;
         }
-        if (!sosos::user::shared_revoke(record.shared_handle).ok()) return false;
+        if (record.shared_handle != 0U &&
+            !sosos::user::shared_revoke(record.shared_handle).ok()) return false;
         record = {};
         return true;
     }
