@@ -61,20 +61,30 @@ public:
     bool upsert(Display d) noexcept {
         if(d.id==0U||d.width<320U||d.height<240U||d.width>8192U||d.height>8192U||
            d.refresh_millihz<1000U||d.refresh_millihz>1000000U||d.connected>1U||
-           d.primary>1U||(d.rotation!=0U&&d.rotation!=90U&&d.rotation!=180U&&d.rotation!=270U)||
+           d.primary>1U||(d.primary!=0U&&d.connected==0U)||
+           (d.rotation!=0U&&d.rotation!=90U&&d.rotation!=180U&&d.rotation!=270U)||
            d.reserved!=0U)return false;
         int32_t index=find(d.id);
-        if(index<0){if(count_>=kMaxDisplays)return false;index=static_cast<int32_t>(count_++);}
-        if(d.primary!=0U)for(Display& item:displays_)item.primary=0U;
-        displays_[static_cast<uint32_t>(index)]=d;bump();return true;
+        if(index<0){
+            if(count_>=kMaxDisplays)return false;
+            index=static_cast<int32_t>(count_++);
+        }
+        if(d.primary!=0U)
+            for(uint32_t i=0U;i<count_;++i)displays_[i].primary=0U;
+        displays_[static_cast<uint32_t>(index)]=d;
+        normalize_primary();
+        bump();
+        return true;
     }
     bool remove(uint32_t id) noexcept {
-        const int32_t found=find(id);if(found<0)return false;const uint32_t index=static_cast<uint32_t>(found);
+        const int32_t found=find(id);
+        if(found<0)return false;
+        const uint32_t index=static_cast<uint32_t>(found);
         for(uint32_t i=index;i+1U<count_;++i)displays_[i]=displays_[i+1U];
         displays_[--count_]={};
-        if(count_!=0U){bool primary=false;for(uint32_t i=0U;i<count_;++i)if(displays_[i].primary!=0U)primary=true;
-            if(!primary)displays_[0].primary=1U;}
-        bump();return true;
+        normalize_primary();
+        bump();
+        return true;
     }
     bool set_primary(uint32_t id) noexcept {
         const int32_t index=find(id);if(index<0||displays_[static_cast<uint32_t>(index)].connected==0U)return false;
@@ -89,6 +99,22 @@ public:
     }
 private:
     Display displays_[kMaxDisplays];uint32_t count_,revision_;
+    void normalize_primary() noexcept {
+        uint32_t selected=kMaxDisplays;
+        for(uint32_t i=0U;i<count_;++i){
+            if(displays_[i].connected==0U){
+                displays_[i].primary=0U;
+                continue;
+            }
+            if(displays_[i].primary!=0U&&selected==kMaxDisplays)selected=i;
+            else displays_[i].primary=0U;
+        }
+        if(selected==kMaxDisplays){
+            for(uint32_t i=0U;i<count_;++i)
+                if(displays_[i].connected!=0U){selected=i;break;}
+        }
+        if(selected<kMaxDisplays)displays_[selected].primary=1U;
+    }
     void bump()noexcept{++revision_;if(revision_==0U)revision_=1U;}
     int32_t find(uint32_t id)const noexcept{for(uint32_t i=0U;i<count_;++i)if(displays_[i].id==id)return static_cast<int32_t>(i);return -1;}
 };
