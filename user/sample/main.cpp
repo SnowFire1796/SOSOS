@@ -714,7 +714,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!wm_dispatcher.initialize(client_id,session_id,1U,input_pid,800U,600U,
       surface_backend.dispatcher_backend())||
     !wm_dispatcher.set_internal_surface_id(client_id,reserve_reply.slot+1U)||
-    !wm_dispatcher.register_internal_client(client_id,response_endpoint,response_endpoint))
+    !wm_dispatcher.register_internal_client(client_id,response_endpoint,event_endpoint))
   return desktop_failure("initialize live WM dispatcher",21);
  const auto recovery_response=sosos::user::endpoint_create();
  if(!recovery_response.ok()||recovery_response.value==0)
