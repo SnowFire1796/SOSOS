@@ -139,7 +139,7 @@ bool receive_wm_control_reply(uint64_t endpoint,uint32_t wm_pid,
                               uint32_t request_id,uint16_t operation,
                               sosos::wm::ControlReply* output) noexcept {
  if(output==nullptr)return false;
- for(uint32_t attempt=0U;attempt<10000U;++attempt){
+ for(uint32_t attempt=0U;attempt<50U;++attempt){
   sosos::wm::ControlReply reply{};uint32_t sender=0U;
   const auto received=sosos::user::ipc_receive_from(endpoint,&reply,
       static_cast<uint32_t>(sizeof(reply)),&sender,100U);
@@ -147,9 +147,9 @@ bool receive_wm_control_reply(uint64_t endpoint,uint32_t wm_pid,
      sender!=wm_pid)continue;
   if(reply.control.message.version!=sosos::service::kProtocolVersion||
      reply.control.message.service!=sosos::wm::kWindowManagerServiceId||
+     reply.control.message.payload_bytes!=sizeof(reply)-sizeof(sosos::service::MessageHeader)||
      reply.control.message.operation!=operation||
-     reply.control.message.request_id!=request_id||
-     reply.control.message.status!=0)continue;
+     reply.control.message.request_id!=request_id)continue;
   *output=reply;return true;
  }
  return false;
@@ -303,6 +303,8 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  if(!receive_wm_control_reply(endpoint,wm_pid,1U,
       static_cast<uint16_t>(sosos::wm::DispatcherOperation::RegisterClient),&reply))
   return desktop_failure("WM client registration acknowledgement",66);
+ if(reply.control.message.status!=0)
+  return desktop_failure("WM rejected independent client registration",reply.control.message.status);
  uint32_t x=70U,y=90U,width=440U,height=310U;
  const char* title="SOSOS App";
  if(equal_text(mode,"files")){x=40U;y=72U;width=440U;height=340U;title="File Manager";}
@@ -323,6 +325,8 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
     !receive_wm_control_reply(endpoint,wm_pid,request_id,
       static_cast<uint16_t>(sosos::wm::DispatcherOperation::Create),&reply))
   return desktop_failure("create independent WM window",68);
+ if(reply.control.message.status!=0)
+  return desktop_failure("WM rejected independent window creation",reply.control.message.status);
  ++request_id;
  if(!sosos::wm::valid_handle(reply.window)||reply.surface_id==0U||
     reply.shared_handle==0U||reply.client_mapping_base==0U)return 69;
@@ -354,7 +358,10 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   title_request.title[i]=title[i];
  if(!send_wm_request(client_requests,&title_request,static_cast<uint32_t>(sizeof(title_request)))||
     !receive_wm_control_reply(endpoint,wm_pid,request_id,
-      static_cast<uint16_t>(sosos::wm::DispatcherOperation::SetTitle),&reply))return 71;
+      static_cast<uint16_t>(sosos::wm::DispatcherOperation::SetTitle),&reply))
+  return desktop_failure("set independent WM window title",71);
+ if(reply.control.message.status!=0)
+  return desktop_failure("WM rejected independent window title",reply.control.message.status);
  ++request_id;
  char editor_text[8192U]="Start typing...";
  char files_text[64U]="Filesystem access unavailable";

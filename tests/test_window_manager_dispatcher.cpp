@@ -32,6 +32,7 @@ struct State {
     uint32_t events;
     uint32_t replies;
     uint32_t last_owner;
+    bool fail_next_surface;
     uint64_t last_event_endpoint;
     sosos::wm::ControlReply last_reply;
     sosos::wm::ClientEvent last_event;
@@ -41,6 +42,10 @@ bool create_surface(void* raw, uint32_t owner, const sosos::wm::Rect&,
                     sosos::wm::SurfaceLease* lease) noexcept {
     auto& state = *static_cast<State*>(raw);
     if (lease == nullptr || owner <= 1U) return false;
+    if (state.fail_next_surface) {
+        state.fail_next_surface = false;
+        return false;
+    }
     const uint32_t id = ++state.next_surface;
     *lease = {id, 0U, 0x1000U + id, 0x70000000ULL + static_cast<uint64_t>(id) * 0x10000ULL};
     ++state.created;
@@ -207,6 +212,22 @@ int main() {
     if (dispatcher.authority().client(20U)->live_windows != 0U ||
         dispatcher.runtime().manager().get(created.window) != nullptr ||
         state.removed != 1U) return 13;
+
+    // Surface allocation rejection must return a terminal negative reply.
+    state.fail_next_surface = true;
+    CreateWindowRequest rejected_create{};
+    initialize_control(rejected_create,
+        static_cast<uint16_t>(DispatcherOperation::Create), 50U);
+    rejected_create.bounds = {40, 50, 320U, 220U};
+    rejected_create.min_width = 120U;
+    rejected_create.min_height = 80U;
+    rejected_create.window_flags = Movable | Closable;
+    if (dispatcher.handle_request(20U, &rejected_create,
+            sizeof(rejected_create))) return 41;
+    if (state.last_reply.control.message.request_id != 50U ||
+        state.last_reply.control.message.status == 0 ||
+        state.last_reply.control.message.operation !=
+            static_cast<uint16_t>(DispatcherOperation::Create)) return 42;
 
     ControlHeader bye{};
     bye.message = {service::kProtocolVersion, kWindowManagerServiceId,

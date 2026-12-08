@@ -222,8 +222,18 @@ public:
             !authority_.authorize_client(sender_pid, sender_pid,
                 control.session_id, control.session_generation)) return false;
 
-        if (operation == static_cast<uint16_t>(DispatcherOperation::Create))
-            return create_window(sender_pid, packet, packet_bytes, control, *client);
+        if (operation == static_cast<uint16_t>(DispatcherOperation::Create)) {
+            // Always terminate a synchronous Create request with a reply.
+            // Silent policy/compositor failures otherwise strand Ring 3 clients.
+            if (packet_bytes != sizeof(CreateWindowRequest)) {
+                (void)send_status(*client, control, -1);
+                return false;
+            }
+            const bool created = create_window(sender_pid, packet, packet_bytes,
+                control, *client);
+            if (!created) (void)send_status(*client, control, -1);
+            return created;
+        }
         if (operation == static_cast<uint16_t>(DispatcherOperation::Destroy) ||
             operation == static_cast<uint16_t>(DispatcherOperation::Focus) ||
             operation == static_cast<uint16_t>(DispatcherOperation::Minimize) ||
