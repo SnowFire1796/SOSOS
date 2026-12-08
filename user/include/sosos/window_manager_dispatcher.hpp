@@ -99,7 +99,8 @@ struct DispatcherClient {
     uint64_t response_endpoint;
     uint64_t event_endpoint;
     uint8_t active;
-    uint8_t reserved[7];
+    uint8_t exit_checkpoint_attempted;
+    uint8_t reserved[6];
 };
 
 class Dispatcher {
@@ -332,9 +333,14 @@ public:
         if (client == nullptr) return false;
         const ClientRecord* record = authority_.client(sender_pid);
         if (record == nullptr) return false;
-        (void)persist_checkpoint(*client, sender_pid);
-        if (record->live_windows != 0U && !runtime_.process_exit(sender_pid))
-            return false;
+        if (client->exit_checkpoint_attempted == 0U) {
+            // Capture the complete pre-exit window set once. If a surface
+            // detach must be retried, recapturing after partial cleanup would
+            // overwrite the durable multi-window snapshot with only survivors.
+            client->exit_checkpoint_attempted = 1U;
+            (void)persist_checkpoint(*client, sender_pid);
+        }
+        if (!runtime_.process_exit(sender_pid)) return false;
         if (!authority_.client_exited(manager_pid_, sender_pid,
                 session_id_, session_generation_)) return false;
         *client = {};
@@ -416,7 +422,7 @@ private:
         if (slot == nullptr || !authority_.register_client(manager_pid_, sender_pid,
                 control.session_id, control.session_generation)) return false;
         *slot = {sender_pid, request.application_id, request.response_endpoint,
-            request.event_endpoint, 1U, {0U, 0U, 0U, 0U, 0U, 0U, 0U}};
+            request.event_endpoint, 1U, 0U, {0U, 0U, 0U, 0U, 0U, 0U}};
         if (send_status(*slot, control, 0)) return true;
         (void)authority_.unregister_client(manager_pid_, sender_pid,
             session_id_, session_generation_);
@@ -429,8 +435,8 @@ private:
         if (packet_bytes != sizeof(ControlHeader)) return false;
         DispatcherClient* client = find_client(sender_pid);
         const ClientRecord* record = authority_.client(sender_pid);
-        if (client == nullptr || record == nullptr || record->live_windows != 0U)
-            return false;
+        if (client == nullptr || record == nullptr || record->live_windows != 0U ||
+            runtime_.has_windows(sender_pid)) return false;
         (void)persist_checkpoint(*client, sender_pid);
         if (!authority_.unregister_client(manager_pid_, sender_pid,
                 control.session_id, control.session_generation)) return false;
@@ -487,6 +493,11 @@ private:
         if (!runtime_.create_window(owner_pid, surface.surface_id, request.bounds,
                 request.min_width, request.min_height, request.window_flags,
                 "Application", &window)) return false;
+        if (!authority_.note_window_created(manager_pid_, owner_pid,
+                control.session_id, control.session_generation)) {
+            (void)runtime_.destroy_window(owner_pid, window);
+            return false;
+        }
         // Preserve desktop-shell keyboard focus while applications open.
         // Clicking an application window still promotes it through the WM.
         if (internal_window_.generation != 0U)
@@ -500,14 +511,12 @@ private:
             else if ((checkpoint->state_flags & Visible) == 0U)
                 restored = runtime_.set_visible(owner_pid, window, false);
             if (!restored) {
-                (void)runtime_.destroy_window(owner_pid, window);
+                if (runtime_.destroy_window(owner_pid, window))
+                    (void)authority_.note_window_destroyed(manager_pid_, owner_pid,
+                        session_id_, session_generation_);
+                (void)persist_checkpoint(client, owner_pid);
                 return false;
             }
-        }
-        if (!authority_.note_window_created(manager_pid_, owner_pid,
-                control.session_id, control.session_generation)) {
-            (void)runtime_.destroy_window(owner_pid, window);
-            return false;
         }
         if (checkpoint != nullptr) ++recovery_restores_;
         (void)persist_checkpoint(client, owner_pid);
@@ -521,9 +530,10 @@ private:
         reply.client_mapping_base = surface.client_mapping_base;
         if (backend_.send_reply(backend_.context, client.response_endpoint, reply))
             return true;
-        (void)runtime_.destroy_window(owner_pid, window);
-        (void)authority_.note_window_destroyed(manager_pid_, owner_pid,
-            session_id_, session_generation_);
+        if (runtime_.destroy_window(owner_pid, window))
+            (void)authority_.note_window_destroyed(manager_pid_, owner_pid,
+                session_id_, session_generation_);
+        (void)persist_checkpoint(client, owner_pid);
         return false;
     }
 

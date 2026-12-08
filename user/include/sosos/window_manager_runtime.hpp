@@ -113,7 +113,11 @@ public:
         const Window* chrome_window = manager_.get(chrome_capture_);
         const bool release_chrome_capture =
             chrome_window != nullptr && chrome_window->owner_pid == owner_pid;
-        if (!found || !manager_.revoke_owner(owner_pid)) return false;
+        // Process-exit cleanup is idempotent. A previous attempt may already
+        // have removed every window while a later repaint or policy update
+        // failed; that must not strand the dead client's authority record.
+        if (!found) return true;
+        if (!manager_.revoke_owner(owner_pid)) return false;
         if (release_client_capture) client_capture_ = {};
         if (release_chrome_capture) chrome_capture_ = {};
         if (release_client_capture || release_chrome_capture) buttons_ = 0U;
@@ -148,44 +152,75 @@ public:
         return count;
     }
 
+    // The Window Manager's model is authoritative. A failed compositor IPC
+    // must not turn an already-committed state change into a false failure:
+    // callers would otherwise retry and apply the operation twice.
     bool resize_display(uint32_t width, uint32_t height) noexcept {
-        return initialized_ && manager_.resize_display(width, height) && sync_all();
+        if (!initialized_ || !manager_.resize_display(width, height)) return false;
+        (void)sync_all();
+        return true;
     }
 
     bool focus(Handle handle) noexcept {
-        return initialized_ && manager_.focus(handle) && sync_all();
+        if (!initialized_ || !manager_.focus(handle)) return false;
+        (void)sync_all();
+        return true;
     }
 
     bool move_window(uint32_t owner_pid, Handle handle,
                      int32_t x, int32_t y) noexcept {
-        return initialized_ && manager_.move(owner_pid, handle, x, y) && sync_all();
+        if (!initialized_ || !manager_.move(owner_pid, handle, x, y)) return false;
+        (void)sync_all();
+        return true;
     }
 
     bool resize_window(uint32_t owner_pid, Handle handle,
                        uint32_t width, uint32_t height) noexcept {
-        return initialized_ && manager_.resize(owner_pid, handle, width, height) &&
-               sync_all();
+        if (!initialized_ || !manager_.resize(owner_pid, handle, width, height))
+            return false;
+        (void)sync_all();
+        return true;
     }
 
     bool minimize(uint32_t owner_pid, Handle handle) noexcept {
-        return initialized_ && manager_.minimize(owner_pid, handle) && sync_all();
+        if (!initialized_ || !manager_.minimize(owner_pid, handle)) return false;
+        (void)sync_all();
+        return true;
     }
 
     bool maximize(uint32_t owner_pid, Handle handle) noexcept {
-        return initialized_ && manager_.maximize(owner_pid, handle) && sync_all();
+        if (!initialized_ || !manager_.maximize(owner_pid, handle)) return false;
+        (void)sync_all();
+        return true;
     }
 
     bool restore(uint32_t owner_pid, Handle handle) noexcept {
-        return initialized_ && manager_.restore(owner_pid, handle) && sync_all();
+        if (!initialized_ || !manager_.restore(owner_pid, handle)) return false;
+        (void)sync_all();
+        return true;
     }
 
     bool set_visible(uint32_t owner_pid, Handle handle, bool visible) noexcept {
-        return initialized_ && manager_.set_visible(owner_pid, handle, visible) && sync_all();
+        if (!initialized_ || !manager_.set_visible(owner_pid, handle, visible))
+            return false;
+        (void)sync_all();
+        return true;
     }
 
     bool set_title(uint32_t owner_pid, Handle handle, const char* title) noexcept {
-        return initialized_ && manager_.set_title(owner_pid, handle, title) &&
-               sync_one(handle);
+        if (!initialized_ || !manager_.set_title(owner_pid, handle, title))
+            return false;
+        (void)sync_one(handle);
+        return true;
+    }
+
+    bool has_windows(uint32_t owner_pid) const noexcept {
+        if (!initialized_ || owner_pid == 0U) return false;
+        for (uint32_t i = 0U; i < kMaxWindows; ++i) {
+            const Window* window = manager_.at(i);
+            if (window != nullptr && window->owner_pid == owner_pid) return true;
+        }
+        return false;
     }
 
     bool handle_input(const sosos::input::InputEvent& event) noexcept {
@@ -300,15 +335,13 @@ private:
         }
 
         if (manager_.get(chrome_capture_) != nullptr) {
-            const Window* before = manager_.get(chrome_capture_);
             const bool moved = manager_.pointer_move(pointer_x_, pointer_y_);
-            const bool synchronized = moved && sync_one(chrome_capture_);
+            if (moved) (void)sync_one(chrome_capture_);
             if (buttons_ == 0U) {
                 (void)manager_.pointer_up();
                 chrome_capture_ = {};
             }
-            (void)before;
-            return moved && synchronized;
+            return moved;
         }
 
         if (pressed != 0U) {
@@ -316,7 +349,8 @@ private:
             const HitRegion region = manager_.hit_test(pointer_x_, pointer_y_, &hit);
             if (region == HitRegion::None) return false;
             if (region == HitRegion::Client) {
-                if (!manager_.focus(hit) || !sync_all()) return false;
+                if (!manager_.focus(hit)) return false;
+                (void)sync_all();
                 client_capture_ = hit;
                 const bool delivered = dispatch_to(hit, event);
                 if (buttons_ == 0U) client_capture_ = {};
@@ -340,11 +374,10 @@ private:
                 static_cast<uint8_t>(region) <= static_cast<uint8_t>(HitRegion::ResizeBottomRight) &&
                 (window->flags & Resizable) != 0U;
             if (movable_title || resizable_edge) chrome_capture_ = hit;
-            const bool synchronized = sync_all();
+            (void)sync_all();
             if (manager_.take_close_request(hit))
-                return backend_.request_close(backend_.context, window->owner_pid, hit) &&
-                       synchronized;
-            return synchronized;
+                return backend_.request_close(backend_.context, window->owner_pid, hit);
+            return true;
         }
 
         Handle hit{};

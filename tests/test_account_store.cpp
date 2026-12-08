@@ -20,6 +20,9 @@ int main(){
     can_manage_accounts(locked_admin))return 15;
  if(valid_new_password_length(7U)||!valid_new_password_length(8U)||
     !valid_new_password_length(128U)||valid_new_password_length(129U))return 20;
+ if(!valid_initial_account_role(Role::Administrator)||
+    valid_initial_account_role(Role::Standard)||
+    valid_initial_account_role(Role::Guest))return 21;
  AccountDatabase first_run{};initialize(&first_run);
  StoredAccount factory_guest{};factory_guest.account={1U,Role::Guest,0U,0U,0U,
   default_permissions(Role::Guest),{'g','u','e','s','t',0}};

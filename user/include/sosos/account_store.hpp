@@ -11,6 +11,9 @@ inline constexpr uint32_t kMaximumPasswordBytes=128U;
 inline constexpr bool valid_new_password_length(uint32_t bytes) noexcept {
  return bytes>=kMinimumPasswordBytes&&bytes<=kMaximumPasswordBytes;
 }
+inline constexpr bool valid_initial_account_role(Role role) noexcept {
+ return role==Role::Administrator;
+}
 // The Ring 3 verifier has a fixed 24 MiB scratch mapping; persisted PHC costs
 // must never exceed the memory the runtime can actually provide.
 inline constexpr uint32_t kVerifierMaxMemoryKiB=24576U;
