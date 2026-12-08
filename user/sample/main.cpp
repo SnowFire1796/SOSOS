@@ -283,10 +283,15 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  const uint32_t settings_pid=static_cast<uint32_t>(settings_pid_value);
  if(wm_pid<=1U||client_requests==0U||session_id==0U||session_generation==0U)
   return desktop_failure("independent app startup capabilities",61);
- const auto endpoint_result=sosos::user::endpoint_create();
- if(!endpoint_result.ok()||endpoint_result.value==0)return 63;
- const uint64_t endpoint=static_cast<uint64_t>(endpoint_result.value);
- if(!sosos::user::ipc_transfer(endpoint,wm_pid,1U).ok())return 64;
+ const auto response_endpoint_result=sosos::user::endpoint_create();
+ const auto event_endpoint_result=sosos::user::endpoint_create();
+ if(!response_endpoint_result.ok()||response_endpoint_result.value==0||
+    !event_endpoint_result.ok()||event_endpoint_result.value==0||
+    response_endpoint_result.value==event_endpoint_result.value)return 63;
+ const uint64_t response_endpoint=static_cast<uint64_t>(response_endpoint_result.value);
+ const uint64_t event_endpoint=static_cast<uint64_t>(event_endpoint_result.value);
+ if(!sosos::user::ipc_transfer(response_endpoint,wm_pid,1U).ok()||
+    !sosos::user::ipc_transfer(event_endpoint,wm_pid,1U).ok())return 64;
  uint32_t request_id=1U;
  sosos::wm::ClientHello hello{};
  hello.control.message={sosos::service::kProtocolVersion,
@@ -296,11 +301,11 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  hello.control.session_id=session_id;hello.control.session_generation=session_generation;
  hello.application_id=equal_text(mode,"files")?1U:equal_text(mode,"settings")?2U:
                      equal_text(mode,"tasks")?3U:4U;
- hello.response_endpoint=endpoint;hello.event_endpoint=endpoint;
+ hello.response_endpoint=response_endpoint;hello.event_endpoint=event_endpoint;
  if(!send_wm_request(client_requests,&hello,static_cast<uint32_t>(sizeof(hello))))
   return desktop_failure("register independent WM client",65);
  sosos::wm::ControlReply reply{};
- if(!receive_wm_control_reply(endpoint,wm_pid,1U,
+ if(!receive_wm_control_reply(response_endpoint,wm_pid,1U,
       static_cast<uint16_t>(sosos::wm::DispatcherOperation::RegisterClient),&reply))
   return desktop_failure("WM client registration acknowledgement",66);
  if(reply.control.message.status!=0)
@@ -322,7 +327,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  create.min_width=120U;create.min_height=80U;
  create.window_flags=sosos::wm::Movable|sosos::wm::Closable;
  if(!send_wm_request(client_requests,&create,static_cast<uint32_t>(sizeof(create)))||
-    !receive_wm_control_reply(endpoint,wm_pid,request_id,
+    !receive_wm_control_reply(response_endpoint,wm_pid,request_id,
       static_cast<uint16_t>(sosos::wm::DispatcherOperation::Create),&reply))
   return desktop_failure("create independent WM window",68);
  if(reply.control.message.status!=0)
@@ -357,7 +362,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  for(uint32_t i=0U;title[i]!='\0'&&i<sizeof(title_request.title)-1U;++i)
   title_request.title[i]=title[i];
  if(!send_wm_request(client_requests,&title_request,static_cast<uint32_t>(sizeof(title_request)))||
-    !receive_wm_control_reply(endpoint,wm_pid,request_id,
+    !receive_wm_control_reply(response_endpoint,wm_pid,request_id,
       static_cast<uint16_t>(sosos::wm::DispatcherOperation::SetTitle),&reply))
   return desktop_failure("set independent WM window title",71);
  if(reply.control.message.status!=0)
@@ -420,7 +425,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   request.window=window_handle;
   sosos::wm::ControlReply result{};
   return send_wm_request(client_requests,&request,static_cast<uint32_t>(sizeof(request)))&&
-   receive_wm_control_reply(endpoint,wm_pid,request.control.message.request_id,
+   receive_wm_control_reply(response_endpoint,wm_pid,request.control.message.request_id,
     static_cast<uint16_t>(sosos::wm::DispatcherOperation::Damage),&result);
  };
  if(!damage())return 73;
@@ -435,7 +440,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  bool running=true;
  while(running){
   sosos::wm::ClientEvent event{};uint32_t sender=0U;
-  const auto received=sosos::user::ipc_receive_from(endpoint,&event,
+  const auto received=sosos::user::ipc_receive_from(event_endpoint,&event,
       static_cast<uint32_t>(sizeof(event)),&sender,100U);
   if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(event))||
      sender!=wm_pid){(void)sosos::user::yield();continue;}

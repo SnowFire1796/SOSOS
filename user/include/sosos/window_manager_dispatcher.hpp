@@ -415,6 +415,7 @@ private:
                 sizeof(ClientHello) - sizeof(service::MessageHeader) ||
             request.application_id == 0U || request.reserved != 0U ||
             request.response_endpoint == 0U || request.event_endpoint == 0U ||
+            request.response_endpoint == request.event_endpoint ||
             find_client(sender_pid) != nullptr) return false;
         DispatcherClient* slot = nullptr;
         for (DispatcherClient& client : clients_)

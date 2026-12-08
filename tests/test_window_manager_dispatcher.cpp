@@ -121,6 +121,11 @@ int main() {
     hello.application_id = 77U;
     hello.response_endpoint = 0xA1U;
     hello.event_endpoint = 0xA2U;
+    ClientHello aliased_endpoints = hello;
+    aliased_endpoints.response_endpoint = 0xA3U;
+    aliased_endpoints.event_endpoint = 0xA3U;
+    if (dispatcher.handle_request(20U, &aliased_endpoints,
+                                  sizeof(aliased_endpoints))) return 66;
     if (!dispatcher.handle_request(20U, &hello, sizeof(hello))) return 2;
     if (dispatcher.authority().client(20U) == nullptr || state.replies != 1U) return 3;
 
