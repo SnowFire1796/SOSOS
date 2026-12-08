@@ -536,7 +536,7 @@ bool create_standard_account(const sosos::desktop::LoginSecret& secret,uint64_t 
                             bool* initial_administrator_created) noexcept {
  if(initial_administrator_created!=nullptr)*initial_administrator_created=false;
  if(created_account==nullptr||g_auth_scratch_handle==0U||
-    secret.password_bytes==0U||secret.password_bytes>sizeof(secret.password)||
+    !sosos::identity::valid_new_password_length(secret.password_bytes)||
     !sosos::identity::valid_username(secret.username)||
     sosos::identity::find_username(g_account_database,secret.username)!=nullptr||
     g_account_database.count>=sosos::identity::kMaxAccounts||
@@ -686,6 +686,7 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
   if(authenticated)write_status("SOSOS: PASS: graphical login session authenticated\n");
   else write_status("SOSOS: DEBUG: graphical session activation failed\n");
  }else if(authenticated&&create_mode&&initial_administrator_created){
+  write_status("SOSOS: DEBUG: graphical account credentials verified\n");
   authenticated=begin_or_unlock_session(account,desktop_handle);
   if(authenticated){
    result_flags=sosos::desktop::kLoginResultInitialAdministrator;

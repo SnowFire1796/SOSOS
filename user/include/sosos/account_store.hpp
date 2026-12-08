@@ -6,6 +6,11 @@ namespace sosos::identity {
 inline constexpr uint32_t kAccountStoreVersion=1U;
 inline constexpr uint32_t kMaxAccounts=32U;
 inline constexpr uint32_t kVerifierBytes=128U;
+inline constexpr uint32_t kMinimumPasswordBytes=8U;
+inline constexpr uint32_t kMaximumPasswordBytes=128U;
+inline constexpr bool valid_new_password_length(uint32_t bytes) noexcept {
+ return bytes>=kMinimumPasswordBytes&&bytes<=kMaximumPasswordBytes;
+}
 // The Ring 3 verifier has a fixed 24 MiB scratch mapping; persisted PHC costs
 // must never exceed the memory the runtime can actually provide.
 inline constexpr uint32_t kVerifierMaxMemoryKiB=24576U;

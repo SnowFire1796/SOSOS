@@ -43,6 +43,10 @@ bool read_confirmed_password(std::string& password){
     !read_hidden(second,"Confirm new password: ")){
   wipe(first);wipe(second);return false;
  }
+ if(first.size()<sosos::identity::kMinimumPasswordBytes||
+    first.size()>sosos::identity::kMaximumPasswordBytes){
+  wipe(first);wipe(second);std::cerr<<"New passwords must contain 8–128 bytes.\n";return false;
+ }
  if(!constant_time_equal(first,second)){
   wipe(first);wipe(second);std::cerr<<"Passwords do not match.\n";return false;
  }
@@ -54,6 +58,8 @@ bool random_bytes(uint8_t* output,size_t count){
  return source.good()||source.gcount()==static_cast<std::streamsize>(count);
 }
 bool make_verifier(const std::string& password,std::array<char,128U>& phc){
+ if(password.size()<sosos::identity::kMinimumPasswordBytes||
+    password.size()>sosos::identity::kMaximumPasswordBytes)return false;
  std::array<uint8_t,16U> salt{};
  if(!random_bytes(salt.data(),salt.size()))return false;
  const int result=argon2id_hash_encoded(3U,24576U,1U,password.data(),password.size(),
@@ -167,7 +173,11 @@ int main(int argc,char** argv){
   std::cerr<<"Account database already exists; refusing to overwrite it. Use the authenticated reset command.\n";return 6;
  }
  if(errno!=ENOENT){std::cerr<<"Cannot safely inspect the account database path.\n";return 6;}
- std::string password;if(!read_password(password)){wipe(password);std::cerr<<"Password must contain 1–128 bytes.\n";return 2;}
+ std::string password;
+ if(!read_password(password)||password.size()<kMinimumPasswordBytes||
+    password.size()>kMaximumPasswordBytes){
+  wipe(password);std::cerr<<"Password must contain 8–128 bytes.\n";return 2;
+ }
  std::array<char,128U> phc{};
  const bool hashed=make_verifier(password,phc);wipe(password);
  if(!hashed){std::cerr<<"Could not create password verifier.\n";return 4;}

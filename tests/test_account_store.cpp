@@ -18,6 +18,8 @@ int main(){
  AccountRecord locked_admin=administrator;locked_admin.locked=1U;
  if(!can_manage_accounts(administrator)||can_manage_accounts(standard)||
     can_manage_accounts(locked_admin))return 15;
+ if(valid_new_password_length(7U)||!valid_new_password_length(8U)||
+    !valid_new_password_length(128U)||valid_new_password_length(129U))return 20;
  AccountDatabase first_run{};initialize(&first_run);
  StoredAccount factory_guest{};factory_guest.account={1U,Role::Guest,0U,0U,0U,
   default_permissions(Role::Guest),{'g','u','e','s','t',0}};
