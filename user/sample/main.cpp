@@ -139,12 +139,12 @@ bool receive_wm_control_reply(uint64_t endpoint,uint32_t wm_pid,
                               uint32_t request_id,uint16_t operation,
                               sosos::wm::ControlReply* output) noexcept {
  if(output==nullptr)return false;
- for(uint32_t attempt=0U;attempt<50U;++attempt){
+ for(uint32_t attempt=0U;attempt<8U;++attempt){
   sosos::wm::ControlReply reply{};uint32_t sender=0U;
   const auto received=sosos::user::ipc_receive_from(endpoint,&reply,
-      static_cast<uint32_t>(sizeof(reply)),&sender,100U);
-  if(!received.ok()||received.value!=static_cast<int64_t>(sizeof(reply))||
-     sender!=wm_pid)continue;
+      static_cast<uint32_t>(sizeof(reply)),&sender,1000U);
+  if(!received.ok())return false;
+  if(received.value!=static_cast<int64_t>(sizeof(reply))||sender!=wm_pid)continue;
   if(reply.control.message.version!=sosos::service::kProtocolVersion||
      reply.control.message.service!=sosos::wm::kWindowManagerServiceId||
      reply.control.message.payload_bytes!=sizeof(reply)-sizeof(sosos::service::MessageHeader)||

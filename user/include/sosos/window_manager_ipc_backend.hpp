@@ -111,12 +111,15 @@ private:
         const uint32_t request_id = request.header.request_id;
         if (!sosos::user::ipc_send_timed(display_requests_, &request,
                 static_cast<uint32_t>(sizeof(request)), 100U).ok()) return false;
-        for (uint32_t attempt = 0U; attempt < 100U; ++attempt) {
+        for (uint32_t attempt = 0U; attempt < 8U; ++attempt) {
             sosos::desktop::DisplayReply reply{};
             const auto received = sosos::user::ipc_receive_timed(
-                display_response_, &reply, static_cast<uint32_t>(sizeof(reply)), 100U);
-            if (!received.ok() ||
-                received.value != static_cast<int64_t>(sizeof(reply))) {
+                display_response_, &reply, static_cast<uint32_t>(sizeof(reply)), 1000U);
+            // A timed receive failure is a real timeout, not an unrelated
+            // packet. Retrying it 100 times could pin the Window Manager in
+            // one Display transaction for an unbounded-looking interval.
+            if (!received.ok()) return false;
+            if (received.value != static_cast<int64_t>(sizeof(reply))) {
                 (void)sosos::user::yield();
                 continue;
             }
