@@ -65,6 +65,7 @@ struct SessionControlPayload { uint32_t response_endpoint_low,response_endpoint_
 struct LoginResult { service::MessageHeader header;int32_t status;uint32_t reserved; };
 inline constexpr uint32_t kLoginSecretMagic=0x534F534CU;
 inline constexpr uint32_t kLoginSecretVersion=1U;
+inline constexpr uint32_t kLoginResultInitialAdministrator=1U;
 
 constexpr bool valid_header(const service::MessageHeader& h,uint16_t service_id,
                             uint16_t operation,uint32_t payload_bytes) noexcept {

@@ -532,17 +532,24 @@ bool logout_active_session() noexcept {
 }
 bool create_standard_account(const sosos::desktop::LoginSecret& secret,uint64_t requests,
                             uint64_t responses,uint32_t filesystem_pid,
-                            sosos::identity::AccountRecord* created_account) noexcept {
+                            sosos::identity::AccountRecord* created_account,
+                            bool* initial_administrator_created) noexcept {
+ if(initial_administrator_created!=nullptr)*initial_administrator_created=false;
  if(created_account==nullptr||g_auth_scratch_handle==0U||
-    g_session.state!=sosos::identity::SessionState::Active||
-    !sosos::identity::can_manage_accounts(g_session_account)||
-    !sosos::identity::session_authorized(g_session,g_session_account,
-      sosos::identity::Permission::ManageUsers)||
     secret.password_bytes==0U||secret.password_bytes>sizeof(secret.password)||
     !sosos::identity::valid_username(secret.username)||
     sosos::identity::find_username(g_account_database,secret.username)!=nullptr||
     g_account_database.count>=sosos::identity::kMaxAccounts||
-    g_account_database.next_id==0U)return false;
+    g_account_database.next_id==0U||g_account_database.next_id==UINT32_MAX)
+  return false;
+ const bool initial_administrator=
+  sosos::identity::initial_administrator_setup_available(g_account_database);
+ const bool authorized_administrator=
+  g_session.state==sosos::identity::SessionState::Active&&
+  sosos::identity::can_manage_accounts(g_session_account)&&
+  sosos::identity::session_authorized(g_session,g_session_account,
+    sosos::identity::Permission::ManageUsers);
+ if(!initial_administrator&&!authorized_administrator)return false;
  uint8_t salt[16U]{};
  const auto entropy=sosos::user::entropy_get(salt,sizeof(salt));
  if(!entropy.ok()||entropy.value!=static_cast<int64_t>(sizeof(salt))){
@@ -558,9 +565,10 @@ bool create_standard_account(const sosos::desktop::LoginSecret& secret,uint64_t 
  if(!hashed)return false;
  sosos::identity::StoredAccount stored{};
  stored.account.id=g_account_database.next_id;
- stored.account.role=sosos::identity::Role::Standard;
+ stored.account.role=initial_administrator?sosos::identity::Role::Administrator:
+                                           sosos::identity::Role::Standard;
  stored.account.enabled=1U;stored.account.locked=0U;stored.account.reserved=0U;
- stored.account.permissions=sosos::identity::default_permissions(sosos::identity::Role::Standard);
+ stored.account.permissions=sosos::identity::default_permissions(stored.account.role);
  for(uint32_t i=0U;i<sizeof(stored.account.username);++i)stored.account.username[i]=secret.username[i];
  for(uint32_t i=0U;i<sizeof(stored.verifier_phc);++i)stored.verifier_phc[i]=verifier[i];
  volatile char* verifier_wipe=verifier;for(uint32_t i=0U;i<sizeof(verifier);++i)verifier_wipe[i]=0;
@@ -570,15 +578,18 @@ bool create_standard_account(const sosos::desktop::LoginSecret& secret,uint64_t 
   g_account_database=previous;return false;
  }
  *created_account=stored.account;
+ if(initial_administrator_created!=nullptr)
+  *initial_administrator_created=initial_administrator;
  return true;
 }
-void send_login_result(uint64_t endpoint,uint32_t request_id,int32_t status,uint16_t operation) noexcept {
+void send_login_result(uint64_t endpoint,uint32_t request_id,int32_t status,
+                       uint16_t operation,uint32_t result_flags=0U) noexcept {
  if(endpoint==0U)return;
  const sosos::desktop::LoginResult response{
   {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
    operation,request_id,
    static_cast<uint32_t>(sizeof(sosos::desktop::LoginResult)-sizeof(sosos::service::MessageHeader)),status},
-  status,0U};
+  status,result_flags};
  (void)sosos::user::ipc_send(endpoint,&response,static_cast<uint32_t>(sizeof(response)));
 }
 bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop_handle,
@@ -650,6 +661,8 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  const auto* throttle_account=sosos::identity::find_username(g_account_database,secret.username);
  const uint32_t throttle_account_id=throttle_account==nullptr?0U:throttle_account->account.id;
  bool authenticated=false;
+ bool initial_administrator_created=false;
+ uint32_t result_flags=0U;
  sosos::identity::AccountRecord account{};
  if(secret.magic==sosos::desktop::kLoginSecretMagic&&
     secret.version==sosos::desktop::kLoginSecretVersion&&secret.reserved==0U&&
@@ -659,7 +672,8 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
   Argon2VerifyContext context{reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(kAuthScratchBase)),
                               static_cast<size_t>(kAuthScratchBytes)};
   if(create_mode)
-   authenticated=create_standard_account(secret,fs_requests,fs_responses,filesystem_pid,&account);
+   authenticated=create_standard_account(secret,fs_requests,fs_responses,filesystem_pid,
+                                         &account,&initial_administrator_created);
   else
    authenticated=sosos::identity::authenticate(g_account_database,secret.username,
     secret.password,secret.password_bytes,verify_account_password,&context,&account);
@@ -671,10 +685,19 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
   authenticated=begin_or_unlock_session(account,desktop_handle);
   if(authenticated)write_status("SOSOS: PASS: graphical login session authenticated\n");
   else write_status("SOSOS: DEBUG: graphical session activation failed\n");
+ }else if(authenticated&&create_mode&&initial_administrator_created){
+  authenticated=begin_or_unlock_session(account,desktop_handle);
+  if(authenticated){
+   result_flags=sosos::desktop::kLoginResultInitialAdministrator;
+   write_status("SOSOS: PASS: first administrator enrolled and authenticated\n");
+   write_status("SOSOS: PASS: graphical login session authenticated\n");
+  }else{
+   write_status("SOSOS: FAIL: first administrator session activation failed\n");
+  }
  }else if(!authenticated&&!create_mode){
   write_status("SOSOS: DEBUG: graphical account credentials rejected\n");
  }
- if(authenticated&&create_mode)
+ if(authenticated&&create_mode&&!initial_administrator_created)
   write_status("SOSOS: PASS: authenticated administrator created a standard account\n");
  if(!create_mode){
   if(authenticated)sosos::identity::record_login_success(&g_login_throttle,account.id);
@@ -683,7 +706,8 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
    for(uint32_t i=0U;i<penalty;++i)(void)sosos::user::yield();
   }
  }
- send_login_result(response_endpoint,header->request_id,authenticated?0:-1,response_operation);
+ send_login_result(response_endpoint,header->request_id,authenticated?0:-1,
+                   response_operation,result_flags);
  return true;
 }
 
@@ -736,24 +760,22 @@ bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  if(!files.remove("/tmp/BOOT.TXT"))return fs_test_fail("remove /tmp/BOOT.TXT");
  return true;
 }
-bool ensure_bootstrap_administrator(uint64_t requests,uint64_t responses,
-                                   uint32_t filesystem_pid) noexcept {
- using namespace sosos::identity;
- for(uint32_t i=0U;i<g_account_database.count;++i)
-  if(g_account_database.accounts[i].account.role==Role::Administrator)return true;
- if(find_username(g_account_database,"SOSOSUSR")!=nullptr||
-    g_account_database.next_id==0U||g_account_database.next_id==UINT32_MAX)return false;
- StoredAccount administrator{};
- administrator.account={g_account_database.next_id,Role::Administrator,1U,0U,0U,
-  default_permissions(Role::Administrator),{'S','O','S','O','S','U','S','R',0}};
- for(uint32_t i=0U;i<sizeof(kBootstrapAdminPhc);++i)
-  administrator.verifier_phc[i]=kBootstrapAdminPhc[i];
- const AccountDatabase previous=g_account_database;
- if(!upsert(&g_account_database,administrator)||
-    !persist_account_database(requests,responses,filesystem_pid)){
-  g_account_database=previous;return false;
+bool remove_legacy_bootstrap_administrator() noexcept {
+ bool removed=false;
+ for(uint32_t i=0U;i<g_account_database.count;){
+  const auto& account=g_account_database.accounts[i];
+  if(account.account.role==sosos::identity::Role::Administrator&&
+     equal_text(account.account.username,"SOSOSUSR")&&
+     equal_text(account.verifier_phc,kBootstrapAdminPhc)){
+   if(!sosos::identity::remove_account(&g_account_database,account.account.id))
+    return false;
+   removed=true;
+   continue;
+  }
+  ++i;
  }
- write_status("SOSOS: PASS: bootstrap administrator migrated into account database\n");
+ if(removed)
+  write_status("SOSOS: PASS: revoked legacy public bootstrap administrator credential\n");
  return true;
 }
 bool account_store_smoke_test(uint64_t requests,uint64_t responses,
@@ -775,20 +797,13 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses,
   const bool closed=files.close(handle);
   if(!read_ok||!closed||!sosos::identity::decode(stored,info.size,&database)){write_status("SOSOS: FAIL: existing account database decode\n");return false;}
  }else{
-  // First boot ships one known bootstrap administrator. Only the Argon2id
-  // verifier is stored in the image; the plaintext password is never persisted.
-   sosos::identity::StoredAccount administrator{};
-  administrator.account={1U,sosos::identity::Role::Administrator,1U,0U,0U,
-   sosos::identity::default_permissions(sosos::identity::Role::Administrator),
-   {'S','O','S','O','S','U','S','R',0}};
-  for(uint32_t i=0U;i<sizeof(kBootstrapAdminPhc);++i)
-   administrator.verifier_phc[i]=kBootstrapAdminPhc[i];
+  // First boot has no built-in credentials. A disabled guest record marks the
+  // one-time local administrator-enrollment state.
   sosos::identity::StoredAccount guest{};
-  guest.account={2U,sosos::identity::Role::Guest,0U,0U,0U,
+  guest.account={1U,sosos::identity::Role::Guest,0U,0U,0U,
    sosos::identity::default_permissions(sosos::identity::Role::Guest),{'g','u','e','s','t',0}};
-  if(!sosos::identity::upsert(&database,administrator)||
-     !sosos::identity::upsert(&database,guest)){
-   write_status("SOSOS: FAIL: seed default administrator and guest accounts\n");return false;
+  if(!sosos::identity::upsert(&database,guest)){
+   write_status("SOSOS: FAIL: seed factory guest account\n");return false;
   }
   uint8_t encoded[sosos::identity::kAccountStoreMaxBytes]{};uint32_t bytes=0U;
   if(!sosos::identity::encode(database,encoded,sizeof(encoded),&bytes)||
@@ -806,8 +821,8 @@ bool account_store_smoke_test(uint64_t requests,uint64_t responses,
   if(!files.stat("/ACCOUNTS.DB",&created)||created.size!=bytes){write_status("SOSOS: FAIL: stat ACCOUNTS.DB after write\n");return false;}
   if(!sosos::identity::decode(encoded,bytes,&database)){write_status("SOSOS: FAIL: decode encoded account DB\n");return false;}
  }
- if(!ensure_bootstrap_administrator(requests,responses,filesystem_pid)){
-  write_status("SOSOS: FAIL: bootstrap administrator provisioning/migration\n");return false;
+ if(!remove_legacy_bootstrap_administrator()){
+  write_status("SOSOS: FAIL: legacy bootstrap credential revocation\n");return false;
  }
  if(!persist_account_database(requests,responses,filesystem_pid)){
   write_status("SOSOS: FAIL: routed ReplaceShared account database persistence\n");return false;

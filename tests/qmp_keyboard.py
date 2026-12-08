@@ -233,12 +233,15 @@ def wait_marker(marker, expected_count=1, timeout=90):
         time.sleep(0.05)
     raise SystemExit(f"FAIL: missing QEMU marker: {marker} (count {expected_count})")
 
-# Remove the probe character, then authenticate using the seeded bootstrap account.
+# Remove the probe character, enter first-run enrollment, and create a unique
+# administrator credential instead of relying on a universal built-in password.
 press("backspace")
+press("slash")
 type_text("SOSOSUSR")
 press("ret")
-type_text("6661181796")
+type_text("testadmin1")
 press("ret")
+wait_marker("SOSOS: PASS: first administrator enrolled and authenticated")
 wait_marker("SOSOS: PASS: graphical login session authenticated")
 wait_marker("SOSOS: PASS: graphical desktop shell activated")
 wait_marker("SOSOS: PASS: independent File Manager Ring 3 window ready")
@@ -288,7 +291,17 @@ wait_marker("SOSOS: PASS: crashed desktop app restarted in the active session")
 wait_marker("SOSOS: PASS: independent Text Editor Ring 3 window ready", expected_count=2)
 wait_marker("SOSOS: PASS: Text Editor restored saved document from FileSystem")
 wait_marker("SOSOS: PASS: Window Manager restored application window checkpoint", timeout=30)
-click_at(120, 230)
+# Use the editor's non-overlapping exposed strip, then require a fresh
+# application input -> render -> damage acknowledgement before sending close.
+focus_marker = "SOSOS: DEBUG: WM click focus: Text Editor"
+with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+    prior_focus_count = stream.read().count(focus_marker)
+click_at(120, 460)
+wait_marker(focus_marker, expected_count=prior_focus_count + 1, timeout=12)
+with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+    prior_recovery_damage_count = stream.read().count(damage_marker)
+press("x")
+wait_marker(damage_marker, expected_count=prior_recovery_damage_count + 1, timeout=12)
 press("q")
 wait_marker("SOSOS: PASS: independent Text Editor closed cleanly")
 click_at(700, 120)  # exposed Settings content above Task Manager and right of shell
