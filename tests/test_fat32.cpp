@@ -10,8 +10,21 @@ static bool read_disk(void*,uint64_t lba,uint32_t count,void* out) noexcept {
  auto* d=static_cast<uint8_t*>(out);for(uint32_t i=0;i<count*512U;++i)d[i]=disk[lba*512U+i];return true;
 }
 static uint32_t flush_count=0U;
+static uint64_t watched_directory_lba=UINT64_MAX;
+static uint32_t flushes_at_directory_write=0U;
+static bool watch_directory_write=false;
 static bool flush_disk(void*) noexcept {++flush_count;return true;}
-static bool write_disk(void*,uint64_t lba,uint32_t count,const void* in) noexcept {if(lba>=kSectors||count>kSectors-lba)return false;const auto* s=static_cast<const uint8_t*>(in);for(uint32_t i=0;i<count*512U;++i)disk[lba*512U+i]=s[i];return true;}
+static bool write_disk(void*,uint64_t lba,uint32_t count,const void* in) noexcept {
+ if(lba>=kSectors||count>kSectors-lba)return false;
+ if(watch_directory_write&&lba<=watched_directory_lba&&
+    watched_directory_lba<lba+count){
+  flushes_at_directory_write=flush_count;
+  watch_directory_write=false;
+ }
+ const auto* s=static_cast<const uint8_t*>(in);
+ for(uint32_t i=0;i<count*512U;++i)disk[lba*512U+i]=s[i];
+ return true;
+}
 static void put16(uint8_t* p,uint16_t v){p[0]=static_cast<uint8_t>(v);p[1]=static_cast<uint8_t>(v>>8U);}
 static void put32(uint8_t* p,uint32_t v){put16(p,static_cast<uint16_t>(v));put16(p+2U,static_cast<uint16_t>(v>>16U));}
 int main(){
@@ -41,14 +54,20 @@ int main(){
  char unterminated_path[257U];for(char& value:unterminated_path)value='A';unterminated_path[0]='/';
  sosos::storage::fat32::Volume::DirectoryEntry bad_stat{};assert(!volume.stat_path(unterminated_path,&bad_stat));
  char output[8]{};uint32_t count=0U;assert(volume.read_root_file(filename,output,sizeof(output),&count));assert(count==5U);for(uint32_t i=0;i<5U;++i)assert(static_cast<uint8_t>(output[i])==content[i]);
- assert(!volume.read_root_file(filename,output,4U,&count));uint8_t updated[600U];for(uint32_t i=0U;i<600U;++i)updated[i]=static_cast<uint8_t>('A'+(i%26U));assert(volume.write_root_file(filename,updated,600U));uint8_t verify[600U]{};assert(volume.read_root_file(filename,verify,sizeof(verify),&count));assert(count==sizeof(verify));for(uint32_t i=0U;i<600U;++i)assert(verify[i]==updated[i]);assert(sosos::storage::fat32::le32(disk+32U*512U+12U)==0U);assert(sosos::storage::fat32::le32(disk+632U*512U+24U)==7U);assert(sosos::storage::fat32::le32(disk+632U*512U+28U)==0x0FFFFFFFU);
+ assert(!volume.read_root_file(filename,output,4U,&count));uint8_t updated[600U];for(uint32_t i=0U;i<600U;++i)updated[i]=static_cast<uint8_t>('A'+(i%26U));const uint32_t root_flush_before=flush_count;
+ watched_directory_lba=root_lba;watch_directory_write=true;
+ assert(volume.write_root_file(filename,updated,600U));
+ assert(!watch_directory_write&&flushes_at_directory_write>root_flush_before);uint8_t verify[600U]{};assert(volume.read_root_file(filename,verify,sizeof(verify),&count));assert(count==sizeof(verify));for(uint32_t i=0U;i<600U;++i)assert(verify[i]==updated[i]);assert(sosos::storage::fat32::le32(disk+32U*512U+12U)==0U);assert(sosos::storage::fat32::le32(disk+632U*512U+24U)==7U);assert(sosos::storage::fat32::le32(disk+632U*512U+28U)==0x0FFFFFFFU);
  uint8_t nested[8U]{};assert(volume.read_file("/SUBDIR/NEST.TXT",nested,sizeof(nested),&count));assert(count==5U);
  for(uint32_t i=0U;i<5U;++i)assert(nested[i]==static_cast<uint8_t>("world"[i]));
  sosos::storage::fat32::Volume::DirectoryEntry stat{};
  assert(volume.stat_path("/SUBDIR/NEST.TXT",&stat)&&stat.attributes==0x20U&&stat.size==5U);
  uint8_t range[3U]{};assert(volume.read_file_range("/SUBDIR/NEST.TXT",1U,range,sizeof(range),&count));assert(count==3U);
  assert(range[0]=='o'&&range[1]=='r'&&range[2]=='l');
- const uint8_t patch[2U]={'X','Y'};assert(volume.write_file_at("/SUBDIR/NEST.TXT",1U,patch,sizeof(patch)));
+ const uint8_t patch[2U]={'X','Y'};const uint32_t patch_flush_before=flush_count;
+ watched_directory_lba=1234U;watch_directory_write=true;
+ assert(volume.write_file_at("/SUBDIR/NEST.TXT",1U,patch,sizeof(patch)));
+ assert(!watch_directory_write&&flushes_at_directory_write>patch_flush_before);
  uint8_t patched[8U]{};assert(volume.read_file("/SUBDIR/NEST.TXT",patched,sizeof(patched),&count));assert(count==5U);
  assert(patched[0]=='w'&&patched[1]=='X'&&patched[2]=='Y'&&patched[3]=='l'&&patched[4]=='d');
  uint8_t extended_patch[200U];for(uint32_t i=0U;i<sizeof(extended_patch);++i)extended_patch[i]=static_cast<uint8_t>(i^0x5AU);
@@ -65,7 +84,10 @@ int main(){
  assert(volume.write_file_at("/SUBDIR/NEST.TXT",1000U,nullptr,0U));
  assert(volume.stat_path("/SUBDIR/NEST.TXT",&stat)&&stat.size==600U);
  assert(volume.stat_path("/SUBDIR",&stat)&&(stat.attributes&0x10U)!=0U);
+ const uint32_t replace_flush_before=flush_count;
+ watched_directory_lba=1234U;watch_directory_write=true;
  assert(volume.write_file("/SUBDIR/NEST.TXT",updated,sizeof(updated)));
+ assert(!watch_directory_write&&flushes_at_directory_write>replace_flush_before);
  uint8_t nested_updated[600U]{};assert(volume.read_file("/SUBDIR/NEST.TXT",nested_updated,sizeof(nested_updated),&count));assert(count==sizeof(nested_updated));
  for(uint32_t i=0U;i<600U;++i)assert(nested_updated[i]==updated[i]);
  assert(!volume.read_file("/SUBDIR/MISSING.TXT",nested,sizeof(nested),&count));
