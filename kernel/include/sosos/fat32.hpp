@@ -136,9 +136,11 @@ public:
   first[32]='.';first[33]='.';first[43]=0x10U;
   first[52]=static_cast<uint8_t>(parent>>16U);first[53]=static_cast<uint8_t>(parent>>24U);
   first[58]=static_cast<uint8_t>(parent);first[59]=static_cast<uint8_t>(parent>>8U);
-  if(!write_sector(lba,first)||!insert_directory_entry(parent,name,0x10U,cluster,0U)){
+  if(!write_sector(lba,first)||!sosos::storage::flush(device_)||
+     !insert_directory_entry(parent,name,0x10U,cluster,0U)){
    (void)set_fat_entry(cluster,0U);return false;
   }
+  // Publish the parent entry only after the new directory cluster is durable.
   return sosos::storage::flush(device_);
  }
  bool remove_file(const char* path) noexcept { return remove_entry(path,false); }
