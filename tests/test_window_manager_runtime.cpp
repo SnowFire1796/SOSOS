@@ -139,7 +139,8 @@ int main() {
 
     if (!runtime.destroy_window(20U, second)) return 27;
     if (runtime.manager().get(second) != nullptr || state.removed != 3U) return 28;
-    if (runtime.process_exit(20U)) return 29;
+    if (!runtime.process_exit(20U)) return 29;
+    if (!runtime.process_exit(20U)) return 51;
 
     State failing{};
     failing.fail_apply = true;
@@ -217,5 +218,52 @@ int main() {
     if (!retryable.process_exit(77U)) return 38;
     if (retryable.manager().get(retry_first) != nullptr ||
         retryable.manager().get(retry_second) != nullptr) return 39;
+    if (!retryable.process_exit(77U)) return 52;
+
+    // Model mutations remain committed when a compositor update fails.
+    // The failed presentation is retried rather than reported as an
+    // operation failure that could cause clients to replay the mutation.
+    State deferred_sync{};
+    Runtime sync_runtime;
+    Backend sync_backend{&deferred_sync, apply_window, remove_window,
+                         deliver_input, request_close};
+    if (!sync_runtime.initialize(800U, 600U, sync_backend)) return 53;
+    Handle sync_window{};
+    if (!sync_runtime.create_window(90U, 901U, {10, 10, 220U, 140U},
+            100U, 80U, kCreationFlags, "Deferred sync", &sync_window)) return 54;
+    deferred_sync.fail_apply = true;
+    if (!sync_runtime.move_window(90U, sync_window, 35, 45)) return 55;
+    const Window* moved = sync_runtime.manager().get(sync_window);
+    if (moved == nullptr || moved->bounds.x != 35 || moved->bounds.y != 45 ||
+        !sync_runtime.sync_pending()) return 56;
+    deferred_sync.fail_apply = false;
+    if (sync_runtime.retry_pending_removals() != 0U ||
+        sync_runtime.sync_pending()) return 57;
+    if (!sync_runtime.has_windows(90U) ||
+        !sync_runtime.process_exit(90U) ||
+        sync_runtime.has_windows(90U) ||
+        !sync_runtime.process_exit(90U)) return 58;
+
+    // A repaint failure on an unrelated surviving window must not strand
+    // an exited client's process/authority record after its windows are gone.
+    State exit_repaint{};
+    Runtime exit_runtime;
+    Backend exit_backend{&exit_repaint, apply_window, remove_window,
+                         deliver_input, request_close};
+    if (!exit_runtime.initialize(800U, 600U, exit_backend)) return 59;
+    Handle exiting_window{}, surviving_window{};
+    if (!exit_runtime.create_window(91U, 911U, {10, 10, 220U, 140U},
+            100U, 80U, kCreationFlags, "Exiting", &exiting_window)) return 60;
+    if (!exit_runtime.create_window(92U, 912U, {250, 10, 220U, 140U},
+            100U, 80U, kCreationFlags, "Survivor", &surviving_window)) return 61;
+    exit_repaint.fail_apply = true;
+    if (!exit_runtime.process_exit(91U)) return 62;
+    if (exit_runtime.manager().get(exiting_window) != nullptr ||
+        exit_runtime.manager().get(surviving_window) == nullptr ||
+        !exit_runtime.sync_pending()) return 63;
+    exit_repaint.fail_apply = false;
+    if (exit_runtime.retry_pending_removals() != 0U ||
+        exit_runtime.sync_pending()) return 64;
+    if (!exit_runtime.process_exit(92U)) return 65;
     return 0;
 }

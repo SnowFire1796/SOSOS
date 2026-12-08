@@ -193,7 +193,7 @@ public:
         for (DispatcherClient& client : clients_) {
             if (client.active != 0U) continue;
             client = {process_pid, 0U, response_endpoint, event_endpoint,
-                1U, {0U, 0U, 0U, 0U, 0U, 0U, 0U}};
+                1U, 0U, {0U, 0U, 0U, 0U, 0U, 0U}};
             return true;
         }
         return false;

@@ -37,7 +37,7 @@ public:
     constexpr Runtime() noexcept
         : manager_{}, backend_{}, client_capture_{}, chrome_capture_{},
           pending_removals_{}, pointer_x_(0), pointer_y_(0), buttons_(0U),
-          initialized_(false) {}
+          sync_pending_(false), initialized_(false) {}
 
     bool initialize(uint32_t width, uint32_t height, Backend backend) noexcept {
         if (backend.context == nullptr || backend.apply_window == nullptr ||
@@ -51,6 +51,7 @@ public:
         pointer_x_ = 0;
         pointer_y_ = 0;
         buttons_ = 0U;
+        sync_pending_ = false;
         initialized_ = true;
         return true;
     }
@@ -142,6 +143,7 @@ public:
                 ++remaining;
             }
         }
+        if (sync_pending_) (void)sync_all();
         return remaining;
     }
 
@@ -151,6 +153,8 @@ public:
             if (pending.active != 0U) ++count;
         return count;
     }
+
+    bool sync_pending() const noexcept { return sync_pending_; }
 
     // The Window Manager's model is authoritative. A failed compositor IPC
     // must not turn an already-committed state change into a false failure:
@@ -261,6 +265,7 @@ private:
     int32_t pointer_x_;
     int32_t pointer_y_;
     uint8_t buttons_;
+    bool sync_pending_;
     bool initialized_;
 
     bool remove_or_defer(uint32_t owner_pid, uint32_t surface_id) noexcept {
@@ -280,10 +285,15 @@ private:
         const Handle focused = manager_.focused();
         const bool is_focused = focused.slot == handle.slot &&
                                 focused.generation == handle.generation;
-        return backend_.apply_window(backend_.context, *window, is_focused);
+        if (!backend_.apply_window(backend_.context, *window, is_focused)) {
+            sync_pending_ = true;
+            return false;
+        }
+        return true;
     }
 
     bool sync_all() noexcept {
+        sync_pending_ = false;
         bool ok = true;
         for (uint32_t i = 0U; i < kMaxWindows; ++i) {
             const Window* window = manager_.at(i);
