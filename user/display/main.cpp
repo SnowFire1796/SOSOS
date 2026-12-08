@@ -386,18 +386,23 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    bool done=false;
    if(attached&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage))
     done=server.damage(sender,slots[request.slot].surface,{0,0,slots[request.slot].width,slots[request.slot].height})&&redraw();
-   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)){
+   // Detach and Cancel are deliberately idempotent across all three
+   // states. In particular, Cancel must also undo an Attach whose reply was
+   // delayed or lost; otherwise the WM could revoke the backing pages while
+   // the compositor still holds a live surface pointer.
+   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)||
+      header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Cancel)){
     if(attached){
      done=server.destroy(sender,slots[request.slot].surface);
-     if(done){(void)stacking.release(request.slot+1U);slots[request.slot]={};}
-     if(done)(void)redraw();
+     if(done){
+      (void)stacking.release(request.slot+1U);
+      slots[request.slot]={};
+      (void)redraw();
+     }
+    }else if(unattached){
+     slots[request.slot]={};
+     done=true;
     }else if(slot_empty)done=true;
-   }
-   // A failed Attach can leave a reservation without a compositor surface.
-   // Only its owner (the authenticated WM) may cancel that exact reservation.
-   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Cancel)){
-    if(unattached){slots[request.slot]={};done=true;}
-    else if(slot_empty)done=true;
    }
    (void)reply(request.response_endpoint,header->operation,header->request_id,done?0:-1,request.slot,0U);
   }
