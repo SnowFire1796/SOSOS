@@ -349,7 +349,7 @@ int main() {
     Handle reboot_shell{};
     if (!rebooted.create_internal_window(30U, {140, 110, 520U, 320U},
             80U, 80U, Movable | Closable, "Desktop Shell", &reboot_shell) ||
-        !rebooted.register_internal_client(30U, 0xD0U, 0xD0U)) return 37;
+        !rebooted.register_internal_client(30U, 0xD0U, 0xD3U)) return 37;
     ClientHello reboot_hello{};
     initialize_control(reboot_hello, static_cast<uint16_t>(DispatcherOperation::RegisterClient), 13U);
     reboot_hello.application_id = 77U;
