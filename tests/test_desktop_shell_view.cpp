@@ -15,7 +15,7 @@ int main(){
  ShellViewState view{1U,0U,0U,0U,{0U,0U,0U}};
  if(!render_desktop_shell(surface,theme,desktop,view,apps,widgets,notices,quick))return 7;
  if(pixels[0]!=theme.colors.accent)return 8;
- if(pixels[60U*640U+20U]!=theme.colors.surface)return 9;
+ if(pixels[63U*640U+20U]!=theme.colors.surface)return 9;
  view.launcher_open=1U;view.quick_settings_open=1U;view.notifications_open=1U;
  if(!render_desktop_shell(surface,theme,desktop,view,apps,widgets,notices,quick))return 10;
  // Simultaneous overlays must occupy opposite sides rather than obscure one another.
