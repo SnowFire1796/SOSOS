@@ -60,7 +60,8 @@ int main() {
     if(!runtime.create_window(10U,101U,{10,10,240U,160U},100U,80U,kCreationFlags,"Normal",&normal))return 2;
     if(!runtime.create_window(10U,102U,{270,10,240U,160U},100U,80U,kCreationFlags,"Maximized",&maximized))return 3;
     if(!runtime.create_window(10U,103U,{10,190,240U,160U},100U,80U,kCreationFlags,"Minimized",&minimized))return 4;
-    if(!runtime.maximize(10U,maximized)||!runtime.minimize(10U,minimized))return 5;
+    if(!runtime.maximize(10U,maximized)||!runtime.minimize(10U,minimized)||
+       !runtime.set_visible(10U,minimized,false))return 5;
 
     RecoveryJournal journal;
     if(!journal.capture(runtime.manager(),10U,700U)||journal.count()!=3U)return 6;
@@ -107,7 +108,10 @@ int main() {
         if(w->owner_pid!=20U)return 9;
         if(w->surface_id==1101U)++normal_count;
         if(w->surface_id==1102U){++max_count;if((w->flags&Maximized)==0U)return 10;}
-        if(w->surface_id==1103U){++min_count;if((w->flags&Minimized)==0U)return 11;}
+        if(w->surface_id==1103U){
+            ++min_count;
+            if((w->flags&Minimized)==0U||(w->flags&Visible)!=0U)return 11;
+        }
     }
     if(normal_count!=1U||max_count!=1U||min_count!=1U)return 12;
 
