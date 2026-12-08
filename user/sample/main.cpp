@@ -305,6 +305,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  hello.application_id=equal_text(mode,"files")?1U:equal_text(mode,"settings")?2U:
                      equal_text(mode,"tasks")?3U:4U;
  hello.response_endpoint=endpoint;hello.event_endpoint=endpoint;
+ diagnostic("SOSOS: DEBUG: Desktop app sending WM RegisterClient\\n");
  if(!send_wm_request(client_requests,&hello,static_cast<uint32_t>(sizeof(hello))))
   return desktop_failure("register independent WM client",65);
  sosos::wm::ControlReply reply{};
@@ -313,6 +314,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   return desktop_failure("WM client registration acknowledgement",66);
  if(reply.control.message.status!=0)
   return desktop_failure("WM rejected independent client registration",reply.control.message.status);
+ diagnostic("SOSOS: DEBUG: Desktop app received RegisterClient reply\\n");
  uint32_t x=70U,y=90U,width=440U,height=310U;
  const char* title="SOSOS App";
  if(equal_text(mode,"files")){x=40U;y=72U;width=440U;height=340U;title="File Manager";}
@@ -329,12 +331,14 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  create.bounds={static_cast<int32_t>(x),static_cast<int32_t>(y),width,height};
  create.min_width=120U;create.min_height=80U;
  create.window_flags=sosos::wm::Movable|sosos::wm::Closable;
+ diagnostic("SOSOS: DEBUG: Desktop app sending WM Create\\n");
  if(!send_wm_request(client_requests,&create,static_cast<uint32_t>(sizeof(create)))||
     !receive_wm_control_reply(endpoint,wm_pid,request_id,
       static_cast<uint16_t>(sosos::wm::DispatcherOperation::Create),&reply))
   return desktop_failure("create independent WM window",68);
  if(reply.control.message.status!=0)
   return desktop_failure("WM rejected independent window creation",reply.control.message.status);
+ diagnostic("SOSOS: DEBUG: Desktop app received Create reply\\n");
  ++request_id;
  if(!sosos::wm::valid_handle(reply.window)||reply.surface_id==0U||
     reply.shared_handle==0U||reply.client_mapping_base==0U)return 69;
@@ -342,6 +346,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
  const uint64_t pixels=static_cast<uint64_t>(width)*height;
  const uint32_t pages=static_cast<uint32_t>((pixels*4ULL+4095ULL)/4096ULL);
+ diagnostic("SOSOS: DEBUG: Desktop app validating WM shared surface\\n");
  sosos::user_abi::SharedInfo shared_info{};
  if(!sosos::user::shared_info(reply.shared_handle,&shared_info).ok()||
     shared_info.owner_pid!=wm_pid||shared_info.page_count!=pages||
@@ -351,6 +356,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
     !sosos::user::shared_info(reply.shared_handle,&shared_info).ok()||
     shared_info.owner_pid!=wm_pid||shared_info.page_count!=pages||
     shared_info.mapping_base!=reply.client_mapping_base)return 70;
+ diagnostic("SOSOS: DEBUG: Desktop app mapped WM shared surface\\n");
  auto* pixels_ptr=reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(reply.client_mapping_base));
  sosos::render::Surface surface{pixels_ptr,static_cast<uint64_t>(pages)*1024ULL,
   width,height,width};
@@ -364,12 +370,14 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  for(uint32_t i=0U;i<sizeof(title_request.title);++i)title_request.title[i]='\0';
  for(uint32_t i=0U;title[i]!='\0'&&i<sizeof(title_request.title)-1U;++i)
   title_request.title[i]=title[i];
+ diagnostic("SOSOS: DEBUG: Desktop app sending WM SetTitle\\n");
  if(!send_wm_request(client_requests,&title_request,static_cast<uint32_t>(sizeof(title_request)))||
     !receive_wm_control_reply(endpoint,wm_pid,request_id,
       static_cast<uint16_t>(sosos::wm::DispatcherOperation::SetTitle),&reply))
   return desktop_failure("set independent WM window title",71);
  if(reply.control.message.status!=0)
   return desktop_failure("WM rejected independent window title",reply.control.message.status);
+ diagnostic("SOSOS: DEBUG: Desktop app received SetTitle reply\\n");
  ++request_id;
  char editor_text[8192U]="Start typing...";
  char files_text[64U]="Filesystem access unavailable";
@@ -417,7 +425,11 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  const char* app_mode=equal_text(mode,"files")?"FILE MANAGER":
       equal_text(mode,"settings")?"SETTINGS":
       equal_text(mode,"tasks")?"TASK MANAGER":"TEXT EDITOR";
- if(!render_independent_app(surface,app_mode,editor_text,files_text,task_text,editor_status,light_theme))return 72;
+ diagnostic("SOSOS: DEBUG: Desktop app beginning initial render\\n");
+ if(!render_independent_app(surface,app_mode,editor_text,files_text,task_text,editor_status,light_theme)){
+  diagnostic("SOSOS: DEBUG: Desktop app initial render failed\\n");return 72;
+ }
+ diagnostic("SOSOS: DEBUG: Desktop app initial render completed\\n");
  auto damage=[&]() noexcept -> bool {
   sosos::wm::WindowRequest request{};
   request.control.message={sosos::service::kProtocolVersion,
