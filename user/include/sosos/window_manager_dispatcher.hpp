@@ -241,12 +241,18 @@ public:
             operation == static_cast<uint16_t>(DispatcherOperation::Maximize) ||
             operation == static_cast<uint16_t>(DispatcherOperation::Restore) ||
             operation == static_cast<uint16_t>(DispatcherOperation::Damage)) {
-            if (packet_bytes != sizeof(WindowRequest)) return false;
+            if (packet_bytes != sizeof(WindowRequest)) {
+                (void)send_status(*client, control, -1);
+                return false;
+            }
             WindowRequest request{};
             copy_bytes(&request, packet, static_cast<uint32_t>(sizeof(request)));
             const auto op = static_cast<ControlOperation>(operation);
             if (!valid_window_request(request, op) ||
-                !owns_window(sender_pid, request.window)) return false;
+                !owns_window(sender_pid, request.window)) {
+                (void)send_status(*client, control, -1);
+                return false;
+            }
             const bool changed = dispatch_window_operation(sender_pid,
                 request.window, op, *client, control);
             if (changed && op != ControlOperation::Focus &&
@@ -256,12 +262,18 @@ public:
         }
         if (operation == static_cast<uint16_t>(DispatcherOperation::Move) ||
             operation == static_cast<uint16_t>(DispatcherOperation::Resize)) {
-            if (packet_bytes != sizeof(GeometryRequest)) return false;
+            if (packet_bytes != sizeof(GeometryRequest)) {
+                (void)send_status(*client, control, -1);
+                return false;
+            }
             GeometryRequest request{};
             copy_bytes(&request, packet, static_cast<uint32_t>(sizeof(request)));
             const auto op = static_cast<ControlOperation>(operation);
             if (!valid_geometry_request(request, op) ||
-                !owns_window(sender_pid, request.window)) return false;
+                !owns_window(sender_pid, request.window)) {
+                (void)send_status(*client, control, -1);
+                return false;
+            }
             bool changed = false;
             if (op == ControlOperation::Move) {
                 changed = runtime_.move_window(sender_pid, request.window,
@@ -286,21 +298,33 @@ public:
             return send_status(*client, control, changed ? 0 : -1);
         }
         if (operation == static_cast<uint16_t>(DispatcherOperation::SetTitle)) {
-            if (packet_bytes != sizeof(TitleRequest)) return false;
+            if (packet_bytes != sizeof(TitleRequest)) {
+                (void)send_status(*client, control, -1);
+                return false;
+            }
             TitleRequest request{};
             copy_bytes(&request, packet, static_cast<uint32_t>(sizeof(request)));
             if (!valid_title_request(request) ||
-                !owns_window(sender_pid, request.window)) return false;
+                !owns_window(sender_pid, request.window)) {
+                (void)send_status(*client, control, -1);
+                return false;
+            }
             const bool changed = runtime_.set_title(sender_pid, request.window, request.title);
             return send_status(*client, control, changed ? 0 : -1);
         }
         if (operation == static_cast<uint16_t>(DispatcherOperation::SetVisible) ||
             operation == static_cast<uint16_t>(DispatcherOperation::CloseReply)) {
-            if (packet_bytes != sizeof(StateRequest)) return false;
+            if (packet_bytes != sizeof(StateRequest)) {
+                (void)send_status(*client, control, -1);
+                return false;
+            }
             StateRequest request{};
             copy_bytes(&request, packet, static_cast<uint32_t>(sizeof(request)));
             if (!valid_state_request(request, operation) ||
-                !owns_window(sender_pid, request.window)) return false;
+                !owns_window(sender_pid, request.window)) {
+                (void)send_status(*client, control, -1);
+                return false;
+            }
             bool changed = false;
             if (operation == static_cast<uint16_t>(DispatcherOperation::SetVisible))
                 changed = runtime_.set_visible(sender_pid, request.window, request.value != 0U);
