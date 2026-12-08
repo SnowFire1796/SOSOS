@@ -233,8 +233,8 @@ int main() {
             100U, 80U, kCreationFlags, "Deferred sync", &sync_window)) return 54;
     deferred_sync.fail_apply = true;
     if (!sync_runtime.move_window(90U, sync_window, 35, 45)) return 55;
-    const Window* moved = sync_runtime.manager().get(sync_window);
-    if (moved == nullptr || moved->bounds.x != 35 || moved->bounds.y != 45 ||
+    const Window* moved_window_state = sync_runtime.manager().get(sync_window);
+    if (moved_window_state == nullptr || moved_window_state->bounds.x != 35 || moved_window_state->bounds.y != 45 ||
         !sync_runtime.sync_pending()) return 56;
     deferred_sync.fail_apply = false;
     if (sync_runtime.retry_pending_removals() != 0U ||
