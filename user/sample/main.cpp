@@ -580,9 +580,12 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  constexpr uint64_t local_base=64ULL*1024ULL*1024ULL*1024ULL+96ULL*1024ULL*1024ULL;
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
  const auto response=sosos::user::endpoint_create();
- if(!response.ok())return desktop_failure("response endpoint creation",13);
+ const auto event=sosos::user::endpoint_create();
+ if(!response.ok()||response.value==0||!event.ok()||event.value==0||
+    response.value==event.value)
+  return desktop_failure("separate response/event endpoint creation",13);
  const uint64_t response_endpoint=static_cast<uint64_t>(response.value);
- const uint64_t event_endpoint=response_endpoint;
+ const uint64_t event_endpoint=static_cast<uint64_t>(event.value);
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
  const auto display_response_result=sosos::user::endpoint_create();
  if(!display_response_result.ok()||display_response_result.value==0)
@@ -594,7 +597,9 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   return desktop_failure("initialize WM Display backend",14);
 #endif
  if(!sosos::user::ipc_transfer(response_endpoint,display_pid,1U).ok())return desktop_failure("response endpoint grant to Display",14);
- if(!sosos::user::ipc_transfer(response_endpoint,input_pid,1U).ok())return desktop_failure("response endpoint grant to Input",14);
+ if(!sosos::user::ipc_transfer(response_endpoint,input_pid,1U).ok()||
+    !sosos::user::ipc_transfer(event_endpoint,input_pid,1U).ok())
+  return desktop_failure("response/event endpoint grants to Input",14);
  sosos::desktop::DisplayReserve reserve{
   {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
    static_cast<uint16_t>(sosos::desktop::DisplayOperation::Reserve),1U,
@@ -779,8 +784,11 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 #endif
   alignas(8) uint8_t packet[64U]{};
   uint32_t sender_pid=0U;
-  const auto received=sosos::user::ipc_receive_from(response_endpoint,packet,
+  auto received=sosos::user::ipc_receive_from(response_endpoint,packet,
       static_cast<uint32_t>(sizeof(packet)),&sender_pid,0U);
+  if(!received.ok()||received.value==0)
+   received=sosos::user::ipc_receive_from(event_endpoint,packet,
+       static_cast<uint32_t>(sizeof(packet)),&sender_pid,0U);
   if(received.ok()&&received.value>=static_cast<int64_t>(sizeof(sosos::service::MessageHeader))){
    const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
    if(header->service==static_cast<uint16_t>(sosos::service::Service::Shell)&&
