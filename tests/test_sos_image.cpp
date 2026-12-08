@@ -32,6 +32,18 @@ int main() {
         std::memcpy(image, &candidate, sizeof(candidate));
         return !validate(image, sizeof(image), &parsed);
     };
+    Header maximum_text = header;
+    maximum_text.text_size = kMaxTextBytes;
+    maximum_text.rodata_offset = 0U;
+    maximum_text.rodata_size = 0U;
+    maximum_text.data_offset = 0U;
+    maximum_text.data_size = 0U;
+    maximum_text.bss_size = 0U;
+    std::memcpy(image, &maximum_text, sizeof(maximum_text));
+    if (!validate(image, sizeof(image), &parsed) ||
+        parsed.text_size != kMaxTextBytes) return EXIT_FAILURE;
+    maximum_text.text_size = kMaxTextBytes + 1U;
+    if (!expect_invalid(maximum_text)) return EXIT_FAILURE;
     Header bad = header;
     bad.magic[0] = 'X';
     if (!expect_invalid(bad)) return EXIT_FAILURE;
