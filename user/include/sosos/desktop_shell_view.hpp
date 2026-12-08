@@ -84,8 +84,10 @@ inline bool render_desktop_shell(render::Surface& target,const Theme& theme,
         if(!render::fill_rect(target,{x,y,box_w,box_h},theme.colors.surface_alt)||
            !render::fill_rect(target,{x,y,box_w,34U},theme.colors.panel))return false;
         (void)render::draw_text(target,x+12,y+13,"APPLICATION LAUNCHER",theme.colors.text);
+        const uint32_t row_limit=box_h>=63U?
+            (((box_h-63U)/22U+1U)<8U?((box_h-63U)/22U+1U):8U):0U;
         uint32_t row=0U;
-        for(uint32_t i=0U;i<apps.count()&&row<8U;++i){
+        for(uint32_t i=0U;i<apps.count()&&row<row_limit;++i){
             const AppEntry* app=apps.at(i);if(app==nullptr||app->visible==0U)continue;
             const int32_t row_y=y+48+static_cast<int32_t>(row*22U);
             (void)render::fill_rect(target,{x+8,row_y-4,box_w-16U,19U},theme.colors.surface);
@@ -113,8 +115,10 @@ inline bool render_desktop_shell(render::Surface& target,const Theme& theme,
         const uint32_t panel_h=height>210U?height-24U:height-8U;
         if(!render::fill_rect(target,{x,12,238U,panel_h},theme.colors.surface_alt))return false;
         (void)render::draw_text(target,x+10,24,"NOTIFICATIONS",theme.colors.text);
+        const uint32_t row_limit=panel_h>=72U?
+            (((panel_h-72U)/42U+1U)<6U?((panel_h-72U)/42U+1U):6U):0U;
         uint32_t shown=0U;
-        for(uint32_t i=0U;i<notifications.count()&&shown<6U;++i){
+        for(uint32_t i=0U;i<notifications.count()&&shown<row_limit;++i){
             const Notification* item=notifications.at(notifications.count()-1U-i);
             if(item==nullptr)continue;
             const int32_t y=48+static_cast<int32_t>(shown*42U);
