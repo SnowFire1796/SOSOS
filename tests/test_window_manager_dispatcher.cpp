@@ -152,6 +152,17 @@ int main() {
     const Handle after_click = dispatcher.runtime().manager().focused();
     if (after_click.slot != created.window.slot ||
         after_click.generation != created.window.generation) return 23;
+    // A registered client must receive a terminal denial for a malformed or
+    // foreign handle instead of waiting forever on its response endpoint.
+    WindowRequest invalid_focus{};
+    initialize_control(invalid_focus,
+        static_cast<uint16_t>(DispatcherOperation::Focus), 33U);
+    invalid_focus.window = {created.window.slot, 0U, created.window.generation + 1U};
+    const uint32_t replies_before_invalid = state.replies;
+    if (dispatcher.handle_request(20U, &invalid_focus, sizeof(invalid_focus)) ||
+        state.replies != replies_before_invalid + 1U ||
+        state.last_reply.control.message.request_id != 33U ||
+        state.last_reply.control.message.status == 0) return 67;
 
     GeometryRequest move{};
     initialize_control(move, static_cast<uint16_t>(DispatcherOperation::Move), 3U);
