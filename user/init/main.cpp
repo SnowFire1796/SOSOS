@@ -622,6 +622,7 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
  sosos::desktop::LoginSubmitPayload request{};
  const auto* payload=packet+sizeof(sosos::service::MessageHeader);
  for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=payload[i];
+ write_status("SOSOS: DEBUG: Init received graphical login submission\\n");
  const uint64_t shared_handle=static_cast<uint64_t>(request.shared_handle_low)|
   (static_cast<uint64_t>(request.shared_handle_high)<<32U);
  const uint64_t response_endpoint=static_cast<uint64_t>(request.response_endpoint_low)|
@@ -640,6 +641,7 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
     shared.owner_pid!=sender_pid||shared.page_count!=1U||shared.mapping_base!=input_base){
   send_login_result(response_endpoint,header->request_id,-1,response_operation);return true;
  }
+ write_status("SOSOS: DEBUG: Init validated graphical login secret mapping\\n");
  sosos::desktop::LoginSecret secret{};
  const auto* source=reinterpret_cast<const volatile uint8_t*>(static_cast<uintptr_t>(input_base));
  auto* destination=reinterpret_cast<uint8_t*>(&secret);
@@ -660,9 +662,12 @@ bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop
                               static_cast<size_t>(kAuthScratchBytes)};
   if(create_mode)
    authenticated=create_standard_account(secret,fs_requests,fs_responses,filesystem_pid,&account);
-  else
+  else{
+   write_status("SOSOS: DEBUG: Init starting Argon2 account verification\\n");
    authenticated=sosos::identity::authenticate(g_account_database,secret.username,
     secret.password,secret.password_bytes,verify_account_password,&context,&account);
+   write_status("SOSOS: DEBUG: Init completed Argon2 account verification\\n");
+  }
  }
  volatile uint8_t* password=secret.password;
  for(uint32_t i=0U;i<sizeof(secret.password);++i)password[i]=0U;

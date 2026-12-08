@@ -953,6 +953,9 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        else if(!password_focus&&username_length!=0U)username[--username_length]='\0';
        (void)request_redraw();
       }else if(key==10U&&!session_pending){
+       diagnostic(password_focus?
+        "SOSOS: DEBUG: graphical login password submitted\\n":
+        "SOSOS: DEBUG: graphical login username submitted\\n");
        if(!password_focus){password_focus=true;login_status="ENTER PASSWORD";}
        else if(!login_pending&&username_length!=0U&&password_length!=0U){
         const auto secret_object=sosos::user::shared_create(1U);
@@ -965,6 +968,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
          for(uint32_t i=0U;i<sizeof(secret->username);++i)secret->username[i]=username[i];
          for(uint32_t i=0U;i<password_length;++i)secret->password[i]=password[i];
          const uint64_t secret_handle=static_cast<uint64_t>(secret_object.value);
+         diagnostic("SOSOS: DEBUG: graphical login secret created\\n");
          const sosos::desktop::LoginSubmitPayload payload{static_cast<uint32_t>(secret_handle),static_cast<uint32_t>(secret_handle>>32U),
           static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
          const sosos::service::MessageHeader request_header{
@@ -972,8 +976,10 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
           static_cast<uint16_t>(create_mode?sosos::service::Operation::AccountCreate:sosos::service::Operation::LoginSubmit),login_request_id,
           static_cast<uint32_t>(sizeof(payload)),0};
          struct Request {sosos::service::MessageHeader header;sosos::desktop::LoginSubmitPayload payload;} request{request_header,payload};
+         diagnostic("SOSOS: DEBUG: granting graphical login secret to Init\\n");
          if(sosos::user::shared_grant(secret_handle,init_pid).ok()&&
             sosos::user::ipc_send(login_endpoint,&request,static_cast<uint32_t>(sizeof(request))).ok()){
+          diagnostic("SOSOS: DEBUG: graphical login request sent to Init\\n");
           pending_secret_handle=secret_handle;login_pending=true;login_status="AUTHENTICATING";
           for(auto& byte:password)byte=0U;password_length=0U;
          }else{
