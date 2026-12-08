@@ -299,6 +299,15 @@ int main() {
     persisted_move.bounds = {250, 260, 320U, 220U};
     if (!dispatcher.handle_request(21U, &persisted_move, sizeof(persisted_move)))
         return 34;
+    TitleRequest persisted_title{};
+    initialize_control(persisted_title,
+        static_cast<uint16_t>(DispatcherOperation::SetTitle), 15U);
+    persisted_title.window = persisted_move.window;
+    constexpr char recovered_title[] = "Recovered Editor";
+    for (uint32_t i = 0U; i < sizeof(recovered_title); ++i)
+        persisted_title.title[i] = recovered_title[i];
+    if (!dispatcher.handle_request(21U, &persisted_title, sizeof(persisted_title)) ||
+        state.last_reply.control.message.status != 0) return 68;
 
     // Simulate a full OS reboot: a fresh dispatcher has no process-exit callback
     // to help it, so it must reconstruct the moved placement from disk storage.
@@ -328,7 +337,10 @@ int main() {
     if (!rebooted.handle_request(22U, &reboot_create, sizeof(reboot_create))) return 39;
     const Window* reboot_restored = rebooted.runtime().manager().get(reboot_state.last_reply.window);
     if (reboot_restored == nullptr || reboot_restored->bounds.x != 250 ||
-        reboot_restored->bounds.y != 260 || rebooted.recovery_restore_count() != 1U)
+        reboot_restored->bounds.y != 260 ||
+        reboot_restored->title[0] != 'R' ||
+        reboot_restored->title[10] != 't' ||
+        rebooted.recovery_restore_count() != 1U)
         return 40;
     return 0;
 }
