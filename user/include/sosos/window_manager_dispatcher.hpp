@@ -512,9 +512,17 @@ private:
         }
         SurfaceLease surface{};
         if (!backend_.create_surface(backend_.context, owner_pid,
-                request.bounds, &surface) || surface.surface_id == 0U ||
-            surface.shared_handle == 0U || surface.client_mapping_base == 0U)
+                request.bounds, &surface)) return false;
+        if (surface.surface_id == 0U || surface.shared_handle == 0U ||
+            surface.client_mapping_base == 0U) {
+            // A backend may fail after reserving a compositor slot. If it
+            // supplied a usable surface identifier, release that reservation
+            // instead of leaking it on an invalid lease response.
+            if (surface.surface_id != 0U)
+                (void)backend_.remove_surface(backend_.context, owner_pid,
+                    surface.surface_id);
             return false;
+        }
         Handle window{};
         const char* restored_title = checkpoint != nullptr
             ? checkpoint->title : "Application";
