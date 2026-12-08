@@ -536,7 +536,7 @@ private:
                 restored = runtime_.minimize(owner_pid, window);
             else if ((checkpoint->state_flags & Maximized) != 0U)
                 restored = runtime_.maximize(owner_pid, window);
-            else if ((checkpoint->state_flags & Visible) == 0U)
+            if (restored && (checkpoint->state_flags & Visible) == 0U)
                 restored = runtime_.set_visible(owner_pid, window, false);
             if (!restored) {
                 if (runtime_.destroy_window(owner_pid, window))
