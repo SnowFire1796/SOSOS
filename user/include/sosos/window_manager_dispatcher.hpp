@@ -189,6 +189,7 @@ public:
                                   uint64_t event_endpoint) noexcept {
         if (!initialized_ || process_pid != manager_pid_ ||
             response_endpoint == 0U || event_endpoint == 0U ||
+            response_endpoint == event_endpoint ||
             find_client(process_pid) != nullptr) return false;
         for (DispatcherClient& client : clients_) {
             if (client.active != 0U) continue;
