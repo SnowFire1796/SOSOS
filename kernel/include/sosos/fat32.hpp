@@ -287,6 +287,8 @@ public:
    }
   }
 
+  // Persist the replacement data and FAT chain before publishing its directory entry.
+  if(!sosos::storage::flush(device_)){if(new_first!=0U)(void)free_chain(new_first);return false;}
   uint8_t directory[kSectorBytes];
   if(!read_sector(device_,geometry_,dir_sector,directory)){if(new_first!=0U)(void)free_chain(new_first);return false;}
   uint8_t* entry=directory+dir_offset;
@@ -330,6 +332,10 @@ public:
    }
    if(i+1U<needed){uint32_t following=0U;if(!read_fat_entry(current,&following)||!valid_next_cluster(geometry_,following)||following>=0x0FFFFFF8U){(void)free_chain(new_first);return false;}current=following;}
   }
+  // The new cluster chain must be durable before the directory points to it.
+  if(!sosos::storage::flush(device_)){if(new_first!=0U)(void)free_chain(new_first);return false;}
+  // The new cluster chain must be durable before the root entry is switched.
+  if(!sosos::storage::flush(device_)){if(new_first!=0U)(void)free_chain(new_first);return false;}
   uint8_t directory[kSectorBytes];if(!read_sector(device_,geometry_,dir_sector,directory)){if(new_first!=0U)(void)free_chain(new_first);return false;}
   uint8_t* entry=directory+dir_offset;
   for(uint32_t i=0U;i<11U;++i)if(entry[i]!=static_cast<uint8_t>(short_name[i])){if(new_first!=0U)(void)free_chain(new_first);return false;}
