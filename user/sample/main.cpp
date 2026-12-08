@@ -580,12 +580,12 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  constexpr uint64_t local_base=64ULL*1024ULL*1024ULL*1024ULL+96ULL*1024ULL*1024ULL;
  constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
  const auto response=sosos::user::endpoint_create();
- const auto event=sosos::user::endpoint_create();
- if(!response.ok()||response.value==0||!event.ok()||event.value==0||
-    response.value==event.value)
+ const auto event_creation=sosos::user::endpoint_create();
+ if(!response.ok()||response.value==0||!event_creation.ok()||
+    event_creation.value==0||response.value==event_creation.value)
   return desktop_failure("separate response/event endpoint creation",13);
  const uint64_t response_endpoint=static_cast<uint64_t>(response.value);
- const uint64_t event_endpoint=static_cast<uint64_t>(event.value);
+ const uint64_t event_endpoint=static_cast<uint64_t>(event_creation.value);
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
  const auto display_response_result=sosos::user::endpoint_create();
  if(!display_response_result.ok()||display_response_result.value==0)
