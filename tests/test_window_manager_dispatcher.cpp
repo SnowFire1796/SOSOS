@@ -349,13 +349,13 @@ int main() {
     reboot_create.window_flags = Movable | Closable;
     if (!rebooted.handle_request(22U, &reboot_create, sizeof(reboot_create))) return 39;
     const Window* reboot_restored = rebooted.runtime().manager().get(reboot_state.last_reply.window);
-    if (reboot_restored == nullptr || reboot_restored->bounds.x != 250 ||
-        reboot_restored->bounds.y != 260 ||
-        reboot_restored->title[0] != 'R' ||
-        reboot_restored->title[13] != 't' ||
-        (reboot_restored->flags & Minimized) == 0U ||
-        (reboot_restored->flags & Visible) != 0U ||
-        rebooted.recovery_restore_count() != 1U)
-        return 40;
+    if (reboot_restored == nullptr) return 40;
+    if (reboot_restored->bounds.x != 250 || reboot_restored->bounds.y != 260)
+        return 71;
+    if (reboot_restored->title[0] != 'R') return 72;
+    if (reboot_restored->title[13] != 't') return 73;
+    if ((reboot_restored->flags & Minimized) == 0U) return 74;
+    if ((reboot_restored->flags & Visible) != 0U) return 75;
+    if (rebooted.recovery_restore_count() != 1U) return 76;
     return 0;
 }
