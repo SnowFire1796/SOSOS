@@ -308,6 +308,19 @@ int main() {
         persisted_title.title[i] = recovered_title[i];
     if (!dispatcher.handle_request(21U, &persisted_title, sizeof(persisted_title)) ||
         state.last_reply.control.message.status != 0) return 68;
+    WindowRequest minimize{};
+    initialize_control(minimize,
+        static_cast<uint16_t>(DispatcherOperation::Minimize), 16U);
+    minimize.window = persisted_move.window;
+    if (!dispatcher.handle_request(21U, &minimize, sizeof(minimize)) ||
+        state.last_reply.control.message.status != 0) return 69;
+    StateRequest hide_minimized{};
+    initialize_control(hide_minimized,
+        static_cast<uint16_t>(DispatcherOperation::SetVisible), 17U);
+    hide_minimized.window = persisted_move.window;
+    hide_minimized.value = 0U;
+    if (!dispatcher.handle_request(21U, &hide_minimized, sizeof(hide_minimized)) ||
+        state.last_reply.control.message.status != 0) return 70;
 
     // Simulate a full OS reboot: a fresh dispatcher has no process-exit callback
     // to help it, so it must reconstruct the moved placement from disk storage.
@@ -340,6 +353,8 @@ int main() {
         reboot_restored->bounds.y != 260 ||
         reboot_restored->title[0] != 'R' ||
         reboot_restored->title[13] != 't' ||
+        (reboot_restored->flags & Minimized) == 0U ||
+        (reboot_restored->flags & Visible) != 0U ||
         rebooted.recovery_restore_count() != 1U)
         return 40;
     return 0;
