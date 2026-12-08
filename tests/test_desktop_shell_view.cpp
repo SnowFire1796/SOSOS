@@ -28,8 +28,10 @@ int main(){
  sosos::render::Surface small{small_pixels,320U*240U,320U,240U,320U};
  for(uint32_t i=0U;i<12U;++i){
   const uint32_t id=100U+i;
+  uint32_t notification_id=0U;
   if(!apps.add(id,"App"))return 14;
-  if(!notices.push(id,i,NotificationPriority::Normal,false,"Notice","Body",nullptr))return 15;
+  if(!notices.push(id,i,NotificationPriority::Normal,false,"Notice","Body",
+                   &notification_id))return 15;
  }
  ShellViewState small_launcher{1U,1U,0U,0U,{0U,0U,0U}};
  if(!render_desktop_shell(small,theme,desktop,small_launcher,apps,widgets,notices,quick))return 16;
