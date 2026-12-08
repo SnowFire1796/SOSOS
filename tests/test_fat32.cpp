@@ -92,7 +92,9 @@ int main(){
  for(uint32_t i=0U;i<600U;++i)assert(nested_updated[i]==updated[i]);
  assert(!volume.read_file("/SUBDIR/MISSING.TXT",nested,sizeof(nested),&count));
  const uint32_t flush_before=flush_count;
+ watched_directory_lba=1234U;watch_directory_write=true;
  assert(volume.create_directory("/SUBDIR/INNER"));
+ assert(!watch_directory_write&&flushes_at_directory_write>flush_before);
  assert(flush_count>flush_before);
  assert(volume.create_file("/SUBDIR/INNER/NEW.TXT"));
  sosos::storage::fat32::Volume::DirectoryEntry entry{};
