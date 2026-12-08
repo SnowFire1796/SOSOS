@@ -155,6 +155,11 @@ public:
     }
 
     bool sync_pending() const noexcept { return sync_pending_; }
+    bool remove_surface_or_defer(uint32_t owner_pid,
+                                 uint32_t surface_id) noexcept {
+        if (!initialized_ || owner_pid <= 1U || surface_id == 0U) return false;
+        return remove_or_defer(owner_pid, surface_id);
+    }
 
     // The Window Manager's model is authoritative. A failed compositor IPC
     // must not turn an already-committed state change into a false failure:
