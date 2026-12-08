@@ -120,7 +120,8 @@ int main() {
     Handle shell_window{};
     if (!dispatcher.create_internal_window(10U, {140, 110, 520U, 320U},
             80U, 80U, Movable | Closable, "Desktop Shell", &shell_window) ||
-        !dispatcher.register_internal_client(10U, 0xA0U, 0xA0U)) return 20;
+        dispatcher.register_internal_client(10U, 0xA0U, 0xA0U) ||
+        !dispatcher.register_internal_client(10U, 0xA0U, 0xA1U)) return 20;
 
     ClientHello hello{};
     initialize_control(hello, static_cast<uint16_t>(DispatcherOperation::RegisterClient), 1U);
