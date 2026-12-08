@@ -99,7 +99,7 @@ public:
  }
 private:
  static void diagnostic(const char* text) noexcept {
-  uint32_t length=0U;while(text[length]!='\\0')++length;
+  uint32_t length=0U;while(text[length]!=0)++length;
   (void)sosos::user::console_write(text,length);
  }
 
