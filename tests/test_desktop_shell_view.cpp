@@ -22,5 +22,18 @@ int main(){
  if(pixels[12U*640U+12U]!=theme.colors.surface_alt)return 12;
  if(pixels[12U*640U+(640U-190U)]!=theme.colors.surface_alt)return 13;
  if(render_desktop_shell(surface,theme,desktop,{0U,0U,0U,0U,{0U,0U,0U}},apps,widgets,notices,quick))return 11;
+ uint32_t small_pixels[320U*240U]{};
+ sosos::render::Surface small{small_pixels,320U*240U,320U,240U,320U};
+ for(uint32_t i=0U;i<12U;++i){
+  const uint32_t id=100U+i;
+  if(!apps.add(id,"App"))return 14;
+  if(!notices.push(id,i,NotificationPriority::Normal,false,"Notice","Body",nullptr))return 15;
+ }
+ ShellViewState small_launcher{1U,1U,0U,0U,{0U,0U,0U}};
+ if(!render_desktop_shell(small,theme,desktop,small_launcher,apps,widgets,notices,quick))return 16;
+ if(small_pixels[220U*320U+70U]!=theme.colors.background)return 17;
+ ShellViewState small_notifications{1U,0U,0U,1U,{0U,0U,0U}};
+ if(!render_desktop_shell(small,theme,desktop,small_notifications,apps,widgets,notices,quick))return 18;
+ if(small_pixels[220U*320U+20U]!=theme.colors.surface_alt)return 19;
  return 0;
 }
