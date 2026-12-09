@@ -630,6 +630,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  bool keyboard_event_logged=false;
  uint64_t pending_secret_handle=0U;
  const char* login_status="";
+ (void)login_status; // Legacy credential handlers are unreachable in the no-login build.
  for(uint32_t i=0U;i<6U;++i)active_username[i]="system"[i];
  sosos::desktop_env::ThemeState desktop_theme;
  sosos::desktop_env::DesktopState desktop_state;
