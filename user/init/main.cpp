@@ -5,7 +5,6 @@
 #include "sosos/sos_image.hpp"
 #include "sosos/vmm_paging.hpp"
 #include "sosos/desktop_protocol.hpp"
-#include "sosos/session.hpp"
 #include "sosos/vfs.hpp"
 #include <stdint.h>
 extern "C" const uint8_t sosos_console_service_start[];
@@ -41,8 +40,9 @@ constexpr uint64_t kImageStageBase=64ULL*1024ULL*1024ULL*1024ULL+512ULL*1024ULL*
 constexpr uint32_t kImageStagePages=32U;
 constexpr uint32_t kImageStageCapacity=kImageStagePages*4096U;
 uint64_t g_image_stage_handle=0U;
-sosos::identity::Session g_session{};
-sosos::identity::AccountRecord g_session_account{};
+constexpr uint32_t kSystemUserId=1000U;
+constexpr uint32_t kSystemPermissions=(1U<<10U)-1U;
+constexpr uint8_t kSystemRole=1U;
 uint32_t decimal(char* output,uint64_t value) noexcept {
  char reverse[24];uint32_t count=0U;
  do{reverse[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<24U);
@@ -108,10 +108,7 @@ bool start_service(ServiceInstance* instance,const uint8_t* image,uint32_t image
  if(service_id==static_cast<uint16_t>(sosos::service::Service::Font)){
   const sosos::user_abi::ProcessIdentity identity{
    65534U,65534U,
-   static_cast<uint32_t>(sosos::identity::Permission::ReadFiles)|
-   static_cast<uint32_t>(sosos::identity::Permission::LaunchApps)|
-   static_cast<uint32_t>(sosos::identity::Permission::ViewProcesses),
-   static_cast<uint8_t>(sosos::identity::Role::Guest),{0U,0U,0U}};
+   (1U<<0U)|(1U<<2U)|(1U<<3U),3U,{0U,0U,0U}};
   if(!sosos::user::identity_set(static_cast<uint64_t>(child.value),&identity).ok()){
    terminate_and_reap_child(child.value);
    write_status("SOSOS: FAIL: font service process-observation permission\n");return false;
@@ -329,7 +326,7 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
  if(!child_id.ok()||child_id.value<=1||child_id.value>UINT32_MAX){
   terminate_and_reap_child(child.value);return false;
  }
- uint32_t app_permissions=g_session_account.permissions;
+ uint32_t app_permissions=kSystemPermissions;
  if(equal_text(mode,"tasks"))
   app_permissions|=sosos::user_abi::kIdentityPermissionViewProcesses;
  const sosos::user_abi::ProcessIdentity app_identity{
@@ -695,10 +692,6 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  write_status("SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove\n");
  // Temporary development mode: boot directly into the local system desktop.
  // No account database, credential verifier, login, lock, or logout path is active.
- g_session_account={1000U,sosos::identity::Role::Administrator,1U,0U,0U,
-  sosos::identity::kKnownPermissions,"system"};
- g_session={0x534F534F53444553ULL,1000U,1U,0U,
-  sosos::identity::SessionState::Active,{0U,0U,0U,0U,0U,0U,0U}};
  write_status("SOSOS: PASS: development system identity initialized; desktop autostart enabled\n");
  write_status("SOSOS: PASS: VFS longest-prefix /tmp RAMFS mount and file operations\n");
  if(!filesystem_restart_test(&filesystem,&registry,static_cast<uint64_t>(manager.value),
@@ -848,13 +841,12 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, font, and Window Manager services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
-  if(g_session.state==sosos::identity::SessionState::Active&&!g_desktop_apps_started){
+  if(g_desktop_session_active&&!g_desktop_apps_started){
    if(launch_desktop_apps(desktop_pid,static_cast<uint64_t>(wm_clients.value),
        static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),filesystem.pid))
     write_status("SOSOS: PASS: File Manager, Settings, Task Manager, and Text Editor launched as independent Ring 3 processes\n");
    else write_status("SOSOS: WARN: one or more independent desktop apps could not be launched\n");
-  }else if((g_session.state==sosos::identity::SessionState::Ended||
-            g_session.state==sosos::identity::SessionState::Empty)&&g_desktop_apps_started){
+  }else if(!g_desktop_session_active&&g_desktop_apps_started){
    stop_desktop_apps();
    write_status("SOSOS: PASS: independent desktop applications stopped at session end\n");
   }
