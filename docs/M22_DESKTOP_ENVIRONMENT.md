@@ -1,6 +1,6 @@
 # M22 Desktop Environment
 
-**Status:** Active development on `feat/desktop-environment`. This milestone is not complete.
+**Status:** Active development on `feat/desktop-environment`. This milestone is not complete. The current no-login branch starts the desktop directly with a temporary built-in system identity; interactive authentication and account/session management are deferred until the OS feature set is complete.
 
 ## Objective
 
@@ -24,7 +24,7 @@ The desktop is a set of cooperating Ring 3 components:
 3. **Input Service** — owns hardware input, pointer capture, focus routing, keyboard shortcuts, and delivery to the active window. A client must not be able to steal focus by registering a higher z-order.
 4. **Native UI Toolkit** — retained widget tree, layout, clipping, event propagation, text input, buttons, menus, lists, scroll views, dialogs, accessibility metadata, and theme metrics.
 5. **Applications** — independently spawned and supervised processes. Initial native applications: Terminal, File Manager, Settings, Task Manager, and a basic text editor.
-6. **Init / Session Manager** — starts and supervises desktop services, applies session identity, and tears down per-user resources on logout or lock.
+6. **Init / System Manager** — starts and supervises desktop services and applications under the temporary development system identity, and reaps failed or exited processes.
 
 Shared-memory pixel buffers remain the data plane. IPC carries bounded control messages only. The compositor must validate owner PID, handle generation, buffer extent, stride, dimensions, and surface lifetime before mapping or pinning a client buffer.
 
@@ -59,7 +59,6 @@ Shared-memory pixel buffers remain the data plane. IPC carries bounded control m
 - Top/bottom panel, application launcher, task buttons, clock, and system status area.
 - Window decorations with minimize, maximize/restore, and close controls.
 - Alt+Tab task switcher, keyboard navigation, context menus, and notification surface.
-- Lock/logout flows integrated with the existing session controller.
 
 ### M22-D — Native UI toolkit
 
@@ -83,7 +82,7 @@ Shared-memory pixel buffers remain the data plane. IPC carries bounded control m
 
 - Service crash cleanup and restart behavior for surfaces, windows, and input registrations.
 - Memory-pressure policy and bounded allocations.
-- Session lock/logout resource cleanup.
+- Application process and window cleanup on exit or service failure.
 - Multi-window QEMU interaction tests and screenshot assertions.
 - Accessibility, keyboard navigation, malformed IPC, and adversarial ownership tests.
 - Performance tests at supported framebuffer sizes.
@@ -92,14 +91,13 @@ Shared-memory pixel buffers remain the data plane. IPC carries bounded control m
 
 M22 is not complete until a clean CI build and QEMU run demonstrate all of the following:
 
-- Boot enters a usable desktop shell after authentication.
+- Boot enters a usable desktop shell directly, without an authentication or login screen.
 - At least two independent applications can run simultaneously in separate windows.
 - Windows can be focused, moved, resized, minimized, maximized, restored, and closed using mouse and keyboard.
 - The taskbar/task switcher reflects actual process/window lifecycle.
 - Keyboard input is delivered only to the focused application; pointer capture works during drag/resize.
 - A crashed application cannot leave an orphaned window, pinned surface, or stale input registration.
 - File Manager and Terminal operate through user-space FileSystem IPC with no direct storage capability.
-- Lock/logout prevents further access to the prior user's session and cleans up or suspends its applications according to the documented policy.
 - Tests cover stale handles, forged owner IDs, focus theft, z-order spoofing, malformed dimensions/strides, buffer lifetime, and service restart.
 - Low-memory operation is measured and documented; the desktop must not assume a modern GPU or hardware acceleration.
 
@@ -158,7 +156,7 @@ The allocator has a host regression test and is included in `test-static`.
 
 The Display Service already performs Ring 3 software composition and damage
 tracking; the Input Service already registers clients and routes focus. The
-current desktop client still owns a single surface and its login/session demo.
+current desktop client owns the shell surface and starts directly in desktop mode; no login or credential UI is present.
 The new desktop policy models and chrome painter do not yet create a privileged
 multi-window authority, independent application processes, or a full interactive
 shell. Those require a new trusted control protocol and Init capability wiring;
@@ -178,15 +176,7 @@ session has switched to this shell. Its host test is
 `test-desktop-shell-view`, included in `test-static`.
 
 
-The current login/session client now switches from its authenticated welcome
-card to the software-rendered shell view after successful login. The initial
-session populates a small app catalogue, pinned entries, sample Clock/CPU/Memory
-widget cards, and a welcome notification. Keyboard controls currently include
-`/` for launcher, `S` Quick Settings, `N` notifications, `1`-`8` workspace
-selection, `D` theme switching, `U` administrator account creation, `L` lock,
-and `Q` logout. This remains a single registered client surface: it is not yet
-independent multi-window application hosting, and the sample widgets currently
-show cards rather than live sensor data.
+The desktop client enters the software-rendered shell directly at boot. The initial desktop populates a small app catalogue, pinned entries, sample Clock/CPU/Memory widget cards, and a welcome notification. Keyboard controls include `/` for launcher, `S` Quick Settings, `N` notifications, `1`-`8` workspace selection, and `D` theme switching. `Q` closes the shell client; account creation, lock, login, and logout controls are not part of this build. The shell remains a single registered client surface alongside independent Ring 3 application windows.
 
 
 ## Dual terminal command profiles (initial compatibility layer)
@@ -359,7 +349,7 @@ the Window Manager must consume the routed coordinates rather than replaying
 the delta from its own startup-time pointer origin. This matters when the WM
 registers after the pointer has already moved. The dispatcher regression test
 covers a deliberately mismatched local origin, and the QEMU scenario exercises
-click-to-focus after login and after an application restart.
+click-to-focus after desktop startup and after an application restart.
 
 The initial Settings window is kept inside the 800×600 desktop at the
 upper-right edge (x=660, y=70, width=140), exposing its content above the
