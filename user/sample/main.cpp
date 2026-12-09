@@ -834,7 +834,6 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      
     }
    }
-  }
   (void)sosos::user::yield();
  }
 }
