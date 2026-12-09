@@ -551,11 +551,6 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(display_delegation.value!=-2||input_delegation.value!=-2)
   return desktop_failure("WM endpoint capabilities were unexpectedly delegable",13);
  diagnostic("SOSOS: PASS: Window Manager Display/Input capabilities are non-delegable\n");
- const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
-  static_cast<uint16_t>(sosos::service::Service::WindowManager),
-  static_cast<uint16_t>(sosos::service::Operation::Hello),0xD35U,0U,0};
- if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())
-  return desktop_failure("send Init Window Manager Hello",24);
  constexpr uint32_t width=520U,height=320U,stride=520U;
  constexpr int32_t x=140,y=110;
  constexpr uint64_t local_base=64ULL*1024ULL*1024ULL*1024ULL+96ULL*1024ULL*1024ULL;
@@ -712,6 +707,11 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!receive_input_reply(response_endpoint,3U,&input_reply)||input_reply.status!=0||
     input_reply.client_id!=client_id)return desktop_failure("Input Register acknowledgement",23);
  if(!sosos::user::ipc_transfer(response_endpoint,init_pid,1U).ok())return desktop_failure("grant response endpoint to Init",24);
+ const sosos::service::MessageHeader hello{sosos::service::kProtocolVersion,
+  static_cast<uint16_t>(sosos::service::Service::WindowManager),
+  static_cast<uint16_t>(sosos::service::Operation::Hello),0xD35U,0U,0};
+ if(!sosos::user::ipc_send(manager,&hello,static_cast<uint32_t>(sizeof(hello))).ok())
+  return desktop_failure("send Init Window Manager ready acknowledgement",24);
  diagnostic("SOSOS: PASS: Window Manager registered its session surface with Display and Input services\n");
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
  uint32_t client_liveness_tick=0U;
