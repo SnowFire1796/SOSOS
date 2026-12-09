@@ -288,7 +288,7 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
      ready_endpoint==0U||session_id==0U||session_generation==0U)return false;
   char wm_text[24],endpoint_text[24],ready_text[24],session_text[24],generation_text[24];
  char fs_requests_text[24],fs_responses_text[24],fs_pid_text[24];
- char files_pid_text[24],settings_pid_text[24],fs_tuple[72],task_pair[48];
+ char files_pid_text[24],settings_pid_text[24],fs_tuple[72],task_pair[72];
  (void)decimal(wm_text,wm_pid);(void)decimal(endpoint_text,client_requests);
   (void)decimal(ready_text,ready_endpoint);(void)decimal(session_text,session_id);
  (void)decimal(generation_text,session_generation);
@@ -313,11 +313,14 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
  task_pair[task_pair_index++]=':';
  for(uint32_t i=0U;settings_pid_text[i]!='\0'&&task_pair_index+1U<sizeof(task_pair);++i)
   task_pair[task_pair_index++]=settings_pid_text[i];
- task_pair[task_pair_index]='\0';
- const char* arguments[9]={"desktop-app",mode,wm_text,endpoint_text,
-     session_text,generation_text,fs_tuple,task_pair,ready_text};
+ task_pair[task_pair_index++]=':';
+  for(uint32_t i=0U;ready_text[i]!='\0'&&task_pair_index+1U<sizeof(task_pair);++i)
+   task_pair[task_pair_index++]=ready_text[i];
+  task_pair[task_pair_index]='\0';
+ const char* arguments[8]={"desktop-app",mode,wm_text,endpoint_text,
+      session_text,generation_text,fs_tuple,task_pair};
   const auto child=sosos::user::spawn_sos_suspended(image_stage(),
-     desktop_app_image_size,arguments,9U,nullptr,0U);
+      desktop_app_image_size,arguments,8U,nullptr,0U);
  if(!child.ok())return false;
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=1||child_id.value>UINT32_MAX){
