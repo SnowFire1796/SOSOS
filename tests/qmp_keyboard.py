@@ -367,8 +367,9 @@ wait_marker("SOSOS: PASS: independent Settings Ring 3 window ready", expected_co
 wait_marker("SOSOS: PASS: independent Task Manager Ring 3 window ready", expected_count=2)
 wait_marker("SOSOS: PASS: independent Text Editor Ring 3 window ready", expected_count=3)
 
-# Close the panels opened during the first login. Require fresh acknowledgements
-# and retry a shortcut only when the corresponding event was not observed.
+# Quick Settings was left open during the first login, so close it once.
+# Notifications were toggled open and closed during the first login; exercise
+# both transitions again here so the final framebuffer proves a closed panel.
 quick_marker = "SOSOS: PASS: Quick Settings panel toggle processed"
 with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
     quick_count = stream.read().count(quick_marker)
@@ -377,6 +378,7 @@ notification_marker = "SOSOS: PASS: Notifications panel toggle processed"
 with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
     notification_count = stream.read().count(notification_marker)
 press_until_marker("n", notification_marker, notification_count + 1)
+press_until_marker("n", notification_marker, notification_count + 2)
 time.sleep(0.3)
 command("screendump", {"filename": screenshot_path})
 # First Q logs out; second Q exits the unauthenticated Window Manager process.
