@@ -268,9 +268,6 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
   terminate_and_reap_child(child.value);
   return false;
  }
- if(!sosos::user::ipc_revoke(manager,pid).ok()){
-   terminate_and_reap_child(child.value);return false;
-  }
  const uint16_t wm_service=static_cast<uint16_t>(sosos::service::Service::WindowManager);
  if(!registry->register_service(wm_service,pid,manager)||
     !registry->set_state(wm_service,pid,sosos::services::RegistryState::Running)){
@@ -829,6 +826,34 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: Init could not bind the trusted Window Manager identity\n");return 62;
  }
  write_status("SOSOS: PASS: Init bound the dedicated Window Manager PID as the exclusive authority\n");
+
+  bool wm_ready=false;
+  for(uint32_t attempt=0U;attempt<200000U;++attempt){
+   alignas(8) sosos::service::MessageHeader message{};
+   uint32_t sender_pid=0U;
+   const auto received=sosos::user::ipc_receive_from(static_cast<uint64_t>(manager.value),
+       &message,static_cast<uint32_t>(sizeof(message)),&sender_pid,0U);
+   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(message))&&
+      sender_pid==desktop_pid&&message.version==sosos::service::kProtocolVersion&&
+      message.service==static_cast<uint16_t>(sosos::service::Service::WindowManager)&&
+      message.operation==static_cast<uint16_t>(sosos::service::Operation::WindowManagerReady)&&
+      message.request_id==0xD36U&&message.payload_bytes==0U&&message.status==0){
+    wm_ready=true;break;
+   }
+   int64_t wm_exit=0;
+   const auto wm_status=sosos::user::process_status(static_cast<uint64_t>(desktop_handle),&wm_exit);
+   if(wm_status.ok()&&wm_status.value==1)break;
+   (void)sosos::user::yield();
+  }
+  if(!wm_ready){
+   write_status("SOSOS: FAIL: Window Manager did not complete Display/Input readiness handshake\\n");
+   return 62;
+  }
+  if(!sosos::user::ipc_revoke(static_cast<uint64_t>(manager.value),desktop_pid).ok()){
+   write_status("SOSOS: FAIL: revoke Window Manager bootstrap endpoint after readiness\\n");
+   return 62;
+  }
+  write_status("SOSOS: PASS: Window Manager desktop surface and Input route are ready before app autostart\\n");
  if(!load_desktop_app_image(static_cast<uint64_t>(requests.value),
      static_cast<uint64_t>(responses.value))){
   write_status("SOSOS: FAIL: load independent desktop app image from FAT32\n");return 62;
