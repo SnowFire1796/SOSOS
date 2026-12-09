@@ -468,25 +468,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
    diagnostic("SOSOS: TEST: Text Editor abnormal-exit injection\n");
    return 99;
   }
-  if(key=='q'||key=='Q'){
-   diagnostic("SOSOS: DEBUG: independent app received close key\\n");
-   sosos::wm::WindowRequest destroy{};
-   destroy.control.message={sosos::service::kProtocolVersion,
-    sosos::wm::kWindowManagerServiceId,
-    static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),
-    request_id++,static_cast<uint32_t>(sizeof(destroy)-sizeof(sosos::service::MessageHeader)),0};
-   destroy.control.session_id=session_id;destroy.control.session_generation=session_generation;
-   destroy.window=window_handle;
-   if(send_wm_request(client_requests,&destroy,static_cast<uint32_t>(sizeof(destroy)))){
-    // Do not block the client on compositor teardown. If the WM cannot
-    // process this request, its authenticated process-exit reaper owns the
-    // same cleanup path and retries failed surface detach operations.
-    running=false;
-    diagnostic("SOSOS: DEBUG: app close queued; WM process-exit cleanup is authoritative\\n");
-   }else{
-    diagnostic("SOSOS: WARN: WM destroy request send failed\\n");
-   }
-  }else if(equal_text(mode,"settings")&&(key=='t'||key=='T')){
+  else if(equal_text(mode,"settings")&&(key=='t'||key=='T')){
     diagnostic("SOSOS: DEBUG: Settings received t key\n");
    light_theme=!light_theme;
    if(render_independent_app(surface,"SETTINGS",editor_text,files_text,task_text,
@@ -542,7 +524,6 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 #else
  if(argc<8U)return desktop_failure("argument count",10);
 #endif
- const uint64_t login_endpoint=0U; // Authentication IPC is removed; this legacy branch is unreachable.
  const uint32_t display_pid=static_cast<uint32_t>(parse_decimal(argv[1]));
  const uint32_t input_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t display_requests=parse_decimal(argv[3]),input_control=parse_decimal(argv[4]),manager=parse_decimal(argv[5]);
@@ -855,14 +836,13 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 #else
      const uint8_t key=event.event.ascii;
 #endif
-     bool shell_command_handled=false;
-     if(key=='q'||key=='Q'){
+          if(key=='q'||key=='Q'){
       diagnostic("SOSOS: DEBUG: desktop client received q key; state=");
       diagnostic(login_success?"logged-in ": "logged-out ");
       diagnostic(session_locked?"locked ": "unlocked ");
       diagnostic(session_pending?"session-pending\n":"no-session-pending\n");
      }
-     if(login_success&&!create_mode&&!session_locked&&!session_pending){
+     if(true){
       bool shell_changed=false;
       if(key=='/'){shell_view.launcher_open=static_cast<uint8_t>(shell_view.launcher_open==0U);shell_changed=true;}
       else if(key=='s'||key=='S'){
@@ -877,7 +857,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        const sosos::desktop_env::Theme next=desktop_theme.current().dark!=0U?
         sosos::desktop_env::default_light_theme():sosos::desktop_env::default_dark_theme();
        shell_changed=desktop_theme.apply(next);
-      }else if(key=='u'||key=='U'){
+      }else if(false){
        create_mode=true;password_focus=false;username_length=0U;password_length=0U;
        for(auto& byte:username)byte='\0';
        for(auto& byte:password)byte=0U;
@@ -912,8 +892,6 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       sosos::desktop::DisplayReply display_ack{};
       if(!receive_display_reply(response_endpoint,5U,&display_ack)||display_ack.status!=0)return desktop_failure("Display Detach acknowledgement",28);
       diagnostic("SOSOS: DEBUG: Display Detach acknowledged\n");
-      if(pending_secret_handle!=0U&&!sosos::user::shared_revoke(pending_secret_handle).ok())
-       return desktop_failure("revoke pending login secret",29);
       if(!sosos::user::shared_revoke(shared_handle).ok())
        return desktop_failure("revoke detached desktop surface",29);
 #endif
@@ -923,58 +901,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       return 0;
      }
      // Session locking is intentionally absent in the no-login development build.
-     if((!login_success||create_mode)&&!shell_command_handled){
-      if(key=='/'&&!session_locked&&!login_pending&&!session_pending){
-       create_mode=!create_mode;password_focus=false;username_length=0U;password_length=0U;
-       for(auto& byte:username)byte='\0';
-       for(auto& byte:password)byte=0U;
-       login_status=create_mode?"ACCOUNT SETUP - ADMINISTRATOR OR AUTHORIZED USER":"ENTER YOUR CREDENTIALS";
-       (void)request_redraw();
-      }
-      else if(key==9U&&!session_locked&&!session_pending){password_focus=!password_focus;(void)request_redraw();}
-      else if(key==8U){
-       if(password_focus&&password_length!=0U)password[--password_length]=0U;
-       else if(!password_focus&&username_length!=0U)username[--username_length]='\0';
-       (void)request_redraw();
-      }else if(key==10U&&!session_pending){
-       if(!password_focus){password_focus=true;login_status="ENTER PASSWORD";}
-       else if(!login_pending&&username_length!=0U&&password_length!=0U){
-        const auto secret_object=sosos::user::shared_create(1U);
-        constexpr uint64_t secret_base=64ULL*1024ULL*1024ULL*1024ULL+160ULL*1024ULL*1024ULL;
-        if(secret_object.ok()&&secret_object.value!=0&&
-           sosos::user::shared_map(static_cast<uint64_t>(secret_object.value),0U,secret_base,permissions).ok()){
-         auto* secret=reinterpret_cast<sosos::desktop::LoginSecret*>(static_cast<uintptr_t>(secret_base));
-         *secret={};secret->magic=sosos::desktop::kLoginSecretMagic;
-         secret->version=sosos::desktop::kLoginSecretVersion;secret->password_bytes=password_length;
-         for(uint32_t i=0U;i<sizeof(secret->username);++i)secret->username[i]=username[i];
-         for(uint32_t i=0U;i<password_length;++i)secret->password[i]=password[i];
-         const uint64_t secret_handle=static_cast<uint64_t>(secret_object.value);
-         const sosos::desktop::LoginSubmitPayload payload{static_cast<uint32_t>(secret_handle),static_cast<uint32_t>(secret_handle>>32U),
-          static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
-         const sosos::service::MessageHeader request_header{
-          sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
-          static_cast<uint16_t>(create_mode?sosos::service::Operation::AccountCreate:sosos::service::Operation::LoginSubmit),login_request_id,
-          static_cast<uint32_t>(sizeof(payload)),0};
-         struct Request {sosos::service::MessageHeader header;sosos::desktop::LoginSubmitPayload payload;} request{request_header,payload};
-         if(sosos::user::shared_grant(secret_handle,init_pid).ok()&&
-            sosos::user::ipc_send(login_endpoint,&request,static_cast<uint32_t>(sizeof(request))).ok()){
-          pending_secret_handle=secret_handle;login_pending=true;login_status="AUTHENTICATING";
-          for(auto& byte:password)byte=0U;password_length=0U;
-         }else{
-          (void)sosos::user::shared_revoke(secret_handle);login_status="LOGIN REQUEST FAILED";
-         }
-        }else login_status="SECURE MEMORY UNAVAILABLE";
-       }
-       (void)request_redraw();
-      }else if(key>=32U&&key<=126U&&!session_pending){
-       if((password_focus||session_locked)&&password_length<sizeof(password))password[password_length++]=key;
-       else if(!session_locked&&!password_focus&&username_length+1U<sizeof(username)){
-        const char value=static_cast<char>(key);
-        username[username_length++]=value;username[username_length]='\0';
-       }
-       (void)request_redraw();
-      }
-     }
+     
     }
    }
   }
