@@ -749,58 +749,12 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   if(!received.ok()||received.value==0)
    received=sosos::user::ipc_receive_from(event_endpoint,packet,
        static_cast<uint32_t>(sizeof(packet)),&sender_pid,0U);
-  if(received.ok()&&received.value>=static_cast<int64_t>(sizeof(sosos::service::MessageHeader))){
-   const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
-   if(header->service==static_cast<uint16_t>(sosos::service::Service::Shell)&&
-      (header->operation==static_cast<uint16_t>(sosos::service::Operation::LoginResult)||
-       header->operation==static_cast<uint16_t>(sosos::service::Operation::AccountCreateResult)||
-       header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionResult))&&
-      received.value==static_cast<int64_t>(sizeof(sosos::desktop::LoginResult))&&sender_pid==init_pid){
-    sosos::desktop::LoginResult result{};
-    for(uint32_t i=0U;i<sizeof(result);++i)reinterpret_cast<uint8_t*>(&result)[i]=packet[i];
-    if(header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionResult)&&session_pending){
-     session_pending=false;
-     if(result.status==0){
-      if(pending_lock){
-       session_locked=true;login_success=false;password_focus=true;
-       password_length=0U;for(auto& byte:password)byte=0U;
-       login_status="SESSION LOCKED - ENTER PASSWORD";
-      }else if(pending_logout){
-       session_locked=false;login_success=false;create_mode=false;password_focus=false;
-       username_length=0U;password_length=0U;
-       for(auto& byte:username)byte='\0';
-       for(auto& byte:password)byte=0U;
-       login_status="ENTER YOUR CREDENTIALS";
-       for(auto& byte:active_username)byte='\0';
-       diagnostic("SOSOS: PASS: desktop client returned to login screen after logout\n");
-      }
-     }else login_status="SESSION ACTION FAILED";
-     pending_lock=false;pending_logout=false;(void)request_redraw();
-    }else if(login_pending){
-     if(pending_secret_handle!=0U)(void)sosos::user::shared_revoke(pending_secret_handle);
-     pending_secret_handle=0U;login_pending=false;
-     if(result.status==0){
-      login_success=true;session_locked=false;
-      if(create_mode&&result.reserved==sosos::desktop::kLoginResultInitialAdministrator){
-       create_mode=false;
-       for(uint32_t i=0U;i<sizeof(active_username);++i)active_username[i]=username[i];
-       login_status="ADMINISTRATOR ENROLLED";
-       diagnostic("SOSOS: PASS: graphical desktop shell activated\n");
-      }else if(create_mode){
-       username_length=0U;for(auto& byte:username)byte='\0';
-       password_focus=false;login_status="ACCOUNT CREATED - ENTER NEXT USER";
-      }else{
-       for(uint32_t i=0U;i<sizeof(active_username);++i)active_username[i]=username[i];
-       login_status="LOGIN SUCCESSFUL";
-       diagnostic("SOSOS: PASS: graphical desktop shell activated\n");
-      }
-     }
-     else{login_status=session_locked?"UNLOCK FAILED":(create_mode?"ACCOUNT SETUP FAILED":"LOGIN FAILED");password_length=0U;for(auto& byte:password)byte=0U;}
-     (void)request_redraw();
-    }
-   #ifdef SOSOS_WINDOW_MANAGER_IMAGE
-   }else if(received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))&&
-            sender_pid==input_pid){
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
+   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))&&
+      sender_pid==input_pid){
+#else
+   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))){
+#endif
     sosos::input::RoutedEvent routed{};
     for(uint32_t i=0U;i<sizeof(routed);++i)reinterpret_cast<uint8_t*>(&routed)[i]=packet[i];
     (void)wm_dispatcher.handle_input(sender_pid,routed);
@@ -821,7 +775,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        sosos::input::valid(event.input)&&
        event.input.type==sosos::input::EventType::Key){
 #else
-   }else if(received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))){
+   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))){
     sosos::input::RoutedEvent event{};
     for(uint32_t i=0U;i<sizeof(event);++i)reinterpret_cast<uint8_t*>(&event)[i]=packet[i];
     if(event.target_client==client_id&&sosos::input::valid(event.event)&&
