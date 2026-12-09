@@ -56,17 +56,6 @@ struct InputUnregister {
  service::MessageHeader header;uint64_t response_endpoint;
 };
 struct InputReply { service::MessageHeader header;int32_t status;uint32_t client_id; };
-struct LoginSecret {
- uint32_t magic;uint32_t version;uint32_t password_bytes;uint32_t reserved;
- char username[32];uint8_t password[128];
-};
-struct LoginSubmitPayload { uint32_t shared_handle_low,shared_handle_high;uint32_t response_endpoint_low,response_endpoint_high; };
-struct SessionControlPayload { uint32_t response_endpoint_low,response_endpoint_high; };
-struct LoginResult { service::MessageHeader header;int32_t status;uint32_t reserved; };
-inline constexpr uint32_t kLoginSecretMagic=0x534F534CU;
-inline constexpr uint32_t kLoginSecretVersion=1U;
-inline constexpr uint32_t kLoginResultInitialAdministrator=1U;
-
 constexpr bool valid_header(const service::MessageHeader& h,uint16_t service_id,
                             uint16_t operation,uint32_t payload_bytes) noexcept {
  return h.version==service::kProtocolVersion&&h.service==service_id&&
@@ -84,8 +73,5 @@ static_assert(sizeof(DisplayControl)<=64U);
 static_assert(sizeof(DisplayReply)<=64U);
 static_assert(sizeof(InputRegister)<=64U);
 static_assert(sizeof(InputReply)<=64U);
-static_assert(sizeof(LoginSubmitPayload)==16U);
-static_assert(sizeof(SessionControlPayload)==8U);
-static_assert(sizeof(LoginResult)==28U);
 }
 #endif

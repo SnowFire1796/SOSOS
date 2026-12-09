@@ -271,17 +271,18 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  const uint64_t client_requests=parse_decimal(argv[3]);
  const uint64_t session_id=parse_decimal(argv[4]);
  const uint32_t session_generation=static_cast<uint32_t>(parse_decimal(argv[5]));
- uint64_t fs_requests=0U,fs_responses=0U,fs_pid_value=0U;
- uint64_t files_pid_value=0U,settings_pid_value=0U;
+  uint64_t fs_requests=0U,fs_responses=0U,fs_pid_value=0U;
+  uint64_t files_pid_value=0U,settings_pid_value=0U,ready_endpoint=0U;
  if(!parse_decimal_triplet(argv[6],&fs_requests,&fs_responses,&fs_pid_value)||
-    !parse_decimal_pair(argv[7],&files_pid_value,&settings_pid_value)||
+     !parse_decimal_triplet(argv[7],&files_pid_value,&settings_pid_value,&ready_endpoint)||
     fs_pid_value>UINT32_MAX||files_pid_value>UINT32_MAX||
     settings_pid_value>UINT32_MAX)
   return desktop_failure("invalid filesystem / task-manager startup capabilities",61);
  const uint32_t fs_pid=static_cast<uint32_t>(fs_pid_value);
  const uint32_t files_pid=static_cast<uint32_t>(files_pid_value);
  const uint32_t settings_pid=static_cast<uint32_t>(settings_pid_value);
- if(wm_pid<=1U||client_requests==0U||session_id==0U||session_generation==0U)
+ if(wm_pid<=1U||client_requests==0U||ready_endpoint==0U||
+     session_id==0U||session_generation==0U)
   return desktop_failure("independent app startup capabilities",61);
  const auto response_endpoint_result=sosos::user::endpoint_create();
  const auto event_endpoint_result=sosos::user::endpoint_create();
@@ -429,7 +430,18 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
     static_cast<uint16_t>(sosos::wm::DispatcherOperation::Damage),&result);
  };
  if(!damage())return 73;
- if(equal_text(mode,"files"))
+  const uint32_t application_id=equal_text(mode,"files")?1U:
+      equal_text(mode,"settings")?2U:equal_text(mode,"tasks")?3U:
+      equal_text(mode,"editor")?4U:0U;
+  const sosos::service::MessageHeader ready{
+   sosos::service::kProtocolVersion,
+   static_cast<uint16_t>(sosos::service::Service::WindowManager),
+   0xD37U,application_id,0U,0};
+  if(application_id==0U||
+     !sosos::user::ipc_send_timed(ready_endpoint,&ready,
+       static_cast<uint32_t>(sizeof(ready)),1000U).ok())
+   return desktop_failure("notify Init that independent WM window is ready",73);
+  if(equal_text(mode,"files"))
   diagnostic("SOSOS: PASS: independent File Manager Ring 3 window ready\n");
  else if(equal_text(mode,"settings"))
   diagnostic("SOSOS: PASS: independent Settings Ring 3 window ready\n");
@@ -460,6 +472,25 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
   if(event.kind!=sosos::wm::ClientEventKind::Input||
      !sosos::input::valid(event.input)||event.input.type!=sosos::input::EventType::Key)continue;
   const uint8_t key=event.input.ascii;
+   if(key=='q'||key=='Q'){
+   sosos::wm::WindowRequest destroy{};
+   destroy.control.message={sosos::service::kProtocolVersion,
+    sosos::wm::kWindowManagerServiceId,
+    static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),
+    request_id,static_cast<uint32_t>(sizeof(destroy)-sizeof(sosos::service::MessageHeader)),0};
+   destroy.control.session_id=session_id;
+   destroy.control.session_generation=session_generation;
+   destroy.window=window_handle;
+   sosos::wm::ControlReply destroy_reply{};
+   if(!send_wm_request(client_requests,&destroy,static_cast<uint32_t>(sizeof(destroy)))||
+      !receive_wm_control_reply(response_endpoint,wm_pid,request_id,
+       static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),&destroy_reply)||
+      destroy_reply.control.message.status!=0)
+    return desktop_failure("destroy independent WM window on Q",74);
+   ++request_id;
+   running=false;
+   continue;
+   }
   if(equal_text(mode,"editor")&&key=='x')
    diagnostic("SOSOS: DEBUG: Text Editor received x key\\n");
   if(equal_text(mode,"editor")&&key=='s')
@@ -468,25 +499,7 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
    diagnostic("SOSOS: TEST: Text Editor abnormal-exit injection\n");
    return 99;
   }
-  if(key=='q'||key=='Q'){
-   diagnostic("SOSOS: DEBUG: independent app received close key\\n");
-   sosos::wm::WindowRequest destroy{};
-   destroy.control.message={sosos::service::kProtocolVersion,
-    sosos::wm::kWindowManagerServiceId,
-    static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),
-    request_id++,static_cast<uint32_t>(sizeof(destroy)-sizeof(sosos::service::MessageHeader)),0};
-   destroy.control.session_id=session_id;destroy.control.session_generation=session_generation;
-   destroy.window=window_handle;
-   if(send_wm_request(client_requests,&destroy,static_cast<uint32_t>(sizeof(destroy)))){
-    // Do not block the client on compositor teardown. If the WM cannot
-    // process this request, its authenticated process-exit reaper owns the
-    // same cleanup path and retries failed surface detach operations.
-    running=false;
-    diagnostic("SOSOS: DEBUG: app close queued; WM process-exit cleanup is authoritative\\n");
-   }else{
-    diagnostic("SOSOS: WARN: WM destroy request send failed\\n");
-   }
-  }else if(equal_text(mode,"settings")&&(key=='t'||key=='T')){
+  else if(equal_text(mode,"settings")&&(key=='t'||key=='T')){
     diagnostic("SOSOS: DEBUG: Settings received t key\n");
    light_theme=!light_theme;
    if(render_independent_app(surface,"SETTINGS",editor_text,files_text,task_text,
@@ -538,29 +551,28 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
 #endif
 int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
- if(argc!=10U)return desktop_failure("Window Manager argument count",10);
+ if(argc!=9U)return desktop_failure("Window Manager argument count",10);
 #else
  if(argc<8U)return desktop_failure("argument count",10);
 #endif
  const uint32_t display_pid=static_cast<uint32_t>(parse_decimal(argv[1]));
  const uint32_t input_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t display_requests=parse_decimal(argv[3]),input_control=parse_decimal(argv[4]),manager=parse_decimal(argv[5]);
- const uint64_t login_endpoint=parse_decimal(argv[6]);
  uint64_t init_pid_value=0U;
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
  uint64_t client_requests=0U;
- if(!parse_decimal_pair(argv[7],&init_pid_value,&client_requests)||
+ if(!parse_decimal_pair(argv[6],&init_pid_value,&client_requests)||
     client_requests==0U)
   return desktop_failure("invalid Init PID / WM client endpoint pair",11);
- const uint64_t filesystem_pid_value=parse_decimal(argv[8]);
- const uint64_t filesystem_requests=parse_decimal(argv[9]);
+ const uint64_t filesystem_pid_value=parse_decimal(argv[7]);
+ const uint64_t filesystem_requests=parse_decimal(argv[8]);
  if(filesystem_pid_value<=1U||filesystem_pid_value>UINT32_MAX||filesystem_requests==0U)
   return desktop_failure("invalid Window Manager FileSystem capabilities",11);
  const uint32_t filesystem_pid=static_cast<uint32_t>(filesystem_pid_value);
 #else
  init_pid_value=parse_decimal(argv[7]);
 #endif
- if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U||login_endpoint==0U||init_pid_value==0U||init_pid_value>UINT32_MAX)return desktop_failure("invalid startup arguments",11);
+ if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U||init_pid_value==0U||init_pid_value>UINT32_MAX)return desktop_failure("invalid startup arguments",11);
  const uint32_t init_pid=static_cast<uint32_t>(init_pid_value);
  const auto self=sosos::user::process_self_id();
  if(!self.ok()||self.value<=0||self.value>UINT32_MAX)return desktop_failure("process self-ID",12);
@@ -622,14 +634,8 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  }
  auto* pixel=reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(local_base));
  sosos::render::Surface surface{pixel,static_cast<uint64_t>(pages)*1024ULL,width,height,stride};
- char username[32U]{},active_username[32U]{};
- uint8_t password[128U]{};
- uint32_t username_length=0U,password_length=0U,login_request_id=10U;
- bool password_focus=false,login_pending=false,login_success=false,create_mode=false;
- bool session_locked=false,session_pending=false,pending_lock=false,pending_logout=false;
+ uint32_t display_request_id=10U;
  bool keyboard_event_logged=false;
- uint64_t pending_secret_handle=0U;
- const char* login_status="ENTER YOUR CREDENTIALS";
  sosos::desktop_env::ThemeState desktop_theme;
  sosos::desktop_env::DesktopState desktop_state;
  sosos::desktop_env::AppCatalog desktop_apps;
@@ -655,46 +661,23 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   sosos::desktop_env::NotificationPriority::Normal,false,"Welcome to SOSOS",
   "Your desktop session is ready",&welcome_notification);
  if(!desktop_state_ready)return desktop_failure("desktop shell model initialization",30);
- auto render_login=[&]() noexcept -> bool {
-  const char* username_view=username_length==0U?"-":username;
-  const char* desktop_username_view=active_username[0]=='\0'?"-":active_username;
-  if(login_success&&!create_mode){
-   if(!sosos::desktop_env::render_desktop_shell(surface,desktop_theme.current(),
-       desktop_state,shell_view,desktop_apps,desktop_widgets,
-       desktop_notifications,desktop_quick_settings))return false;
-   // Keep the account indicator in the unobstructed desktop header;
-   // drawing help text over the bottom panel caused visual collisions.
-   return sosos::render::draw_text(surface,static_cast<int32_t>(width)-104,14,
-       desktop_username_view,desktop_theme.current().colors.muted_text,1U);
-  }
-  if(!sosos::render::fill_rect(surface,{0,0,width,height},0xFF172033U)||
-     !sosos::render::fill_rect(surface,{0,0,width,54U},0xFF25334CU)||
-     !sosos::render::fill_rect(surface,{0,0,5U,height},0xFF789BFFU)||
-     !sosos::render::fill_rect(surface,{32,88,456U,46U},password_focus?0xFF334663U:0xFF26354EU)||
-     !sosos::render::fill_rect(surface,{32,176,456U,46U},password_focus?0xFF26354EU:0xFF334663U)||
-     !sosos::render::draw_text(surface,28,20,"SOSOS SECURE LOGIN",0xFFFFFFFFU,2U)||
-     !sosos::render::draw_text(surface,38,72,"USERNAME",0xFFB9C9E6U,1U)||
-     !sosos::render::draw_text(surface,38,160,"PASSWORD",0xFFB9C9E6U,1U)||
-     !sosos::render::draw_text(surface,44,106,username_view,0xFFFFFFFFU,2U))return false;
-  char mask[33U]{};const uint32_t shown=password_length<30U?password_length:30U;
-  for(uint32_t i=0U;i<shown;++i)mask[i]='-';
-  if(!sosos::render::draw_text(surface,44,194,shown==0U?"-":mask,0xFFFFFFFFU,2U)||
-     !sosos::render::draw_text(surface,38,254,login_status,login_success?0xFF8FE0B2U:0xFFE3C58DU,1U)||
-     !sosos::render::draw_text(surface,38,286,
-      login_success?(create_mode?"/ CANCEL  ENTER CREATE USER  Q LOGOUT":"/ NEW USER (ADMIN)  L LOCK  Q LOGOUT"):(session_locked?"ENTER PASSWORD  Q LOGOUT":"TAB SWITCH  ENTER SUBMIT  Q EXIT"),
-      0xFF899BB9U,1U))return false;
-  return true;
+ auto render_desktop=[&]() noexcept -> bool {
+  if(!sosos::desktop_env::render_desktop_shell(surface,desktop_theme.current(),
+      desktop_state,shell_view,desktop_apps,desktop_widgets,
+      desktop_notifications,desktop_quick_settings))return false;
+  return sosos::render::draw_text(surface,static_cast<int32_t>(width)-104,14,
+      "system",desktop_theme.current().colors.muted_text,1U);
  };
  auto request_redraw=[&]() noexcept -> bool {
-  if(!render_login())return false;
+  if(!render_desktop())return false;
   sosos::desktop::DisplayControl damage{
    {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
-    static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage),login_request_id++,
+    static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage),display_request_id++,
     static_cast<uint32_t>(sizeof(sosos::desktop::DisplayControl)-sizeof(sosos::service::MessageHeader)),0},
    response_endpoint,reserve_reply.slot,0,0,20U};
   return sosos::user::ipc_send(display_requests,&damage,static_cast<uint32_t>(sizeof(damage))).ok();
  };
- if(!render_login()){
+ if(!render_desktop()){
   (void)sosos::user::shared_revoke(shared_handle);return 19;
  }
  sosos::desktop::DisplayAttach attach{
@@ -760,6 +743,11 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  if(!receive_input_reply(response_endpoint,3U,&input_reply)||input_reply.status!=0||
     input_reply.client_id!=client_id)return desktop_failure("Input Register acknowledgement",23);
  if(!sosos::user::ipc_transfer(response_endpoint,init_pid,1U).ok())return desktop_failure("grant response endpoint to Init",24);
+ const sosos::service::MessageHeader ready{sosos::service::kProtocolVersion,
+  static_cast<uint16_t>(sosos::service::Service::WindowManager),
+  static_cast<uint16_t>(sosos::service::Operation::WindowManagerReady),0xD36U,0U,0};
+ if(!sosos::user::ipc_send(manager,&ready,static_cast<uint32_t>(sizeof(ready))).ok())
+  return desktop_failure("send Init Window Manager readiness acknowledgement",24);
  diagnostic("SOSOS: PASS: Window Manager registered its session surface with Display and Input services\n");
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
  uint32_t client_liveness_tick=0U;
@@ -789,58 +777,9 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   if(!received.ok()||received.value==0)
    received=sosos::user::ipc_receive_from(event_endpoint,packet,
        static_cast<uint32_t>(sizeof(packet)),&sender_pid,0U);
-  if(received.ok()&&received.value>=static_cast<int64_t>(sizeof(sosos::service::MessageHeader))){
-   const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
-   if(header->service==static_cast<uint16_t>(sosos::service::Service::Shell)&&
-      (header->operation==static_cast<uint16_t>(sosos::service::Operation::LoginResult)||
-       header->operation==static_cast<uint16_t>(sosos::service::Operation::AccountCreateResult)||
-       header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionResult))&&
-      received.value==static_cast<int64_t>(sizeof(sosos::desktop::LoginResult))&&sender_pid==init_pid){
-    sosos::desktop::LoginResult result{};
-    for(uint32_t i=0U;i<sizeof(result);++i)reinterpret_cast<uint8_t*>(&result)[i]=packet[i];
-    if(header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionResult)&&session_pending){
-     session_pending=false;
-     if(result.status==0){
-      if(pending_lock){
-       session_locked=true;login_success=false;password_focus=true;
-       password_length=0U;for(auto& byte:password)byte=0U;
-       login_status="SESSION LOCKED - ENTER PASSWORD";
-      }else if(pending_logout){
-       session_locked=false;login_success=false;create_mode=false;password_focus=false;
-       username_length=0U;password_length=0U;
-       for(auto& byte:username)byte='\0';
-       for(auto& byte:password)byte=0U;
-       login_status="ENTER YOUR CREDENTIALS";
-       for(auto& byte:active_username)byte='\0';
-       diagnostic("SOSOS: PASS: desktop client returned to login screen after logout\n");
-      }
-     }else login_status="SESSION ACTION FAILED";
-     pending_lock=false;pending_logout=false;(void)request_redraw();
-    }else if(login_pending){
-     if(pending_secret_handle!=0U)(void)sosos::user::shared_revoke(pending_secret_handle);
-     pending_secret_handle=0U;login_pending=false;
-     if(result.status==0){
-      login_success=true;session_locked=false;
-      if(create_mode&&result.reserved==sosos::desktop::kLoginResultInitialAdministrator){
-       create_mode=false;
-       for(uint32_t i=0U;i<sizeof(active_username);++i)active_username[i]=username[i];
-       login_status="ADMINISTRATOR ENROLLED";
-       diagnostic("SOSOS: PASS: graphical desktop shell activated\n");
-      }else if(create_mode){
-       username_length=0U;for(auto& byte:username)byte='\0';
-       password_focus=false;login_status="ACCOUNT CREATED - ENTER NEXT USER";
-      }else{
-       for(uint32_t i=0U;i<sizeof(active_username);++i)active_username[i]=username[i];
-       login_status="LOGIN SUCCESSFUL";
-       diagnostic("SOSOS: PASS: graphical desktop shell activated\n");
-      }
-     }
-     else{login_status=session_locked?"UNLOCK FAILED":(create_mode?"ACCOUNT SETUP FAILED":"LOGIN FAILED");password_length=0U;for(auto& byte:password)byte=0U;}
-     (void)request_redraw();
-    }
-   #ifdef SOSOS_WINDOW_MANAGER_IMAGE
-   }else if(received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))&&
-            sender_pid==input_pid){
+#ifdef SOSOS_WINDOW_MANAGER_IMAGE
+   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))&&
+      sender_pid==input_pid){
     sosos::input::RoutedEvent routed{};
     for(uint32_t i=0U;i<sizeof(routed);++i)reinterpret_cast<uint8_t*>(&routed)[i]=packet[i];
     (void)wm_dispatcher.handle_input(sender_pid,routed);
@@ -851,7 +790,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      diagnostic(window==nullptr?"none":window->title);
      diagnostic("\n");
     }
-   }else if(received.value==static_cast<int64_t>(sizeof(sosos::wm::ClientEvent))&&
+   }else if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::wm::ClientEvent))&&
             sender_pid==client_id){
     sosos::wm::ClientEvent event{};
     for(uint32_t i=0U;i<sizeof(event);++i)reinterpret_cast<uint8_t*>(&event)[i]=packet[i];
@@ -861,7 +800,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        sosos::input::valid(event.input)&&
        event.input.type==sosos::input::EventType::Key){
 #else
-   }else if(received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))){
+   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))){
     sosos::input::RoutedEvent event{};
     for(uint32_t i=0U;i<sizeof(event);++i)reinterpret_cast<uint8_t*>(&event)[i]=packet[i];
     if(event.target_client==client_id&&sosos::input::valid(event.event)&&
@@ -872,18 +811,14 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       keyboard_event_logged=true;
      }
      #ifdef SOSOS_WINDOW_MANAGER_IMAGE
-     const uint8_t key=event.input.ascii;
+     
+   const uint8_t key=event.input.ascii;
+
 #else
      const uint8_t key=event.event.ascii;
 #endif
-     bool shell_command_handled=false;
-     if(key=='q'||key=='Q'){
-      diagnostic("SOSOS: DEBUG: desktop client received q key; state=");
-      diagnostic(login_success?"logged-in ": "logged-out ");
-      diagnostic(session_locked?"locked ": "unlocked ");
-      diagnostic(session_pending?"session-pending\n":"no-session-pending\n");
-     }
-     if(login_success&&!create_mode&&!session_locked&&!session_pending){
+          
+     {
       bool shell_changed=false;
       if(key=='/'){shell_view.launcher_open=static_cast<uint8_t>(shell_view.launcher_open==0U);shell_changed=true;}
       else if(key=='s'||key=='S'){
@@ -898,25 +833,10 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        const sosos::desktop_env::Theme next=desktop_theme.current().dark!=0U?
         sosos::desktop_env::default_light_theme():sosos::desktop_env::default_dark_theme();
        shell_changed=desktop_theme.apply(next);
-      }else if(key=='u'||key=='U'){
-       create_mode=true;password_focus=false;username_length=0U;password_length=0U;
-       for(auto& byte:username)byte='\0';
-       for(auto& byte:password)byte=0U;
-       login_status="CREATE STANDARD ACCOUNT";shell_changed=true;shell_command_handled=true;
       }
       if(shell_changed)(void)request_redraw();
      }
-     if((key=='q'||key=='Q')&&(login_success||session_locked)&&!session_pending){
-      const sosos::desktop::SessionControlPayload payload{static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
-      const sosos::service::MessageHeader header_request{
-       sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
-       static_cast<uint16_t>(sosos::service::Operation::SessionLogout),login_request_id++,
-       static_cast<uint32_t>(sizeof(payload)),0};
-      struct SessionRequest {sosos::service::MessageHeader header;sosos::desktop::SessionControlPayload payload;} request{header_request,payload};
-      if(sosos::user::ipc_send(login_endpoint,&request,static_cast<uint32_t>(sizeof(request))).ok()){
-       session_pending=true;pending_logout=true;login_status="LOGGING OUT";(void)request_redraw();
-      }else login_status="LOGOUT REQUEST FAILED";
-     }else if((key=='q'||key=='Q')&&!login_success&&!session_locked&&!session_pending){
+     if((key=='q'||key=='Q')){
       sosos::desktop::InputUnregister unregister{
        {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Input),
         static_cast<uint16_t>(sosos::desktop::InputOperation::Unregister),4U,
@@ -943,83 +863,15 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       sosos::desktop::DisplayReply display_ack{};
       if(!receive_display_reply(response_endpoint,5U,&display_ack)||display_ack.status!=0)return desktop_failure("Display Detach acknowledgement",28);
       diagnostic("SOSOS: DEBUG: Display Detach acknowledged\n");
-      if(pending_secret_handle!=0U&&!sosos::user::shared_revoke(pending_secret_handle).ok())
-       return desktop_failure("revoke pending login secret",29);
       if(!sosos::user::shared_revoke(shared_handle).ok())
        return desktop_failure("revoke detached desktop surface",29);
 #endif
-      if(pending_secret_handle!=0U&&!sosos::user::shared_revoke(pending_secret_handle).ok())
-       return desktop_failure("revoke pending login secret",29);
       diagnostic("SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory\n");
       return 0;
      }
-     if((key=='l'||key=='L')&&login_success&&!session_pending){
-      const sosos::desktop::SessionControlPayload payload{
-       static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
-      const sosos::service::MessageHeader header_request{
-       sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
-       static_cast<uint16_t>(sosos::service::Operation::SessionLock),login_request_id++,
-       static_cast<uint32_t>(sizeof(payload)),0};
-      struct SessionRequest {sosos::service::MessageHeader header;sosos::desktop::SessionControlPayload payload;} request{header_request,payload};
-      if(sosos::user::ipc_send(login_endpoint,&request,static_cast<uint32_t>(sizeof(request))).ok()){
-       session_pending=true;pending_lock=true;login_status="LOCKING SESSION";(void)request_redraw();
-      }else login_status="LOCK REQUEST FAILED";
-     }
-     if((!login_success||create_mode)&&!shell_command_handled){
-      if(key=='/'&&!session_locked&&!login_pending&&!session_pending){
-       create_mode=!create_mode;password_focus=false;username_length=0U;password_length=0U;
-       for(auto& byte:username)byte='\0';
-       for(auto& byte:password)byte=0U;
-       login_status=create_mode?"ACCOUNT SETUP - ADMINISTRATOR OR AUTHORIZED USER":"ENTER YOUR CREDENTIALS";
-       (void)request_redraw();
-      }
-      else if(key==9U&&!session_locked&&!session_pending){password_focus=!password_focus;(void)request_redraw();}
-      else if(key==8U){
-       if(password_focus&&password_length!=0U)password[--password_length]=0U;
-       else if(!password_focus&&username_length!=0U)username[--username_length]='\0';
-       (void)request_redraw();
-      }else if(key==10U&&!session_pending){
-       if(!password_focus){password_focus=true;login_status="ENTER PASSWORD";}
-       else if(!login_pending&&username_length!=0U&&password_length!=0U){
-        const auto secret_object=sosos::user::shared_create(1U);
-        constexpr uint64_t secret_base=64ULL*1024ULL*1024ULL*1024ULL+160ULL*1024ULL*1024ULL;
-        if(secret_object.ok()&&secret_object.value!=0&&
-           sosos::user::shared_map(static_cast<uint64_t>(secret_object.value),0U,secret_base,permissions).ok()){
-         auto* secret=reinterpret_cast<sosos::desktop::LoginSecret*>(static_cast<uintptr_t>(secret_base));
-         *secret={};secret->magic=sosos::desktop::kLoginSecretMagic;
-         secret->version=sosos::desktop::kLoginSecretVersion;secret->password_bytes=password_length;
-         for(uint32_t i=0U;i<sizeof(secret->username);++i)secret->username[i]=username[i];
-         for(uint32_t i=0U;i<password_length;++i)secret->password[i]=password[i];
-         const uint64_t secret_handle=static_cast<uint64_t>(secret_object.value);
-         const sosos::desktop::LoginSubmitPayload payload{static_cast<uint32_t>(secret_handle),static_cast<uint32_t>(secret_handle>>32U),
-          static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
-         const sosos::service::MessageHeader request_header{
-          sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
-          static_cast<uint16_t>(create_mode?sosos::service::Operation::AccountCreate:sosos::service::Operation::LoginSubmit),login_request_id,
-          static_cast<uint32_t>(sizeof(payload)),0};
-         struct Request {sosos::service::MessageHeader header;sosos::desktop::LoginSubmitPayload payload;} request{request_header,payload};
-         if(sosos::user::shared_grant(secret_handle,init_pid).ok()&&
-            sosos::user::ipc_send(login_endpoint,&request,static_cast<uint32_t>(sizeof(request))).ok()){
-          pending_secret_handle=secret_handle;login_pending=true;login_status="AUTHENTICATING";
-          for(auto& byte:password)byte=0U;password_length=0U;
-         }else{
-          (void)sosos::user::shared_revoke(secret_handle);login_status="LOGIN REQUEST FAILED";
-         }
-        }else login_status="SECURE MEMORY UNAVAILABLE";
-       }
-       (void)request_redraw();
-      }else if(key>=32U&&key<=126U&&!session_pending){
-       if((password_focus||session_locked)&&password_length<sizeof(password))password[password_length++]=key;
-       else if(!session_locked&&!password_focus&&username_length+1U<sizeof(username)){
-        const char value=static_cast<char>(key);
-        username[username_length++]=value;username[username_length]='\0';
-       }
-       (void)request_redraw();
-      }
-     }
+     
     }
    }
-  }
   (void)sosos::user::yield();
  }
 }
@@ -1027,7 +879,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
- if(argc==10U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
+ if(argc==9U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
  return 127;
 #else
  if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"desktop-app"))

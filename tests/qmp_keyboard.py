@@ -39,6 +39,29 @@ def command(execute, arguments=None):
             raise RuntimeError(response["error"])
 
 command("qmp_capabilities")
+
+def wait_boot_marker(marker, timeout=90):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+            if marker in stream.read():
+                return
+        time.sleep(0.05)
+    raise SystemExit(f"FAIL: desktop startup marker not reached before QMP input: {marker}")
+
+# Init starts the desktop applications asynchronously after the WM readiness
+# handshake. Do not send shell keystrokes while those clients are registering
+# and creating their independent windows; otherwise the test itself races the
+# startup path and can starve the first WM transactions under QEMU TCG.
+for marker in (
+    "SOSOS: PASS: development system identity initialized; desktop autostart enabled",
+    "SOSOS: PASS: independent File Manager Ring 3 window ready",
+    "SOSOS: PASS: independent Settings Ring 3 window ready",
+    "SOSOS: PASS: independent Task Manager Ring 3 window ready",
+    "SOSOS: PASS: independent Text Editor Ring 3 window ready",
+):
+    wait_boot_marker(marker)
+
 for key in ("h", "e", "l", "p"):
     command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 400})
     time.sleep(0.45)
@@ -233,6 +256,32 @@ def wait_marker(marker, expected_count=1, timeout=90):
         time.sleep(0.05)
     raise SystemExit(f"FAIL: missing QEMU marker: {marker} (count {expected_count})")
 
+def click_until_focus(x, y, title, attempts=3):
+    marker = f"SOSOS: DEBUG: WM click focus: {title}"
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        prior_count = stream.read().count(marker)
+    for attempt in range(attempts):
+        if attempt:
+            # Re-emit a tiny pointer motion before retrying the click. This
+            # prevents a dropped button transition from leaving the WM with
+            # no fresh hit-test event after an application teardown.
+            command("input-send-event", {"events": [
+                {"type": "rel", "data": {"axis": "x", "value": 2}},
+            ]})
+            time.sleep(0.05)
+            command("input-send-event", {"events": [
+                {"type": "rel", "data": {"axis": "x", "value": -2}},
+            ]})
+            time.sleep(0.15)
+        click_at(x, y)
+        try:
+            wait_marker(marker, expected_count=prior_count + 1, timeout=4)
+            return
+        except SystemExit:
+            if attempt + 1 == attempts:
+                raise
+            time.sleep(0.25)
+
 def press_until_marker(key, marker, expected_count, attempts=3):
     for attempt in range(attempts):
         press(key)
@@ -246,22 +295,19 @@ def press_until_marker(key, marker, expected_count, attempts=3):
             # reconciling its first focus; retry only after proving no ack.
             time.sleep(0.25)
 
-# Remove the probe character, enter first-run enrollment, and create a unique
-# administrator credential instead of relying on a universal built-in password.
-press("backspace")
-press("slash")
-type_text("SOSOSUSR")
-press("ret")
-type_text("testadmin1")
-press("ret")
-wait_marker("SOSOS: PASS: first administrator enrolled and authenticated")
-wait_marker("SOSOS: PASS: graphical login session authenticated")
-wait_marker("SOSOS: PASS: graphical desktop shell activated")
+# The system desktop is now started directly by Init; no credential enrollment
+# or graphical login transition is part of the boot path.
+wait_marker("SOSOS: PASS: development system identity initialized; desktop autostart enabled")
 wait_marker("SOSOS: PASS: independent File Manager Ring 3 window ready")
 wait_marker("SOSOS: PASS: independent Settings Ring 3 window ready")
 wait_marker("SOSOS: PASS: independent Task Manager Ring 3 window ready")
 wait_marker("SOSOS: PASS: independent Text Editor Ring 3 window ready")
-# The shell stays focused while applications open behind it. Verify shell controls.
+
+# Keep the Console focused for boot-time shell integration, then explicitly
+# focus the exposed desktop-shell strip before exercising shell shortcuts.
+click_until_focus(500, 130, "SOSOS Shell")  # exposed shell header between File Manager and Settings
+
+# Verify shell controls.
 press("slash")
 press("s")
 # The first key after the WM has opened its app windows can race the
@@ -276,11 +322,7 @@ press("slash")
 # persistence, settings, and clean close of all four independent processes.
 # Do not assume a mouse click has synchronously completed the WM focus round-trip:
 # wait for a fresh focus acknowledgement before sending the first editor key.
-focus_marker = "SOSOS: DEBUG: WM click focus: Text Editor"
-with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-    prior_focus_count = stream.read().count(focus_marker)
-click_at(120, 460)  # exposed Text Editor strip below all overlapping windows
-wait_marker(focus_marker, expected_count=prior_focus_count + 1, timeout=12)
+click_until_focus(120, 460, "Text Editor")  # exposed Text Editor strip below all overlapping windows
 # Count existing acknowledgements so a stale marker from an earlier key
 # cannot satisfy this interaction.
 damage_marker = "SOSOS: DEBUG: Text Editor input rendered and damage acknowledged"
@@ -293,7 +335,7 @@ with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
     prior_save_key_count = stream.read().count("SOSOS: DEBUG: Text Editor received s key")
 # Reassert editor focus and allow its previous damage transaction to return
 # to the receive loop before sending the save shortcut.
-click_at(120, 460)  # exposed Text Editor strip; avoid the overlapping shell surface
+click_until_focus(120, 460, "Text Editor")  # exposed Text Editor strip; avoid the overlapping shell surface
 time.sleep(0.25)
 press("s")
 wait_marker("SOSOS: DEBUG: Text Editor received s key",
@@ -312,64 +354,26 @@ wait_marker("SOSOS: PASS: Text Editor restored saved document from FileSystem")
 wait_marker("SOSOS: PASS: Window Manager restored application window checkpoint", timeout=30)
 # Use the editor's non-overlapping exposed strip, then require a fresh
 # application input -> render -> damage acknowledgement before sending close.
-focus_marker = "SOSOS: DEBUG: WM click focus: Text Editor"
-with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-    prior_focus_count = stream.read().count(focus_marker)
-click_at(120, 460)
-wait_marker(focus_marker, expected_count=prior_focus_count + 1, timeout=12)
+click_until_focus(120, 460, "Text Editor")
 with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
     prior_recovery_damage_count = stream.read().count(damage_marker)
 press("x")
 wait_marker(damage_marker, expected_count=prior_recovery_damage_count + 1, timeout=12)
-press("q")
-wait_marker("SOSOS: PASS: independent Text Editor closed cleanly")
-click_at(700, 120)  # exposed Settings content above Task Manager and right of shell
-wait_marker("SOSOS: DEBUG: WM click focus: Settings", timeout=12)
+press_until_marker("q", "SOSOS: PASS: independent Text Editor closed cleanly", 1)
+time.sleep(0.35)  # let the WM finish the preceding app teardown
+click_until_focus(700, 120, "Settings")  # exposed content above Task Manager and right of shell
 time.sleep(0.25)
 press("t")
 wait_marker("SOSOS: DEBUG: Settings received t key", timeout=12)
 wait_marker("SOSOS: PASS: Settings theme change rendered in its independent window", timeout=12)
-press("q")
-wait_marker("SOSOS: PASS: independent Settings closed cleanly")
-click_at(720, 220)  # wide exposed Task Manager strip to the right of the shell
-wait_marker("SOSOS: DEBUG: WM click focus: Task Manager", timeout=12)
-press("q")
-wait_marker("SOSOS: PASS: independent Task Manager closed cleanly")
-click_at(100, 90)  # exposed File Manager titlebar strip above the shell
-wait_marker("SOSOS: DEBUG: WM click focus: File Manager", timeout=12)
-press("q")
-wait_marker("SOSOS: PASS: independent File Manager closed cleanly")
+press_until_marker("q", "SOSOS: PASS: independent Settings closed cleanly", 1)
+click_until_focus(720, 220, "Task Manager")  # wide exposed strip to the right of the shell
+press_until_marker("q", "SOSOS: PASS: independent Task Manager closed cleanly", 1)
+click_until_focus(100, 90, "File Manager")  # exposed titlebar strip above the shell
+press_until_marker("q", "SOSOS: PASS: independent File Manager closed cleanly", 1)
 wait_marker("SOSOS: PASS: desktop application exited cleanly and remains closed", expected_count=4)
 
-# Account creation is available from an authenticated administrator session only.
-press("u")
-type_text("testuser")
-press("ret")
-type_text("testpass1")
-press("ret")
-wait_marker("SOSOS: PASS: authenticated administrator created a standard account")
-
-# Log out, then prove the newly-created account was persisted and can authenticate.
-press("q")
-wait_marker("SOSOS: PASS: graphical session logout completed")
-wait_marker("SOSOS: PASS: desktop client returned to login screen after logout")
-type_text("testuser")
-press("ret")
-type_text("testpass1")
-press("ret")
-wait_marker("SOSOS: DEBUG: graphical account credentials verified", expected_count=2)
-wait_marker("SOSOS: PASS: graphical login session authenticated", expected_count=2)
-wait_marker("SOSOS: PASS: graphical desktop shell activated", expected_count=2)
-# The second login also launches four independent windows. Do not send shell
-# shortcuts until all app-ready acknowledgements arrive and WM focus settles.
-wait_marker("SOSOS: PASS: independent File Manager Ring 3 window ready", expected_count=2)
-wait_marker("SOSOS: PASS: independent Settings Ring 3 window ready", expected_count=2)
-wait_marker("SOSOS: PASS: independent Task Manager Ring 3 window ready", expected_count=2)
-wait_marker("SOSOS: PASS: independent Text Editor Ring 3 window ready", expected_count=3)
-
-# Quick Settings was left open during the first login, so close it once.
-# Notifications were toggled open and closed during the first login; exercise
-# both transitions again here so the final framebuffer proves a closed panel.
+# Account creation, login, logout, and session switching are intentionally absent.
 quick_marker = "SOSOS: PASS: Quick Settings panel toggle processed"
 with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
     quick_count = stream.read().count(quick_marker)
@@ -381,10 +385,7 @@ press_until_marker("n", notification_marker, notification_count + 1)
 press_until_marker("n", notification_marker, notification_count + 2)
 time.sleep(0.3)
 command("screendump", {"filename": screenshot_path})
-# First Q logs out; second Q exits the unauthenticated Window Manager process.
-press("q")
-wait_marker("SOSOS: PASS: graphical session logout completed", expected_count=2)
-wait_marker("SOSOS: PASS: desktop client returned to login screen after logout", expected_count=2)
+# Q closes the desktop client directly; there is no logout/login transition.
 press("q")
 deadline = time.monotonic() + 12.0
 while time.monotonic() < deadline:

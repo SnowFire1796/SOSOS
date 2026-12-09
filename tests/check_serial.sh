@@ -66,8 +66,6 @@ for marker in \
   'SOSOS: PASS: untrusted process denied Display/Input service endpoint sends' \
   'SOSOS: PASS: Window Manager Display/Input capabilities are non-delegable' \
   'SOSOS: PASS: Window Manager registered its session surface with Display and Input services' \
-  'SOSOS: PASS: persistent account database serialization and FAT32 storage' \
-  'SOSOS: PASS: Argon2id verifier scratch reserved in isolated shared memory' \
   'SOSOS: PASS: dedicated Window Manager image loaded from FAT32' \
   'SOSOS: PASS: Display authenticated exclusive Window Manager capability from Init' \
   'SOSOS: PASS: Input authenticated exclusive Window Manager capability from Init' \
@@ -80,6 +78,7 @@ for marker in \
   'SOSOS: PASS: crashed desktop app restarted in the active session' \
   'SOSOS: PASS: Text Editor restored saved document from FileSystem' \
   'SOSOS: PASS: independent Text Editor closed cleanly' \
+  'SOSOS: PASS: development system identity initialized; desktop autostart enabled' \
   'SOSOS: PASS: Init launched dedicated Ring 3 Window Manager process' \
   'SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application' \
   'SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory' \
