@@ -603,16 +603,8 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  }
  auto* pixel=reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(local_base));
  sosos::render::Surface surface{pixel,static_cast<uint64_t>(pages)*1024ULL,width,height,stride};
- char username[32U]{},active_username[32U]{};
- uint8_t password[128U]{};
- uint32_t username_length=0U,password_length=0U,login_request_id=10U;
- bool password_focus=false,login_pending=false,login_success=true,create_mode=false;
- bool session_locked=false,session_pending=false,pending_lock=false,pending_logout=false;
+ uint32_t display_request_id=10U;
  bool keyboard_event_logged=false;
- uint64_t pending_secret_handle=0U;
- const char* login_status="";
- (void)login_status; // Legacy credential handlers are unreachable in the no-login build.
- for(uint32_t i=0U;i<6U;++i)active_username[i]="system"[i];
  sosos::desktop_env::ThemeState desktop_theme;
  sosos::desktop_env::DesktopState desktop_state;
  sosos::desktop_env::AppCatalog desktop_apps;
@@ -847,7 +839,6 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       diagnostic("SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory\n");
       return 0;
      }
-     // Session locking is intentionally absent in the no-login development build.
      
     }
    }
