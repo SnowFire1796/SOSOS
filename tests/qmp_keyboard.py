@@ -254,7 +254,15 @@ wait_marker("SOSOS: PASS: independent Settings Ring 3 window ready")
 wait_marker("SOSOS: PASS: independent Task Manager Ring 3 window ready")
 wait_marker("SOSOS: PASS: independent Text Editor Ring 3 window ready")
 
-# The shell stays focused while applications open behind it. Verify shell controls.
+# Keep the Console focused for boot-time shell integration, then explicitly
+# focus the exposed desktop-shell strip before exercising shell shortcuts.
+focus_marker = "SOSOS: DEBUG: WM click focus: SOSOS Shell"
+with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+    prior_shell_focus_count = stream.read().count(focus_marker)
+click_at(500, 130)  # exposed shell header between File Manager and Settings
+wait_marker(focus_marker, expected_count=prior_shell_focus_count + 1, timeout=12)
+
+# Verify shell controls.
 press("slash")
 press("s")
 # The first key after the WM has opened its app windows can race the
