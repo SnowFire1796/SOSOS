@@ -625,11 +625,12 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
  char username[32U]{},active_username[32U]{};
  uint8_t password[128U]{};
  uint32_t username_length=0U,password_length=0U,login_request_id=10U;
- bool password_focus=false,login_pending=false,login_success=false,create_mode=false;
+ bool password_focus=false,login_pending=false,login_success=true,create_mode=false;
  bool session_locked=false,session_pending=false,pending_lock=false,pending_logout=false;
  bool keyboard_event_logged=false;
  uint64_t pending_secret_handle=0U;
- const char* login_status="ENTER YOUR CREDENTIALS";
+ const char* login_status="";
+ for(uint32_t i=0U;i<6U;++i)active_username[i]="system"[i];
  sosos::desktop_env::ThemeState desktop_theme;
  sosos::desktop_env::DesktopState desktop_state;
  sosos::desktop_env::AppCatalog desktop_apps;
@@ -906,17 +907,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       }
       if(shell_changed)(void)request_redraw();
      }
-     if((key=='q'||key=='Q')&&(login_success||session_locked)&&!session_pending){
-      const sosos::desktop::SessionControlPayload payload{static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
-      const sosos::service::MessageHeader header_request{
-       sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
-       static_cast<uint16_t>(sosos::service::Operation::SessionLogout),login_request_id++,
-       static_cast<uint32_t>(sizeof(payload)),0};
-      struct SessionRequest {sosos::service::MessageHeader header;sosos::desktop::SessionControlPayload payload;} request{header_request,payload};
-      if(sosos::user::ipc_send(login_endpoint,&request,static_cast<uint32_t>(sizeof(request))).ok()){
-       session_pending=true;pending_logout=true;login_status="LOGGING OUT";(void)request_redraw();
-      }else login_status="LOGOUT REQUEST FAILED";
-     }else if((key=='q'||key=='Q')&&!login_success&&!session_locked&&!session_pending){
+     if((key=='q'||key=='Q')){
       sosos::desktop::InputUnregister unregister{
        {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Input),
         static_cast<uint16_t>(sosos::desktop::InputOperation::Unregister),4U,
@@ -953,18 +944,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       diagnostic("SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory\n");
       return 0;
      }
-     if((key=='l'||key=='L')&&login_success&&!session_pending){
-      const sosos::desktop::SessionControlPayload payload{
-       static_cast<uint32_t>(response_endpoint),static_cast<uint32_t>(response_endpoint>>32U)};
-      const sosos::service::MessageHeader header_request{
-       sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
-       static_cast<uint16_t>(sosos::service::Operation::SessionLock),login_request_id++,
-       static_cast<uint32_t>(sizeof(payload)),0};
-      struct SessionRequest {sosos::service::MessageHeader header;sosos::desktop::SessionControlPayload payload;} request{header_request,payload};
-      if(sosos::user::ipc_send(login_endpoint,&request,static_cast<uint32_t>(sizeof(request))).ok()){
-       session_pending=true;pending_lock=true;login_status="LOCKING SESSION";(void)request_redraw();
-      }else login_status="LOCK REQUEST FAILED";
-     }
+     // Session locking is intentionally absent in the no-login development build.
      if((!login_success||create_mode)&&!shell_command_handled){
       if(key=='/'&&!session_locked&&!login_pending&&!session_pending){
        create_mode=!create_mode;password_focus=false;username_length=0U;password_length=0U;
