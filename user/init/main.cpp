@@ -208,7 +208,7 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
   init_clients_text[pair_index++]=client_requests_text[endpoint_index];
  init_clients_text[pair_index]='\0';
  const char* arguments[9]={"window-manager",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,init_clients_text,filesystem_pid_text,filesystem_requests_text};
- const auto child=sosos::user::spawn_sos_suspended(image,image_size,arguments,10U,nullptr,0U);
+ const auto child=sosos::user::spawn_sos_suspended(image,image_size,arguments,9U,nullptr,0U);
  if(!child.ok()){
   write_status("SOSOS: FAIL: spawn_sos_suspended for Window Manager: ");write_number(child.value);
   return false;
