@@ -656,38 +656,15 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   sosos::desktop_env::NotificationPriority::Normal,false,"Welcome to SOSOS",
   "Your desktop session is ready",&welcome_notification);
  if(!desktop_state_ready)return desktop_failure("desktop shell model initialization",30);
- auto render_login=[&]() noexcept -> bool {
-  const char* username_view=username_length==0U?"-":username;
-  const char* desktop_username_view=active_username[0]=='\0'?"-":active_username;
-  if(login_success&&!create_mode){
-   if(!sosos::desktop_env::render_desktop_shell(surface,desktop_theme.current(),
-       desktop_state,shell_view,desktop_apps,desktop_widgets,
-       desktop_notifications,desktop_quick_settings))return false;
-   // Keep the account indicator in the unobstructed desktop header;
-   // drawing help text over the bottom panel caused visual collisions.
-   return sosos::render::draw_text(surface,static_cast<int32_t>(width)-104,14,
-       desktop_username_view,desktop_theme.current().colors.muted_text,1U);
-  }
-  if(!sosos::render::fill_rect(surface,{0,0,width,height},0xFF172033U)||
-     !sosos::render::fill_rect(surface,{0,0,width,54U},0xFF25334CU)||
-     !sosos::render::fill_rect(surface,{0,0,5U,height},0xFF789BFFU)||
-     !sosos::render::fill_rect(surface,{32,88,456U,46U},password_focus?0xFF334663U:0xFF26354EU)||
-     !sosos::render::fill_rect(surface,{32,176,456U,46U},password_focus?0xFF26354EU:0xFF334663U)||
-     !sosos::render::draw_text(surface,28,20,"SOSOS SECURE LOGIN",0xFFFFFFFFU,2U)||
-     !sosos::render::draw_text(surface,38,72,"USERNAME",0xFFB9C9E6U,1U)||
-     !sosos::render::draw_text(surface,38,160,"PASSWORD",0xFFB9C9E6U,1U)||
-     !sosos::render::draw_text(surface,44,106,username_view,0xFFFFFFFFU,2U))return false;
-  char mask[33U]{};const uint32_t shown=password_length<30U?password_length:30U;
-  for(uint32_t i=0U;i<shown;++i)mask[i]='-';
-  if(!sosos::render::draw_text(surface,44,194,shown==0U?"-":mask,0xFFFFFFFFU,2U)||
-     !sosos::render::draw_text(surface,38,254,login_status,login_success?0xFF8FE0B2U:0xFFE3C58DU,1U)||
-     !sosos::render::draw_text(surface,38,286,
-      login_success?(create_mode?"/ CANCEL  ENTER CREATE USER  Q LOGOUT":"/ NEW USER (ADMIN)  L LOCK  Q LOGOUT"):(session_locked?"ENTER PASSWORD  Q LOGOUT":"TAB SWITCH  ENTER SUBMIT  Q EXIT"),
-      0xFF899BB9U,1U))return false;
-  return true;
+ auto render_desktop=[&]() noexcept -> bool {
+  if(!sosos::desktop_env::render_desktop_shell(surface,desktop_theme.current(),
+      desktop_state,shell_view,desktop_apps,desktop_widgets,
+      desktop_notifications,desktop_quick_settings))return false;
+  return sosos::render::draw_text(surface,static_cast<int32_t>(width)-104,14,
+      "system",desktop_theme.current().colors.muted_text,1U);
  };
  auto request_redraw=[&]() noexcept -> bool {
-  if(!render_login())return false;
+  if(!render_desktop())return false;
   sosos::desktop::DisplayControl damage{
    {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
     static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage),login_request_id++,
@@ -695,7 +672,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
    response_endpoint,reserve_reply.slot,0,0,20U};
   return sosos::user::ipc_send(display_requests,&damage,static_cast<uint32_t>(sizeof(damage))).ok();
  };
- if(!render_login()){
+ if(!render_desktop()){
   (void)sosos::user::shared_revoke(shared_handle);return 19;
  }
  sosos::desktop::DisplayAttach attach{
