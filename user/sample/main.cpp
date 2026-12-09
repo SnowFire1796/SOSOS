@@ -766,7 +766,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 #else
    if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))){
     sosos::input::RoutedEvent event{};
-    for(uint32_t i=0U;i<sizeof(event);++i)reinterpret_cast<uint8_t*>(&event)[i]=event[i];
+    for(uint32_t i=0U;i<sizeof(event);++i)reinterpret_cast<uint8_t*>(&event)[i]=packet[i];
     if(event.target_client==client_id&&sosos::input::valid(event.event)&&
        event.event.type==sosos::input::EventType::Key){
 #endif
