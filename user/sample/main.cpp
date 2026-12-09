@@ -780,7 +780,9 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       keyboard_event_logged=true;
      }
      #ifdef SOSOS_WINDOW_MANAGER_IMAGE
-     if(key=='q'||key=='Q'){
+     
+   const uint8_t key=event.input.ascii;
+   if(key=='q'||key=='Q'){
     sosos::wm::WindowRequest destroy{};
     destroy.control.message={sosos::service::kProtocolVersion,
      sosos::wm::kWindowManagerServiceId,
@@ -799,7 +801,6 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
     running=false;
     continue;
    }
-   const uint8_t key=event.input.ascii;
 
 #else
      const uint8_t key=event.event.ascii;
