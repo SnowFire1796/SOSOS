@@ -190,7 +190,7 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
     init_pid==0U||filesystem_requests==0U||filesystem_pid<=1U||registry==nullptr){
   write_status("SOSOS: FAIL: invalid Window Manager startup parameters\n");return false;
  }
- char display_text[24],input_text[24],display_endpoint_text[24],input_endpoint_text[24],manager_text[24],init_pid_text[24],login_endpoint_text[24],client_requests_text[24],init_clients_text[48],filesystem_pid_text[24],filesystem_requests_text[24];
+ char display_text[24],input_text[24],display_endpoint_text[24],input_endpoint_text[24],manager_text[24],init_pid_text[24],client_requests_text[24],init_clients_text[48],filesystem_pid_text[24],filesystem_requests_text[24];
  (void)decimal(display_text,display_pid);(void)decimal(input_text,input_pid);
  (void)decimal(display_endpoint_text,display_requests);(void)decimal(input_endpoint_text,input_control);
  (void)decimal(manager_text,manager);
@@ -644,7 +644,6 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  ServiceInstance filesystem,input,console,display,font;
  int64_t desktop_handle=0;uint32_t desktop_pid=0U;
  const auto manager=sosos::user::endpoint_create();
- const auto login_requests=sosos::user::endpoint_create();
  const auto requests=sosos::user::endpoint_create();
  const auto responses=sosos::user::endpoint_create();
  const auto console_responses=sosos::user::endpoint_create();
