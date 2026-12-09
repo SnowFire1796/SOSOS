@@ -4,9 +4,6 @@
 #include "sosos/file_client.hpp"
 #include "sosos/sos_image.hpp"
 #include "sosos/vmm_paging.hpp"
-#include "sosos/account_store.hpp"
-#include "sosos/login_throttle.hpp"
-#include "sosos/argon2_verify.hpp"
 #include "sosos/desktop_protocol.hpp"
 #include "sosos/session.hpp"
 #include "sosos/vfs.hpp"
@@ -44,16 +41,8 @@ constexpr uint64_t kImageStageBase=64ULL*1024ULL*1024ULL*1024ULL+512ULL*1024ULL*
 constexpr uint32_t kImageStagePages=32U;
 constexpr uint32_t kImageStageCapacity=kImageStagePages*4096U;
 uint64_t g_image_stage_handle=0U;
-sosos::identity::AccountDatabase g_account_database{};
-sosos::identity::LoginThrottleTable<sosos::identity::kMaxAccounts+1U> g_login_throttle{};
 sosos::identity::Session g_session{};
 sosos::identity::AccountRecord g_session_account{};
-uint64_t g_next_session_id=1U,g_session_tick=0U;
-constexpr uint64_t kAuthScratchBase=64ULL*1024ULL*1024ULL*1024ULL+256ULL*1024ULL*1024ULL;
-constexpr uint32_t kAuthScratchPages=6144U;
-constexpr uint64_t kAuthScratchBytes=24ULL*1024ULL*1024ULL;
-uint64_t g_auth_scratch_handle=0U;
-static constexpr char kBootstrapAdminPhc[]="$argon2id$v=19$m=24576,t=3,p=1$FaMRoJ8xChZ5zp7G8cAFjQ$njQO1kQVVVVIEkLXrHK7MQPK1JmSoX8EyHwMDLTHKpo";
 uint32_t decimal(char* output,uint64_t value) noexcept {
  char reverse[24];uint32_t count=0U;
  do{reverse[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<24U);
@@ -396,322 +385,6 @@ bool fs_test_fail(const char* stage) noexcept {
  write_status("SOSOS: FS TEST FAIL: ");write_status(stage);write_status("\n");return false;
 }
 
-bool initialize_authentication_memory() noexcept {
- const auto created=sosos::user::shared_create(kAuthScratchPages);
- if(!created.ok()||created.value==0){
-  write_status("SOSOS: WARN: Argon2id shared scratch allocation failed\n");return false;
- }
- g_auth_scratch_handle=static_cast<uint64_t>(created.value);
- constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
- if(!sosos::user::shared_map(g_auth_scratch_handle,0U,kAuthScratchBase,permissions).ok()){
-  write_status("SOSOS: WARN: Argon2id shared scratch mapping failed\n");
-  (void)sosos::user::shared_revoke(g_auth_scratch_handle);g_auth_scratch_handle=0U;return false;
- }
- auto* bytes=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(kAuthScratchBase));
- for(uint64_t i=0U;i<kAuthScratchBytes;++i)bytes[i]=0U;
- return true;
-}
-struct Argon2VerifyContext { uint8_t* scratch;size_t capacity; };
-bool verify_account_password(void* raw,const uint8_t* password,uint32_t password_bytes,
-                             const char* phc,uint32_t) noexcept {
- if(raw==nullptr)return false;
- const auto& context=*static_cast<const Argon2VerifyContext*>(raw);
- return sosos::identity::argon2id_verify_phc(password,password_bytes,phc,
-  {context.scratch,context.capacity});
-}
-bool revoke_shared_retry(uint64_t handle) noexcept {
- for(uint32_t attempt=0U;attempt<64U;++attempt){
-  if(sosos::user::shared_revoke(handle).ok())return true;
-  (void)sosos::user::yield();
- }
- return false;
-}
-bool persist_account_database(uint64_t requests,uint64_t responses,uint32_t filesystem_pid) noexcept {
- (void)responses;
- uint8_t encoded[sosos::identity::kAccountStoreMaxBytes]{};uint32_t bytes=0U;
- if(!sosos::identity::encode(g_account_database,encoded,sizeof(encoded),&bytes)||bytes==0U)return false;
- const uint32_t pages=(bytes+4095U)/4096U;
- const auto created=sosos::user::shared_create(pages);
- if(!created.ok()||created.value==0)return false;
- const uint64_t handle=static_cast<uint64_t>(created.value);
- constexpr uint64_t local_base=64ULL*1024ULL*1024ULL*1024ULL+384ULL*1024ULL*1024ULL;
- constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
- bool success=false;
- if(sosos::user::shared_map(handle,0U,local_base,permissions).ok()){
-  auto* destination=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(local_base));
-  for(uint32_t i=0U;i<bytes;++i)destination[i]=encoded[i];
-  static uint64_t account_response_endpoint=0U;
-  static uint32_t account_response_filesystem_pid=0U;
-  if(account_response_endpoint==0U){
-   const auto endpoint=sosos::user::endpoint_create();
-   if(endpoint.ok()&&endpoint.value>0)
-    account_response_endpoint=static_cast<uint64_t>(endpoint.value);
-  }
-  if(account_response_endpoint!=0U){
-   if(account_response_filesystem_pid!=filesystem_pid){
-    if(sosos::user::ipc_transfer(account_response_endpoint,filesystem_pid,kSendRight).ok())
-     account_response_filesystem_pid=filesystem_pid;
-   }
-   if(account_response_filesystem_pid==filesystem_pid){
-    sosos::user::FileClient files(requests,account_response_endpoint);
-    success=files.replace_shared("/ACCOUNTS.DB",bytes,handle,filesystem_pid);
-   }
-  }
- }
- const bool revoked=revoke_shared_retry(handle);
- return success&&revoked;
-}
-
-sosos::user_abi::ProcessIdentity identity_for_account(const sosos::identity::AccountRecord& account) noexcept {
- return {account.id,account.id,account.permissions,static_cast<uint8_t>(account.role),{0U,0U,0U}};
-}
-bool apply_session_identity(const sosos::identity::AccountRecord& account) noexcept {
- const auto identity=identity_for_account(account);
- return sosos::user::identity_set_user(account.id,&identity).ok();
-}
-bool begin_or_unlock_session(const sosos::identity::AccountRecord& account,int64_t desktop_handle) noexcept {
- ++g_session_tick;
- if(g_session.state==sosos::identity::SessionState::Locked){
-  if(g_session.account_id!=account.id||
-     !sosos::identity::unlock_session(&g_session,true,g_session_tick))return false;
-  g_session_account=account;
-  if(!apply_session_identity(account)){
-   (void)sosos::identity::lock_session(&g_session,g_session_tick);return false;
-  }
-  return true;
- }
- if(g_session.state==sosos::identity::SessionState::Active){
-  if(g_session.account_id!=account.id)return false;
-  g_session_account=account;return apply_session_identity(account);
- }
- if(g_session.state!=sosos::identity::SessionState::Empty&&
-    g_session.state!=sosos::identity::SessionState::Ended)return false;
- uint64_t session_id=g_next_session_id++;
- if(session_id==0U){session_id=g_next_session_id++;if(session_id==0U)return false;}
- if(!sosos::identity::begin_session(&g_session,account,session_id,true,g_session_tick))return false;
- g_session_account=account;
- const sosos::user_abi::ProcessIdentity desktop_identity{
-  account.id,account.id,0U,sosos::user_abi::kIdentityRoleSessionControl,{0U,0U,0U}};
- if(!sosos::user::identity_set(static_cast<uint64_t>(desktop_handle),&desktop_identity).ok()){
-  (void)sosos::identity::end_session(&g_session,++g_session_tick);g_session_account={};return false;
- }
- if(!apply_session_identity(account)){
-  const sosos::user_abi::ProcessIdentity guest{
-   65534U,65534U,0U,3U,{0U,0U,0U}};
-  (void)sosos::user::identity_set_user(account.id,&guest);
-  (void)sosos::user::identity_set(static_cast<uint64_t>(desktop_handle),&guest);
-  (void)sosos::identity::end_session(&g_session,++g_session_tick);
-  g_session_account={};return false;
- }
- return true;
-}
-bool lock_active_session() noexcept {
- if(g_session.state!=sosos::identity::SessionState::Active)return false;
- ++g_session_tick;
- if(!sosos::identity::lock_session(&g_session,g_session_tick))return false;
- const sosos::user_abi::ProcessIdentity locked{
-  g_session_account.id,g_session_account.id,0U,static_cast<uint8_t>(g_session_account.role),{0U,0U,0U}};
- if(!sosos::user::identity_set_user(g_session.account_id,&locked).ok()){
-  (void)sosos::identity::unlock_session(&g_session,true,++g_session_tick);return false;
- }
- return true;
-}
-bool logout_active_session() noexcept {
- if(g_session.state!=sosos::identity::SessionState::Active&&
-    g_session.state!=sosos::identity::SessionState::Locked)return false;
- const uint32_t user_id=g_session.account_id;
- const sosos::user_abi::ProcessIdentity guest{
-  65534U,65534U,0U,3U,{0U,0U,0U}};
- if(!sosos::user::identity_set_user(user_id,&guest).ok())return false;
- if(!sosos::identity::end_session(&g_session,++g_session_tick)){
-  const auto previous=identity_for_account(g_session_account);
-  (void)sosos::user::identity_set_user(user_id,&previous);
-  return false;
- }
- g_session_account={};return true;
-}
-bool create_standard_account(const sosos::desktop::LoginSecret& secret,uint64_t requests,
-                            uint64_t responses,uint32_t filesystem_pid,
-                            sosos::identity::AccountRecord* created_account,
-                            bool* initial_administrator_created) noexcept {
- if(initial_administrator_created!=nullptr)*initial_administrator_created=false;
- if(created_account==nullptr||g_auth_scratch_handle==0U||
-    !sosos::identity::valid_new_password_length(secret.password_bytes)||
-    !sosos::identity::valid_username(secret.username)||
-    sosos::identity::find_username(g_account_database,secret.username)!=nullptr||
-    g_account_database.count>=sosos::identity::kMaxAccounts||
-    g_account_database.next_id==0U||g_account_database.next_id==UINT32_MAX)
-  return false;
- const bool initial_administrator=
-  sosos::identity::initial_administrator_setup_available(g_account_database);
- const bool authorized_administrator=
-  g_session.state==sosos::identity::SessionState::Active&&
-  sosos::identity::can_manage_accounts(g_session_account)&&
-  sosos::identity::session_authorized(g_session,g_session_account,
-    sosos::identity::Permission::ManageUsers);
- if(!initial_administrator&&!authorized_administrator)return false;
- uint8_t salt[16U]{};
- const auto entropy=sosos::user::entropy_get(salt,sizeof(salt));
- if(!entropy.ok()||entropy.value!=static_cast<int64_t>(sizeof(salt))){
-  volatile uint8_t* wipe=salt;for(uint32_t i=0U;i<sizeof(salt);++i)wipe[i]=0U;
-  return false;
- }
- Argon2VerifyContext context{reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(kAuthScratchBase)),
-                             static_cast<size_t>(kAuthScratchBytes)};
- char verifier[128U]{};
- const bool hashed=sosos::identity::argon2id_hash_phc(secret.password,secret.password_bytes,
-  salt,{context.scratch,context.capacity},verifier,sizeof(verifier));
- volatile uint8_t* salt_wipe=salt;for(uint32_t i=0U;i<sizeof(salt);++i)salt_wipe[i]=0U;
- if(!hashed)return false;
- sosos::identity::StoredAccount stored{};
- stored.account.id=g_account_database.next_id;
- stored.account.role=initial_administrator?sosos::identity::Role::Administrator:
-                                           sosos::identity::Role::Standard;
- stored.account.enabled=1U;stored.account.locked=0U;stored.account.reserved=0U;
- stored.account.permissions=sosos::identity::default_permissions(stored.account.role);
- for(uint32_t i=0U;i<sizeof(stored.account.username);++i)stored.account.username[i]=secret.username[i];
- for(uint32_t i=0U;i<sizeof(stored.verifier_phc);++i)stored.verifier_phc[i]=verifier[i];
- volatile char* verifier_wipe=verifier;for(uint32_t i=0U;i<sizeof(verifier);++i)verifier_wipe[i]=0;
- const sosos::identity::AccountDatabase previous=g_account_database;
- if(!sosos::identity::upsert(&g_account_database,stored))return false;
- if(!persist_account_database(requests,responses,filesystem_pid)){
-  g_account_database=previous;return false;
- }
- *created_account=stored.account;
- if(initial_administrator_created!=nullptr)
-  *initial_administrator_created=initial_administrator;
- return true;
-}
-void send_login_result(uint64_t endpoint,uint32_t request_id,int32_t status,
-                       uint16_t operation,uint32_t result_flags=0U) noexcept {
- if(endpoint==0U)return;
- const sosos::desktop::LoginResult response{
-  {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Shell),
-   operation,request_id,
-   static_cast<uint32_t>(sizeof(sosos::desktop::LoginResult)-sizeof(sosos::service::MessageHeader)),status},
-  status,result_flags};
- (void)sosos::user::ipc_send(endpoint,&response,static_cast<uint32_t>(sizeof(response)));
-}
-bool handle_login_request(uint64_t manager,uint32_t expected_pid,int64_t desktop_handle,
-                          uint64_t fs_requests,uint64_t fs_responses,uint32_t filesystem_pid) noexcept {
- alignas(8) uint8_t packet[64U]{};
- uint32_t sender_pid=0U;
- const auto received=sosos::user::ipc_receive_from(manager,packet,sizeof(packet),&sender_pid,0U);
- if(!received.ok()||received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))return false;
- const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
- const bool create_mode=header->operation==static_cast<uint16_t>(sosos::service::Operation::AccountCreate);
- const bool lock_request=header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionLock);
- const bool logout_request=header->operation==static_cast<uint16_t>(sosos::service::Operation::SessionLogout);
- const uint16_t response_operation=static_cast<uint16_t>(
-  lock_request||logout_request?sosos::service::Operation::SessionResult:
-  (create_mode?sosos::service::Operation::AccountCreateResult:sosos::service::Operation::LoginResult));
- if(header->version!=sosos::service::kProtocolVersion||header->status!=0||header->request_id==0U||
-    header->service!=static_cast<uint16_t>(sosos::service::Service::Shell)||
-    (header->operation!=static_cast<uint16_t>(sosos::service::Operation::LoginSubmit)&&
-     header->operation!=static_cast<uint16_t>(sosos::service::Operation::AccountCreate)&&
-     !lock_request&&!logout_request))return false;
- if(lock_request||logout_request){
-  if(header->payload_bytes!=sizeof(sosos::desktop::SessionControlPayload)||
-     received.value!=static_cast<int64_t>(sizeof(sosos::service::MessageHeader)+sizeof(sosos::desktop::SessionControlPayload)))
-   return false;
-  sosos::desktop::SessionControlPayload control{};
-  const auto* control_bytes=packet+sizeof(sosos::service::MessageHeader);
-  for(uint32_t i=0U;i<sizeof(control);++i)reinterpret_cast<uint8_t*>(&control)[i]=control_bytes[i];
-  const uint64_t response_endpoint=static_cast<uint64_t>(control.response_endpoint_low)|
-   (static_cast<uint64_t>(control.response_endpoint_high)<<32U);
-  if(sender_pid==0U||sender_pid!=expected_pid||response_endpoint==0U){
-   send_login_result(response_endpoint,header->request_id,-1,response_operation);return true;
-  }
-  const bool changed=lock_request?lock_active_session():logout_active_session();
-  if(changed&&logout_request)write_status("SOSOS: PASS: graphical session logout completed\n");
-  send_login_result(response_endpoint,header->request_id,changed?0:-1,response_operation);
-  return true;
- }
- if(header->payload_bytes!=sizeof(sosos::desktop::LoginSubmitPayload)||
-    received.value!=static_cast<int64_t>(sizeof(sosos::service::MessageHeader)+sizeof(sosos::desktop::LoginSubmitPayload)))
-  return false;
- sosos::desktop::LoginSubmitPayload request{};
- const auto* payload=packet+sizeof(sosos::service::MessageHeader);
- for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=payload[i];
- const uint64_t shared_handle=static_cast<uint64_t>(request.shared_handle_low)|
-  (static_cast<uint64_t>(request.shared_handle_high)<<32U);
- const uint64_t response_endpoint=static_cast<uint64_t>(request.response_endpoint_low)|
-  (static_cast<uint64_t>(request.response_endpoint_high)<<32U);
- if(sender_pid==0U||sender_pid!=expected_pid||shared_handle==0U||response_endpoint==0U){
-  send_login_result(response_endpoint,header->request_id,-1,response_operation);return true;
- }
- sosos::user_abi::SharedInfo shared{};
- constexpr uint64_t input_base=64ULL*1024ULL*1024ULL*1024ULL+192ULL*1024ULL*1024ULL;
- constexpr uint64_t permissions=sosos::vmm::kUser|sosos::vmm::kWritable|sosos::vmm::kNoExecute;
- if(!sosos::user::shared_info(shared_handle,&shared).ok()||
-    shared.owner_pid!=sender_pid||shared.page_count!=1U||shared.mapping_base!=0U||
-    static_cast<uint64_t>(shared.page_count)*4096ULL<sizeof(sosos::desktop::LoginSecret)||
-    !sosos::user::shared_map(shared_handle,0U,input_base,permissions).ok()||
-    !sosos::user::shared_info(shared_handle,&shared).ok()||
-    shared.owner_pid!=sender_pid||shared.page_count!=1U||shared.mapping_base!=input_base){
-  send_login_result(response_endpoint,header->request_id,-1,response_operation);return true;
- }
- sosos::desktop::LoginSecret secret{};
- const auto* source=reinterpret_cast<const volatile uint8_t*>(static_cast<uintptr_t>(input_base));
- auto* destination=reinterpret_cast<uint8_t*>(&secret);
- for(uint32_t i=0U;i<sizeof(secret);++i)destination[i]=source[i];
- auto* wipe=reinterpret_cast<volatile uint8_t*>(static_cast<uintptr_t>(input_base));
- for(uint32_t i=0U;i<sizeof(secret);++i)wipe[i]=0U;
- const uint32_t username_bytes=sosos::identity::string_length(secret.username,sizeof(secret.username));
- const auto* throttle_account=sosos::identity::find_username(g_account_database,secret.username);
- const uint32_t throttle_account_id=throttle_account==nullptr?0U:throttle_account->account.id;
- bool authenticated=false;
- bool initial_administrator_created=false;
- uint32_t result_flags=0U;
- sosos::identity::AccountRecord account{};
- if(secret.magic==sosos::desktop::kLoginSecretMagic&&
-    secret.version==sosos::desktop::kLoginSecretVersion&&secret.reserved==0U&&
-    secret.password_bytes>0U&&secret.password_bytes<=sizeof(secret.password)&&
-    username_bytes<sizeof(secret.username)&&
-    sosos::identity::valid_username(secret.username)&&g_auth_scratch_handle!=0U){
-  Argon2VerifyContext context{reinterpret_cast<uint8_t*>(static_cast<uintptr_t>(kAuthScratchBase)),
-                              static_cast<size_t>(kAuthScratchBytes)};
-  if(create_mode)
-   authenticated=create_standard_account(secret,fs_requests,fs_responses,filesystem_pid,
-                                         &account,&initial_administrator_created);
-  else
-   authenticated=sosos::identity::authenticate(g_account_database,secret.username,
-    secret.password,secret.password_bytes,verify_account_password,&context,&account);
- }
- volatile uint8_t* password=secret.password;
- for(uint32_t i=0U;i<sizeof(secret.password);++i)password[i]=0U;
- if(authenticated&&!create_mode){
-  write_status("SOSOS: DEBUG: graphical account credentials verified\n");
-  authenticated=begin_or_unlock_session(account,desktop_handle);
-  if(authenticated)write_status("SOSOS: PASS: graphical login session authenticated\n");
-  else write_status("SOSOS: DEBUG: graphical session activation failed\n");
- }else if(authenticated&&create_mode&&initial_administrator_created){
-  write_status("SOSOS: DEBUG: graphical account credentials verified\n");
-  authenticated=begin_or_unlock_session(account,desktop_handle);
-  if(authenticated){
-   result_flags=sosos::desktop::kLoginResultInitialAdministrator;
-   write_status("SOSOS: PASS: first administrator enrolled and authenticated\n");
-   write_status("SOSOS: PASS: graphical login session authenticated\n");
-  }else{
-   write_status("SOSOS: FAIL: first administrator session activation failed\n");
-  }
- }else if(!authenticated&&!create_mode){
-  write_status("SOSOS: DEBUG: graphical account credentials rejected\n");
- }
- if(authenticated&&create_mode&&!initial_administrator_created)
-  write_status("SOSOS: PASS: authenticated administrator created a standard account\n");
- if(!create_mode){
-  if(authenticated)sosos::identity::record_login_success(&g_login_throttle,account.id);
-  else{
-   const uint32_t penalty=sosos::identity::record_login_failure(&g_login_throttle,throttle_account_id);
-   for(uint32_t i=0U;i<penalty;++i)(void)sosos::user::yield();
-  }
- }
- send_login_result(response_endpoint,header->request_id,authenticated?0:-1,
-                   response_operation,result_flags);
- return true;
-}
-
 bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::user::FileClient files(requests,responses);
  sosos::service::filesystem::InfoPayload info;
@@ -759,94 +432,6 @@ bool filesystem_smoke_test(uint64_t requests,uint64_t responses) noexcept {
  sosos::service::filesystem::InfoPayload ram_entry;
  if(!files.list("/tmp",0U,&ram_entry)||!equal_text(ram_entry.name,"BOOT.TXT")||ram_entry.type!=2U)return fs_test_fail("list /tmp/BOOT.TXT");
  if(!files.remove("/tmp/BOOT.TXT"))return fs_test_fail("remove /tmp/BOOT.TXT");
- return true;
-}
-bool remove_legacy_bootstrap_administrator() noexcept {
- bool removed=false;
- for(uint32_t i=0U;i<g_account_database.count;){
-  const auto& account=g_account_database.accounts[i];
-  if(account.account.role==sosos::identity::Role::Administrator&&
-     equal_text(account.account.username,"SOSOSUSR")&&
-     equal_text(account.verifier_phc,kBootstrapAdminPhc)){
-   if(!sosos::identity::remove_account(&g_account_database,account.account.id))
-    return false;
-   removed=true;
-   continue;
-  }
-  ++i;
- }
- if(removed)
-  write_status("SOSOS: PASS: revoked legacy public bootstrap administrator credential\n");
- return true;
-}
-bool account_store_smoke_test(uint64_t requests,uint64_t responses,
-                              uint32_t filesystem_pid) noexcept {
- sosos::user::FileClient files(requests,responses);
- sosos::identity::AccountDatabase& database=g_account_database;
- sosos::identity::initialize(&database);
- sosos::service::filesystem::InfoPayload info{};
- if(files.stat("/ACCOUNTS.DB",&info)){
-  if(info.type!=2U||info.size>sosos::identity::kAccountStoreMaxBytes){write_status("SOSOS: FAIL: existing account database metadata invalid\n");return false;}
-  uint8_t stored[sosos::identity::kAccountStoreMaxBytes]{};uint32_t handle=0U;
-  if(!files.open("/ACCOUNTS.DB",sosos::storage::ReadAccess,&handle)){write_status("SOSOS: FAIL: existing account database open\n");return false;}
-  uint32_t offset=0U;bool read_ok=true;
-  while(offset<info.size){
-   uint32_t amount=info.size-offset;if(amount>24U)amount=24U;uint32_t count=0U;
-   if(!files.read(handle,offset,stored+offset,amount,&count)||count!=amount){read_ok=false;break;}
-   offset+=count;
-  }
-  const bool closed=files.close(handle);
-  if(!read_ok||!closed||!sosos::identity::decode(stored,info.size,&database)){write_status("SOSOS: FAIL: existing account database decode\n");return false;}
- }else{
-  // First boot has no built-in credentials. A disabled guest record marks the
-  // one-time local administrator-enrollment state.
-  sosos::identity::StoredAccount guest{};
-  guest.account={1U,sosos::identity::Role::Guest,0U,0U,0U,
-   sosos::identity::default_permissions(sosos::identity::Role::Guest),{'g','u','e','s','t',0}};
-  if(!sosos::identity::upsert(&database,guest)){
-   write_status("SOSOS: FAIL: seed factory guest account\n");return false;
-  }
-  uint8_t encoded[sosos::identity::kAccountStoreMaxBytes]{};uint32_t bytes=0U;
-  if(!sosos::identity::encode(database,encoded,sizeof(encoded),&bytes)||
-     !files.create("/ACCOUNTS.DB",1U)){write_status("SOSOS: FAIL: create ACCOUNTS.DB\n");return false;}
-  uint32_t handle=0U;if(!files.open("/ACCOUNTS.DB",sosos::storage::WriteAccess,&handle)){write_status("SOSOS: FAIL: open ACCOUNTS.DB for write\n");return false;}
-  uint32_t offset=0U;bool write_ok=true;
-  while(offset<bytes){
-   uint32_t amount=bytes-offset;if(amount>12U)amount=12U;
-   if(!files.write(handle,offset,encoded+offset,amount)){write_ok=false;break;}
-   offset+=amount;
-  }
-  const bool closed=files.close(handle);
-  if(!write_ok||!closed){write_status("SOSOS: FAIL: write ACCOUNTS.DB chunks\n");return false;}
-  sosos::service::filesystem::InfoPayload created{};
-  if(!files.stat("/ACCOUNTS.DB",&created)||created.size!=bytes){write_status("SOSOS: FAIL: stat ACCOUNTS.DB after write\n");return false;}
-  if(!sosos::identity::decode(encoded,bytes,&database)){write_status("SOSOS: FAIL: decode encoded account DB\n");return false;}
- }
- if(!remove_legacy_bootstrap_administrator()){
-  write_status("SOSOS: FAIL: legacy bootstrap credential revocation\n");return false;
- }
- if(!persist_account_database(requests,responses,filesystem_pid)){
-  write_status("SOSOS: FAIL: routed ReplaceShared account database persistence\n");return false;
- }
- write_status("SOSOS: PASS: FileSystem ReplaceShared per-request response routing and account database persistence\n");
- sosos::service::filesystem::InfoPayload persisted{};
- if(!files.stat("/ACCOUNTS.DB",&persisted)||persisted.type!=2U||
-    persisted.size>sosos::identity::kAccountStoreMaxBytes){write_status("SOSOS: FAIL: account DB persisted file metadata\n");return false;}
- uint8_t roundtrip[sosos::identity::kAccountStoreMaxBytes]{};uint32_t read_handle=0U;
- if(!files.open("/ACCOUNTS.DB",sosos::storage::ReadAccess,&read_handle)){write_status("SOSOS: FAIL: reopen ACCOUNTS.DB\n");return false;}
- uint32_t read_offset=0U;bool roundtrip_ok=true;
- while(read_offset<persisted.size){
-  uint32_t amount=persisted.size-read_offset;if(amount>24U)amount=24U;uint32_t count=0U;
-  if(!files.read(read_handle,read_offset,roundtrip+read_offset,amount,&count)||count!=amount){
-   roundtrip_ok=false;break;
-  }
-  read_offset+=count;
- }
- const bool read_closed=files.close(read_handle);
- sosos::identity::AccountDatabase reloaded{};
- if(!roundtrip_ok||!read_closed||!sosos::identity::decode(roundtrip,persisted.size,&reloaded)){write_status("SOSOS: FAIL: reread or decode ACCOUNTS.DB\n");return false;}
- database=reloaded;
-
  return true;
 }
 bool disk_sos_smoke_test(uint64_t requests,uint64_t responses) noexcept {
@@ -1108,14 +693,13 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
   write_status("SOSOS: FAIL: Ring 3 filesystem IPC smoke test\n");return 53;
  }
  write_status("SOSOS: PASS: Ring 3 filesystem IPC create/open/read/write/list/remove\n");
- if(!account_store_smoke_test(static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),filesystem.pid)){
-  write_status("SOSOS: FAIL: persistent account database load/create/validation\n");return 63;
- }
- write_status("SOSOS: PASS: persistent account database serialization and FAT32 storage\n");
- if(!initialize_authentication_memory())
-  write_status("SOSOS: WARN: Argon2id authentication scratch unavailable; graphical login will fail closed\n");
- else
-  write_status("SOSOS: PASS: Argon2id verifier scratch reserved in isolated shared memory\n");
+ // Temporary development mode: boot directly into the local system desktop.
+ // No account database, credential verifier, login, lock, or logout path is active.
+ g_session_account={1000U,sosos::identity::Role::Administrator,1U,0U,0U,
+  sosos::identity::kKnownPermissions,"system"};
+ g_session={0x534F534F53444553ULL,1000U,1U,0U,
+  sosos::identity::SessionState::Active,{0U,0U,0U,0U,0U,0U,0U}};
+ write_status("SOSOS: PASS: development system identity initialized; desktop autostart enabled\n");
  write_status("SOSOS: PASS: VFS longest-prefix /tmp RAMFS mount and file operations\n");
  if(!filesystem_restart_test(&filesystem,&registry,static_cast<uint64_t>(manager.value),
     static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),
@@ -1264,9 +848,6 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  write_status("SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, font, and Window Manager services\n");
  write_status("SOSOS: BOOT TEST COMPLETE\n");
  for(;;){
-  if(desktop_handle!=0&&desktop_pid!=0U)
-   (void)handle_login_request(static_cast<uint64_t>(login_requests.value),desktop_pid,desktop_handle,
-    static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),filesystem.pid);
   if(g_session.state==sosos::identity::SessionState::Active&&!g_desktop_apps_started){
    if(launch_desktop_apps(desktop_pid,static_cast<uint64_t>(wm_clients.value),
        static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),filesystem.pid))
@@ -1366,9 +947,6 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
    if(desktop_live.ok()&&desktop_live.value==1){
     const auto waited=sosos::user::wait_process(static_cast<uint64_t>(desktop_handle));
     const auto reaped=sosos::user::reap_process(static_cast<uint64_t>(desktop_handle));
-    if(g_session.state==sosos::identity::SessionState::Active||
-       g_session.state==sosos::identity::SessionState::Locked)
-     (void)logout_active_session();
     if(!waited.ok()||!reaped.ok()||reaped.value!=0){
      write_status("SOSOS: WARN: Window Manager process exited with a nonzero status\n");
     }else{
