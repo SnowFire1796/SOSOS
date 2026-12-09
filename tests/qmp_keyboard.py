@@ -246,21 +246,14 @@ def press_until_marker(key, marker, expected_count, attempts=3):
             # reconciling its first focus; retry only after proving no ack.
             time.sleep(0.25)
 
-# Remove the probe character, enter first-run enrollment, and create a unique
-# administrator credential instead of relying on a universal built-in password.
-press("backspace")
-press("slash")
-type_text("SOSOSUSR")
-press("ret")
-type_text("testadmin1")
-press("ret")
-wait_marker("SOSOS: PASS: first administrator enrolled and authenticated")
-wait_marker("SOSOS: PASS: graphical login session authenticated")
-wait_marker("SOSOS: PASS: graphical desktop shell activated")
+# The system desktop is now started directly by Init; no credential enrollment
+# or graphical login transition is part of the boot path.
+wait_marker("SOSOS: PASS: development system identity initialized; desktop autostart enabled")
 wait_marker("SOSOS: PASS: independent File Manager Ring 3 window ready")
 wait_marker("SOSOS: PASS: independent Settings Ring 3 window ready")
 wait_marker("SOSOS: PASS: independent Task Manager Ring 3 window ready")
 wait_marker("SOSOS: PASS: independent Text Editor Ring 3 window ready")
+
 # The shell stays focused while applications open behind it. Verify shell controls.
 press("slash")
 press("s")
@@ -341,35 +334,7 @@ press("q")
 wait_marker("SOSOS: PASS: independent File Manager closed cleanly")
 wait_marker("SOSOS: PASS: desktop application exited cleanly and remains closed", expected_count=4)
 
-# Account creation is available from an authenticated administrator session only.
-press("u")
-type_text("testuser")
-press("ret")
-type_text("testpass1")
-press("ret")
-wait_marker("SOSOS: PASS: authenticated administrator created a standard account")
-
-# Log out, then prove the newly-created account was persisted and can authenticate.
-press("q")
-wait_marker("SOSOS: PASS: graphical session logout completed")
-wait_marker("SOSOS: PASS: desktop client returned to login screen after logout")
-type_text("testuser")
-press("ret")
-type_text("testpass1")
-press("ret")
-wait_marker("SOSOS: DEBUG: graphical account credentials verified", expected_count=2)
-wait_marker("SOSOS: PASS: graphical login session authenticated", expected_count=2)
-wait_marker("SOSOS: PASS: graphical desktop shell activated", expected_count=2)
-# The second login also launches four independent windows. Do not send shell
-# shortcuts until all app-ready acknowledgements arrive and WM focus settles.
-wait_marker("SOSOS: PASS: independent File Manager Ring 3 window ready", expected_count=2)
-wait_marker("SOSOS: PASS: independent Settings Ring 3 window ready", expected_count=2)
-wait_marker("SOSOS: PASS: independent Task Manager Ring 3 window ready", expected_count=2)
-wait_marker("SOSOS: PASS: independent Text Editor Ring 3 window ready", expected_count=3)
-
-# Quick Settings was left open during the first login, so close it once.
-# Notifications were toggled open and closed during the first login; exercise
-# both transitions again here so the final framebuffer proves a closed panel.
+# Account creation, login, logout, and session switching are intentionally absent.
 quick_marker = "SOSOS: PASS: Quick Settings panel toggle processed"
 with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
     quick_count = stream.read().count(quick_marker)
@@ -381,10 +346,7 @@ press_until_marker("n", notification_marker, notification_count + 1)
 press_until_marker("n", notification_marker, notification_count + 2)
 time.sleep(0.3)
 command("screendump", {"filename": screenshot_path})
-# First Q logs out; second Q exits the unauthenticated Window Manager process.
-press("q")
-wait_marker("SOSOS: PASS: graphical session logout completed", expected_count=2)
-wait_marker("SOSOS: PASS: desktop client returned to login screen after logout", expected_count=2)
+# Q closes the desktop client directly; there is no logout/login transition.
 press("q")
 deadline = time.monotonic() + 12.0
 while time.monotonic() < deadline:
