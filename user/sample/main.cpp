@@ -542,6 +542,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 #else
  if(argc<8U)return desktop_failure("argument count",10);
 #endif
+ const uint64_t login_endpoint=0U; // Authentication IPC is removed; this legacy branch is unreachable.
  const uint32_t display_pid=static_cast<uint32_t>(parse_decimal(argv[1]));
  const uint32_t input_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t display_requests=parse_decimal(argv[3]),input_control=parse_decimal(argv[4]),manager=parse_decimal(argv[5]);
