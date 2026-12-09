@@ -261,7 +261,13 @@ press("1")
 press("slash")
 # The WM exposes each app titlebar outside the shell surface. Exercise editor
 # persistence, settings, and clean close of all four independent processes.
+# Do not assume a mouse click has synchronously completed the WM focus round-trip:
+# wait for a fresh focus acknowledgement before sending the first editor key.
+focus_marker = "SOSOS: DEBUG: WM click focus: Text Editor"
+with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+    prior_focus_count = stream.read().count(focus_marker)
 click_at(120, 460)  # exposed Text Editor strip below all overlapping windows
+wait_marker(focus_marker, expected_count=prior_focus_count + 1, timeout=12)
 # Count existing acknowledgements so a stale marker from an earlier key
 # cannot satisfy this interaction.
 damage_marker = "SOSOS: DEBUG: Text Editor input rendered and damage acknowledged"
