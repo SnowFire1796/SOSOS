@@ -182,7 +182,7 @@ bool send_window_manager_bind(uint64_t endpoint,uint16_t service_id,
 bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* image,uint32_t image_size,uint64_t manager,
                              uint32_t display_pid,uint32_t input_pid,
                              uint64_t display_requests,uint64_t input_control,
-                             uint64_t login_endpoint, uint64_t client_requests,
+                             uint64_t client_requests,
                              uint32_t init_pid,uint64_t filesystem_requests,
                              uint32_t filesystem_pid,
                              sosos::services::Registry* registry) noexcept {
@@ -194,7 +194,6 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
  (void)decimal(display_text,display_pid);(void)decimal(input_text,input_pid);
  (void)decimal(display_endpoint_text,display_requests);(void)decimal(input_endpoint_text,input_control);
  (void)decimal(manager_text,manager);
- (void)decimal(login_endpoint_text,login_endpoint);
  (void)decimal(client_requests_text,client_requests);
  (void)decimal(init_pid_text,init_pid);
  (void)decimal(filesystem_pid_text,filesystem_pid);
@@ -208,7 +207,7 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
  for(;client_requests_text[endpoint_index]!='\0'&&pair_index+1U<sizeof(init_clients_text);++endpoint_index)
   init_clients_text[pair_index++]=client_requests_text[endpoint_index];
  init_clients_text[pair_index]='\0';
- const char* arguments[10]={"window-manager",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,login_endpoint_text,init_clients_text,filesystem_pid_text,filesystem_requests_text};
+ const char* arguments[9]={"window-manager",display_text,input_text,display_endpoint_text,input_endpoint_text,manager_text,init_clients_text,filesystem_pid_text,filesystem_requests_text};
  const auto child=sosos::user::spawn_sos_suspended(image,image_size,arguments,10U,nullptr,0U);
  if(!child.ok()){
   write_status("SOSOS: FAIL: spawn_sos_suspended for Window Manager: ");write_number(child.value);
@@ -230,14 +229,13 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
  const auto display_grant=sosos::user::ipc_transfer(display_requests,pid,kSendRight);
  const auto input_grant=sosos::user::ipc_transfer(input_control,pid,kSendRight);
  const auto manager_grant=sosos::user::ipc_transfer(manager,pid,kSendRight);
- const auto login_grant=sosos::user::ipc_transfer(login_endpoint,pid,kSendRight);
- const auto clients_grant=sosos::user::ipc_transfer(client_requests,pid,kReceiveRight);
+  const auto clients_grant=sosos::user::ipc_transfer(client_requests,pid,kReceiveRight);
  const auto filesystem_grant=sosos::user::ipc_transfer(filesystem_requests,pid,kSendRight);
  if(!display_grant.ok()||!input_grant.ok()||!manager_grant.ok()||
-    !login_grant.ok()||!clients_grant.ok()||!filesystem_grant.ok()){
+    !clients_grant.ok()||!filesystem_grant.ok()){
   write_status("SOSOS: FAIL: grant Window Manager IPC capabilities: ");
   write_number(display_grant.value);write_number(input_grant.value);
-  write_number(manager_grant.value);write_number(login_grant.value);
+  write_number(manager_grant.value);
   write_number(clients_grant.value);
   terminate_and_reap_child(child.value);return false;
  }
@@ -660,7 +658,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto init_self=sosos::user::process_self_id();
  if(!init_self.ok()||init_self.value<=0||init_self.value>UINT32_MAX){write_status("SOSOS: FAIL: Init PID lookup for WM authority\n");return 50;}
  const uint32_t init_pid=static_cast<uint32_t>(init_self.value);
- if(!manager.ok()||!login_requests.ok()||!requests.ok()||!responses.ok()||
+ if(!manager.ok()||!requests.ok()||!responses.ok()||
      !console_responses.ok()||!events.ok()||
     !display_requests.ok()||!input_control.ok()||!font_requests.ok()||
     !display_bind.ok()||!input_bind.ok()||!wm_clients.ok()){write_status("SOSOS: FAIL: Init endpoint allocation\n");return 50;}
@@ -821,7 +819,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  if(!start_window_manager(&desktop_handle,&desktop_pid,image_stage(),window_manager_image_size,
     static_cast<uint64_t>(manager.value),display.pid,input.pid,
     static_cast<uint64_t>(display_requests.value),static_cast<uint64_t>(input_control.value),
-    static_cast<uint64_t>(login_requests.value),static_cast<uint64_t>(wm_clients.value),init_pid,
+    static_cast<uint64_t>(wm_clients.value),init_pid,
     static_cast<uint64_t>(requests.value),filesystem.pid,&registry)){
   write_status("SOSOS: FAIL: dedicated Ring 3 Window Manager startup\n");return 62;
  }
