@@ -331,8 +331,7 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
  if(equal_text(mode,"tasks"))
   app_permissions|=sosos::user_abi::kIdentityPermissionViewProcesses;
  const sosos::user_abi::ProcessIdentity app_identity{
-  g_session_account.id,g_session_account.id,app_permissions,
-  static_cast<uint8_t>(g_session_account.role),{0U,0U,0U}};
+  kSystemUserId,kSystemUserId,app_permissions,kSystemRole,{0U,0U,0U}};
  const uint32_t pid=static_cast<uint32_t>(child_id.value);
  const bool uses_filesystem=equal_text(mode,"files")||equal_text(mode,"editor");
  const bool file_capabilities=!uses_filesystem||
