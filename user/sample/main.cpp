@@ -784,9 +784,6 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 #endif
           if(key=='q'||key=='Q'){
       diagnostic("SOSOS: DEBUG: desktop client received q key; state=");
-      diagnostic(login_success?"logged-in ": "logged-out ");
-      diagnostic(session_locked?"locked ": "unlocked ");
-      diagnostic(session_pending?"session-pending\n":"no-session-pending\n");
      }
      if(true){
       bool shell_changed=false;
