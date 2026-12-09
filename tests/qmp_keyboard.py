@@ -39,6 +39,29 @@ def command(execute, arguments=None):
             raise RuntimeError(response["error"])
 
 command("qmp_capabilities")
+
+def wait_boot_marker(marker, timeout=90):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+            if marker in stream.read():
+                return
+        time.sleep(0.05)
+    raise SystemExit(f"FAIL: desktop startup marker not reached before QMP input: {marker}")
+
+# Init starts the desktop applications asynchronously after the WM readiness
+# handshake. Do not send shell keystrokes while those clients are registering
+# and creating their independent windows; otherwise the test itself races the
+# startup path and can starve the first WM transactions under QEMU TCG.
+for marker in (
+    "SOSOS: PASS: development system identity initialized; desktop autostart enabled",
+    "SOSOS: PASS: independent File Manager Ring 3 window ready",
+    "SOSOS: PASS: independent Settings Ring 3 window ready",
+    "SOSOS: PASS: independent Task Manager Ring 3 window ready",
+    "SOSOS: PASS: independent Text Editor Ring 3 window ready",
+):
+    wait_boot_marker(marker)
+
 for key in ("h", "e", "l", "p"):
     command("send-key", {"keys": [{"type": "qcode", "data": key}], "hold-time": 400})
     time.sleep(0.45)
