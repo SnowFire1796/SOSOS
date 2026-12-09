@@ -264,14 +264,15 @@ bool render_independent_app(sosos::render::Surface& surface,const char* mode,
  return false;
 }
 int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept {
- if(argc!=8U||argv==nullptr||!equal_text(argv[0],"desktop-app"))
+ if(argc!=9U||argv==nullptr||!equal_text(argv[0],"desktop-app"))
   return desktop_failure("independent app arguments",60);
  const char* mode=argv[1];
  const uint32_t wm_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t client_requests=parse_decimal(argv[3]);
  const uint64_t session_id=parse_decimal(argv[4]);
  const uint32_t session_generation=static_cast<uint32_t>(parse_decimal(argv[5]));
- uint64_t fs_requests=0U,fs_responses=0U,fs_pid_value=0U;
+  const uint64_t ready_endpoint=parse_decimal(argv[8]);
+  uint64_t fs_requests=0U,fs_responses=0U,fs_pid_value=0U;
  uint64_t files_pid_value=0U,settings_pid_value=0U;
  if(!parse_decimal_triplet(argv[6],&fs_requests,&fs_responses,&fs_pid_value)||
     !parse_decimal_pair(argv[7],&files_pid_value,&settings_pid_value)||
@@ -281,7 +282,8 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
  const uint32_t fs_pid=static_cast<uint32_t>(fs_pid_value);
  const uint32_t files_pid=static_cast<uint32_t>(files_pid_value);
  const uint32_t settings_pid=static_cast<uint32_t>(settings_pid_value);
- if(wm_pid<=1U||client_requests==0U||session_id==0U||session_generation==0U)
+ if(wm_pid<=1U||client_requests==0U||ready_endpoint==0U||
+     session_id==0U||session_generation==0U)
   return desktop_failure("independent app startup capabilities",61);
  const auto response_endpoint_result=sosos::user::endpoint_create();
  const auto event_endpoint_result=sosos::user::endpoint_create();
@@ -429,7 +431,18 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
     static_cast<uint16_t>(sosos::wm::DispatcherOperation::Damage),&result);
  };
  if(!damage())return 73;
- if(equal_text(mode,"files"))
+  const uint32_t application_id=equal_text(mode,"files")?1U:
+      equal_text(mode,"settings")?2U:equal_text(mode,"tasks")?3U:
+      equal_text(mode,"editor")?4U:0U;
+  const sosos::service::MessageHeader ready{
+   sosos::service::kProtocolVersion,
+   static_cast<uint16_t>(sosos::service::Service::WindowManager),
+   0xD37U,application_id,0U,0};
+  if(application_id==0U||
+     !sosos::user::ipc_send_timed(ready_endpoint,&ready,
+       static_cast<uint32_t>(sizeof(ready)),1000U).ok())
+   return desktop_failure("notify Init that independent WM window is ready",73);
+  if(equal_text(mode,"files"))
   diagnostic("SOSOS: PASS: independent File Manager Ring 3 window ready\n");
  else if(equal_text(mode,"settings"))
   diagnostic("SOSOS: PASS: independent Settings Ring 3 window ready\n");
