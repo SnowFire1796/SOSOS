@@ -538,29 +538,28 @@ int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept 
 #endif
 int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
- if(argc!=10U)return desktop_failure("Window Manager argument count",10);
+ if(argc!=9U)return desktop_failure("Window Manager argument count",10);
 #else
  if(argc<8U)return desktop_failure("argument count",10);
 #endif
  const uint32_t display_pid=static_cast<uint32_t>(parse_decimal(argv[1]));
  const uint32_t input_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t display_requests=parse_decimal(argv[3]),input_control=parse_decimal(argv[4]),manager=parse_decimal(argv[5]);
- const uint64_t login_endpoint=parse_decimal(argv[6]);
  uint64_t init_pid_value=0U;
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
  uint64_t client_requests=0U;
- if(!parse_decimal_pair(argv[7],&init_pid_value,&client_requests)||
+ if(!parse_decimal_pair(argv[6],&init_pid_value,&client_requests)||
     client_requests==0U)
   return desktop_failure("invalid Init PID / WM client endpoint pair",11);
- const uint64_t filesystem_pid_value=parse_decimal(argv[8]);
- const uint64_t filesystem_requests=parse_decimal(argv[9]);
+ const uint64_t filesystem_pid_value=parse_decimal(argv[7]);
+ const uint64_t filesystem_requests=parse_decimal(argv[8]);
  if(filesystem_pid_value<=1U||filesystem_pid_value>UINT32_MAX||filesystem_requests==0U)
   return desktop_failure("invalid Window Manager FileSystem capabilities",11);
  const uint32_t filesystem_pid=static_cast<uint32_t>(filesystem_pid_value);
 #else
  init_pid_value=parse_decimal(argv[7]);
 #endif
- if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U||login_endpoint==0U||init_pid_value==0U||init_pid_value>UINT32_MAX)return desktop_failure("invalid startup arguments",11);
+ if(display_pid==0U||input_pid==0U||display_requests==0U||input_control==0U||manager==0U||init_pid_value==0U||init_pid_value>UINT32_MAX)return desktop_failure("invalid startup arguments",11);
  const uint32_t init_pid=static_cast<uint32_t>(init_pid_value);
  const auto self=sosos::user::process_self_id();
  if(!self.ok()||self.value<=0||self.value>UINT32_MAX)return desktop_failure("process self-ID",12);
@@ -984,7 +983,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
- if(argc==10U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
+ if(argc==9U&&argv!=nullptr&&equal_text(argv[0],"window-manager"))return desktop_client(argc,argv);
  return 127;
 #else
  if(argc==8U&&argv!=nullptr&&equal_text(argv[0],"desktop-app"))
