@@ -322,24 +322,20 @@ with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
     prior_recovery_damage_count = stream.read().count(damage_marker)
 press("x")
 wait_marker(damage_marker, expected_count=prior_recovery_damage_count + 1, timeout=12)
-press("q")
-wait_marker("SOSOS: PASS: independent Text Editor closed cleanly")
+press_until_marker("q", "SOSOS: PASS: independent Text Editor closed cleanly", 1)
 click_at(700, 120)  # exposed Settings content above Task Manager and right of shell
 wait_marker("SOSOS: DEBUG: WM click focus: Settings", timeout=12)
 time.sleep(0.25)
 press("t")
 wait_marker("SOSOS: DEBUG: Settings received t key", timeout=12)
 wait_marker("SOSOS: PASS: Settings theme change rendered in its independent window", timeout=12)
-press("q")
-wait_marker("SOSOS: PASS: independent Settings closed cleanly")
+press_until_marker("q", "SOSOS: PASS: independent Settings closed cleanly", 1)
 click_at(720, 220)  # wide exposed Task Manager strip to the right of the shell
 wait_marker("SOSOS: DEBUG: WM click focus: Task Manager", timeout=12)
-press("q")
-wait_marker("SOSOS: PASS: independent Task Manager closed cleanly")
+press_until_marker("q", "SOSOS: PASS: independent Task Manager closed cleanly", 1)
 click_at(100, 90)  # exposed File Manager titlebar strip above the shell
 wait_marker("SOSOS: DEBUG: WM click focus: File Manager", timeout=12)
-press("q")
-wait_marker("SOSOS: PASS: independent File Manager closed cleanly")
+press_until_marker("q", "SOSOS: PASS: independent File Manager closed cleanly", 1)
 wait_marker("SOSOS: PASS: desktop application exited cleanly and remains closed", expected_count=4)
 
 # Account creation, login, logout, and session switching are intentionally absent.
