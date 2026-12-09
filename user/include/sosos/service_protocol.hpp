@@ -11,9 +11,7 @@ enum class Operation:uint16_t {
  Hello=1U,Register=2U,Heartbeat=3U,Shutdown=4U,
  Open=16U,Close=17U,Read=18U,Write=19U,List=20U,Create=21U,
  Remove=22U,Stat=23U,ReplaceShared=24U,
- Spawn=32U,Wait=33U,Reap=34U,CrashTest=35U,LoginSubmit=36U,
- LoginResult=37U,AccountCreate=38U,AccountCreateResult=39U,
- SessionLock=40U,SessionLogout=41U,SessionResult=42U,
+ Spawn=32U,Wait=33U,Reap=34U,CrashTest=35U,
  WindowCreate=80U,WindowDestroy=81U,WindowFocus=82U,WindowMove=83U,
  WindowResize=84U,WindowMinimize=85U,WindowMaximize=86U,
  WindowRestore=87U,WindowSetTitle=88U,WindowSetVisible=89U,
@@ -31,10 +29,7 @@ constexpr bool known_operation(uint16_t operation) noexcept {
  case Operation::Read:case Operation::Write:case Operation::List:
  case Operation::Create:case Operation::Remove:case Operation::Stat:
  case Operation::ReplaceShared:case Operation::Spawn:case Operation::Wait:
- case Operation::Reap:case Operation::CrashTest:case Operation::LoginSubmit:
- case Operation::LoginResult:case Operation::AccountCreate:
- case Operation::AccountCreateResult:case Operation::SessionLock:
- case Operation::SessionLogout:case Operation::SessionResult:
+ case Operation::Reap:case Operation::CrashTest:
  case Operation::WindowCreate:case Operation::WindowDestroy:
  case Operation::WindowFocus:case Operation::WindowMove:
  case Operation::WindowResize:case Operation::WindowMinimize:
