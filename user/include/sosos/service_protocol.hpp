@@ -15,7 +15,7 @@ enum class Operation:uint16_t {
  WindowCreate=80U,WindowDestroy=81U,WindowFocus=82U,WindowMove=83U,
  WindowResize=84U,WindowMinimize=85U,WindowMaximize=86U,
  WindowRestore=87U,WindowSetTitle=88U,WindowSetVisible=89U,
- WindowCloseReply=90U,WindowDamage=91U,WindowManagerBind=96U
+ WindowCloseReply=90U,WindowDamage=91U,WindowManagerBind=96U,WindowManagerReady=97U
 };
 struct MessageHeader {
  uint32_t version;uint16_t service;uint16_t operation;
@@ -36,6 +36,7 @@ constexpr bool known_operation(uint16_t operation) noexcept {
  case Operation::WindowMaximize:case Operation::WindowRestore:
  case Operation::WindowSetTitle:case Operation::WindowSetVisible:
  case Operation::WindowCloseReply:case Operation::WindowDamage:case Operation::WindowManagerBind:
+ case Operation::WindowManagerReady:
   return true;
  default:return false;
  }
