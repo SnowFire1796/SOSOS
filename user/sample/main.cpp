@@ -752,7 +752,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      const sosos::wm::Window* window=wm_dispatcher.runtime().manager().get(focused);
      diagnostic("SOSOS: DEBUG: WM click focus: ");
      diagnostic(window==nullptr?"none":window->title);
-     diagnostic("\\n");
+     diagnostic("\n");
     }
    }else if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::wm::ClientEvent))&&
             sender_pid==client_id){
