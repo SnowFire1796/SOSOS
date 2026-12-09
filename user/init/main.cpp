@@ -43,6 +43,7 @@ uint64_t g_image_stage_handle=0U;
 constexpr uint32_t kSystemUserId=1000U;
 constexpr uint32_t kSystemPermissions=(1U<<10U)-1U;
 constexpr uint8_t kSystemRole=1U;
+bool g_desktop_session_active=true;
 uint32_t decimal(char* output,uint64_t value) noexcept {
  char reverse[24];uint32_t count=0U;
  do{reverse[count++]=static_cast<char>('0'+(value%10U));value/=10U;}while(value!=0U&&count<24U);
@@ -850,7 +851,7 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
    stop_desktop_apps();
    write_status("SOSOS: PASS: independent desktop applications stopped at session end\n");
   }
-  if(g_desktop_apps_started&&g_session.state==sosos::identity::SessionState::Active){
+  if(g_desktop_apps_started&&g_desktop_session_active){
    for(uint32_t app=0U;app<kDesktopAppCount;++app){
     if(g_desktop_app_handles[app]==0)continue;
     int64_t app_exit=0;
