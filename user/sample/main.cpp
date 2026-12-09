@@ -649,7 +649,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
   if(!render_desktop())return false;
   sosos::desktop::DisplayControl damage{
    {sosos::service::kProtocolVersion,static_cast<uint16_t>(sosos::service::Service::Display),
-    static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage),login_request_id++,
+    static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage),display_request_id++,
     static_cast<uint32_t>(sizeof(sosos::desktop::DisplayControl)-sizeof(sosos::service::MessageHeader)),0},
    response_endpoint,reserve_reply.slot,0,0,20U};
   return sosos::user::ipc_send(display_requests,&damage,static_cast<uint32_t>(sizeof(damage))).ok();
