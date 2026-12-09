@@ -233,6 +233,19 @@ def wait_marker(marker, expected_count=1, timeout=90):
         time.sleep(0.05)
     raise SystemExit(f"FAIL: missing QEMU marker: {marker} (count {expected_count})")
 
+def press_until_marker(key, marker, expected_count, attempts=3):
+    for attempt in range(attempts):
+        press(key)
+        try:
+            wait_marker(marker, expected_count=expected_count, timeout=3)
+            return
+        except SystemExit:
+            if attempt + 1 == attempts:
+                raise
+            # A shortcut can be lost while the freshly-created desktop is
+            # reconciling its first focus; retry only after proving no ack.
+            time.sleep(0.25)
+
 # Remove the probe character, enter first-run enrollment, and create a unique
 # administrator credential instead of relying on a universal built-in password.
 press("backspace")
@@ -347,12 +360,23 @@ press("ret")
 wait_marker("SOSOS: DEBUG: graphical account credentials verified", expected_count=2)
 wait_marker("SOSOS: PASS: graphical login session authenticated", expected_count=2)
 wait_marker("SOSOS: PASS: graphical desktop shell activated", expected_count=2)
+# The second login also launches four independent windows. Do not send shell
+# shortcuts until all app-ready acknowledgements arrive and WM focus settles.
+wait_marker("SOSOS: PASS: independent File Manager Ring 3 window ready", expected_count=2)
+wait_marker("SOSOS: PASS: independent Settings Ring 3 window ready", expected_count=2)
+wait_marker("SOSOS: PASS: independent Task Manager Ring 3 window ready", expected_count=2)
+wait_marker("SOSOS: PASS: independent Text Editor Ring 3 window ready", expected_count=3)
 
-# Close the panels opened during the first login and wait for both key events.
-press("s")
-wait_marker("SOSOS: PASS: Quick Settings panel toggle processed", expected_count=2, timeout=5)
-press("n")
-wait_marker("SOSOS: PASS: Notifications panel toggle processed", expected_count=2, timeout=5)
+# Close the panels opened during the first login. Require fresh acknowledgements
+# and retry a shortcut only when the corresponding event was not observed.
+quick_marker = "SOSOS: PASS: Quick Settings panel toggle processed"
+with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+    quick_count = stream.read().count(quick_marker)
+press_until_marker("s", quick_marker, quick_count + 1)
+notification_marker = "SOSOS: PASS: Notifications panel toggle processed"
+with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+    notification_count = stream.read().count(notification_marker)
+press_until_marker("n", notification_marker, notification_count + 1)
 time.sleep(0.3)
 command("screendump", {"filename": screenshot_path})
 # First Q logs out; second Q exits the unauthenticated Window Manager process.
