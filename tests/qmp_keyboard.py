@@ -256,6 +256,32 @@ def wait_marker(marker, expected_count=1, timeout=90):
         time.sleep(0.05)
     raise SystemExit(f"FAIL: missing QEMU marker: {marker} (count {expected_count})")
 
+def click_until_focus(x, y, title, attempts=3):
+    marker = f"SOSOS: DEBUG: WM click focus: {title}"
+    with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
+        prior_count = stream.read().count(marker)
+    for attempt in range(attempts):
+        if attempt:
+            # Re-emit a tiny pointer motion before retrying the click. This
+            # prevents a dropped button transition from leaving the WM with
+            # no fresh hit-test event after an application teardown.
+            command("input-send-event", {"events": [
+                {"type": "rel", "data": {"axis": "x", "value": 2}},
+            ]})
+            time.sleep(0.05)
+            command("input-send-event", {"events": [
+                {"type": "rel", "data": {"axis": "x", "value": -2}},
+            ]})
+            time.sleep(0.15)
+        click_at(x, y)
+        try:
+            wait_marker(marker, expected_count=prior_count + 1, timeout=4)
+            return
+        except SystemExit:
+            if attempt + 1 == attempts:
+                raise
+            time.sleep(0.25)
+
 def press_until_marker(key, marker, expected_count, attempts=3):
     for attempt in range(attempts):
         press(key)
@@ -279,11 +305,7 @@ wait_marker("SOSOS: PASS: independent Text Editor Ring 3 window ready")
 
 # Keep the Console focused for boot-time shell integration, then explicitly
 # focus the exposed desktop-shell strip before exercising shell shortcuts.
-focus_marker = "SOSOS: DEBUG: WM click focus: SOSOS Shell"
-with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-    prior_shell_focus_count = stream.read().count(focus_marker)
-click_at(500, 130)  # exposed shell header between File Manager and Settings
-wait_marker(focus_marker, expected_count=prior_shell_focus_count + 1, timeout=12)
+click_until_focus(500, 130, "SOSOS Shell")  # exposed shell header between File Manager and Settings
 
 # Verify shell controls.
 press("slash")
@@ -300,11 +322,7 @@ press("slash")
 # persistence, settings, and clean close of all four independent processes.
 # Do not assume a mouse click has synchronously completed the WM focus round-trip:
 # wait for a fresh focus acknowledgement before sending the first editor key.
-focus_marker = "SOSOS: DEBUG: WM click focus: Text Editor"
-with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-    prior_focus_count = stream.read().count(focus_marker)
-click_at(120, 460)  # exposed Text Editor strip below all overlapping windows
-wait_marker(focus_marker, expected_count=prior_focus_count + 1, timeout=12)
+click_until_focus(120, 460, "Text Editor")  # exposed Text Editor strip below all overlapping windows
 # Count existing acknowledgements so a stale marker from an earlier key
 # cannot satisfy this interaction.
 damage_marker = "SOSOS: DEBUG: Text Editor input rendered and damage acknowledged"
@@ -317,7 +335,7 @@ with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
     prior_save_key_count = stream.read().count("SOSOS: DEBUG: Text Editor received s key")
 # Reassert editor focus and allow its previous damage transaction to return
 # to the receive loop before sending the save shortcut.
-click_at(120, 460)  # exposed Text Editor strip; avoid the overlapping shell surface
+click_until_focus(120, 460, "Text Editor")  # exposed Text Editor strip; avoid the overlapping shell surface
 time.sleep(0.25)
 press("s")
 wait_marker("SOSOS: DEBUG: Text Editor received s key",
@@ -336,28 +354,22 @@ wait_marker("SOSOS: PASS: Text Editor restored saved document from FileSystem")
 wait_marker("SOSOS: PASS: Window Manager restored application window checkpoint", timeout=30)
 # Use the editor's non-overlapping exposed strip, then require a fresh
 # application input -> render -> damage acknowledgement before sending close.
-focus_marker = "SOSOS: DEBUG: WM click focus: Text Editor"
-with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
-    prior_focus_count = stream.read().count(focus_marker)
-click_at(120, 460)
-wait_marker(focus_marker, expected_count=prior_focus_count + 1, timeout=12)
+click_until_focus(120, 460, "Text Editor")
 with open(serial_path, "r", encoding="utf-8", errors="replace") as stream:
     prior_recovery_damage_count = stream.read().count(damage_marker)
 press("x")
 wait_marker(damage_marker, expected_count=prior_recovery_damage_count + 1, timeout=12)
 press_until_marker("q", "SOSOS: PASS: independent Text Editor closed cleanly", 1)
-click_at(700, 120)  # exposed Settings content above Task Manager and right of shell
-wait_marker("SOSOS: DEBUG: WM click focus: Settings", timeout=12)
+time.sleep(0.35)  # let the WM finish the preceding app teardown
+click_until_focus(700, 120, "Settings")  # exposed content above Task Manager and right of shell
 time.sleep(0.25)
 press("t")
 wait_marker("SOSOS: DEBUG: Settings received t key", timeout=12)
 wait_marker("SOSOS: PASS: Settings theme change rendered in its independent window", timeout=12)
 press_until_marker("q", "SOSOS: PASS: independent Settings closed cleanly", 1)
-click_at(720, 220)  # wide exposed Task Manager strip to the right of the shell
-wait_marker("SOSOS: DEBUG: WM click focus: Task Manager", timeout=12)
+click_until_focus(720, 220, "Task Manager")  # wide exposed strip to the right of the shell
 press_until_marker("q", "SOSOS: PASS: independent Task Manager closed cleanly", 1)
-click_at(100, 90)  # exposed File Manager titlebar strip above the shell
-wait_marker("SOSOS: DEBUG: WM click focus: File Manager", timeout=12)
+click_until_focus(100, 90, "File Manager")  # exposed titlebar strip above the shell
 press_until_marker("q", "SOSOS: PASS: independent File Manager closed cleanly", 1)
 wait_marker("SOSOS: PASS: desktop application exited cleanly and remains closed", expected_count=4)
 
