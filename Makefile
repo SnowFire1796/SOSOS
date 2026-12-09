@@ -1,6 +1,4 @@
 BUILD_DIR ?= build
-ACCOUNT_DB ?=
-ACCOUNT_DB_ARG := $(if $(strip $(ACCOUNT_DB)),--file ACCOUNTS.DB=$(ACCOUNT_DB),)
 -include $(wildcard $(BUILD_DIR)/*.d)
 CXX_STD ?= c++20
 CLANG ?= clang
@@ -85,22 +83,10 @@ $(BUILD_DIR)/font.elf: $(BUILD_DIR)/font.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)
 	$(LD_LLD) -nostdlib -static -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/font.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o -o $@
 $(BUILD_DIR)/font.sos: $(BUILD_DIR)/font.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@
-$(BUILD_DIR)/init.o: user/init/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/service_registry.hpp user/include/sosos/file_client.hpp user/include/sosos/file_service_protocol.hpp kernel/include/sosos/sos_image.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/vfs.hpp user/include/sosos/account.hpp user/include/sosos/account_store.hpp user/include/sosos/argon2_verify.hpp user/include/sosos/desktop_protocol.hpp user/include/sosos/session.hpp third_party/argon2/include/argon2.h | $(BUILD_DIR)
+$(BUILD_DIR)/init.o: user/init/main.cpp user/include/sosos/runtime.hpp user/include/sosos/service_protocol.hpp user/include/sosos/service_registry.hpp user/include/sosos/file_client.hpp user/include/sosos/file_service_protocol.hpp kernel/include/sosos/sos_image.hpp kernel/include/sosos/vmm_paging.hpp kernel/include/sosos/vfs.hpp user/include/sosos/account.hpp user/include/sosos/desktop_protocol.hpp user/include/sosos/session.hpp | $(BUILD_DIR)
 	$(CLANGXX) $(USER_CXXFLAGS) -Oz -c $< -o $@
 $(BUILD_DIR)/init_embedded_service.o: user/init/embedded_service.S $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos $(BUILD_DIR)/input.sos $(BUILD_DIR)/display.sos $(BUILD_DIR)/font.sos | $(BUILD_DIR)
 	$(CLANG) $(ASFLAGS) -c $< -o $@
-$(BUILD_DIR)/init-a2-argon2.o: third_party/argon2/src/argon2.c | $(BUILD_DIR)
-	$(CLANG) -std=c11 -Os -mcmodel=large -ffunction-sections -fdata-sections -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
-$(BUILD_DIR)/init-a2-core.o: third_party/argon2/src/core.c | $(BUILD_DIR)
-	$(CLANG) -std=c11 -Os -mcmodel=large -ffunction-sections -fdata-sections -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
-$(BUILD_DIR)/init-a2-ref.o: third_party/argon2/src/ref.c | $(BUILD_DIR)
-	$(CLANG) -std=c11 -Os -mcmodel=large -ffunction-sections -fdata-sections -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
-$(BUILD_DIR)/init-a2-blake2.o: third_party/argon2/src/blake2/blake2b.c | $(BUILD_DIR)
-	$(CLANG) -std=c11 -Os -mcmodel=large -ffunction-sections -fdata-sections -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
-$(BUILD_DIR)/init-a2-stubs.o: third_party/argon2/src/freestanding_stubs.c | $(BUILD_DIR)
-	$(CLANG) -std=c11 -Os -mcmodel=large -ffunction-sections -fdata-sections -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -mno-red-zone -mgeneral-regs-only -DARGON2_NO_THREADS -Ithird_party/argon2/include -Ithird_party/argon2/src -c $< -o $@
-$(BUILD_DIR)/init.elf: $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o $(BUILD_DIR)/init-a2-argon2.o $(BUILD_DIR)/init-a2-core.o $(BUILD_DIR)/init-a2-ref.o $(BUILD_DIR)/init-a2-blake2.o $(BUILD_DIR)/init-a2-stubs.o user/linker/x86_64.ld
-	$(LD_LLD) -nostdlib -static --gc-sections -z max-page-size=0x1000 -z noexecstack -T user/linker/x86_64.ld $(BUILD_DIR)/init.o $(BUILD_DIR)/init_embedded_service.o $(BUILD_DIR)/user_crt0.o $(BUILD_DIR)/user_memory.o $(BUILD_DIR)/init-a2-argon2.o $(BUILD_DIR)/init-a2-core.o $(BUILD_DIR)/init-a2-ref.o $(BUILD_DIR)/init-a2-blake2.o $(BUILD_DIR)/init-a2-stubs.o -o $@
 $(BUILD_DIR)/init.sos: $(BUILD_DIR)/init.elf tools/mk_sos.py
 	python3 tools/mk_sos.py $< $@ --stack-pages=12
 $(BUILD_DIR)/init_image.o: kernel/arch/x86_64/init_image.S $(BUILD_DIR)/init.sos | $(BUILD_DIR)
@@ -124,7 +110,7 @@ $(BUILD_DIR)/stage2.bin: boot/bios/stage2.S boot/bios/stage2.ld $(BUILD_DIR)/lay
 $(BUILD_DIR)/sosos.img: $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin tools/mkimage.py
 	python3 tools/mkimage.py $(BUILD_DIR)/stage1.bin $(BUILD_DIR)/stage2.bin $(BUILD_DIR)/kernel.bin $@
 $(BUILD_DIR)/storage.img: $(BUILD_DIR)/init.sos $(BUILD_DIR)/console.sos $(BUILD_DIR)/filesystem.sos $(BUILD_DIR)/sample.sos $(BUILD_DIR)/window_manager.sos tools/mkfat32.py
-	python3 tools/mkfat32.py $@ --file INIT.SOS=$(BUILD_DIR)/init.sos --file CONSOLE.SOS=$(BUILD_DIR)/console.sos --file FILESYS.SOS=$(BUILD_DIR)/filesystem.sos --file SAMPLE.SOS=$(BUILD_DIR)/sample.sos --file WINMGR.SOS=$(BUILD_DIR)/window_manager.sos $(ACCOUNT_DB_ARG)
+	python3 tools/mkfat32.py $@ --file INIT.SOS=$(BUILD_DIR)/init.sos --file CONSOLE.SOS=$(BUILD_DIR)/console.sos --file FILESYS.SOS=$(BUILD_DIR)/filesystem.sos --file SAMPLE.SOS=$(BUILD_DIR)/sample.sos --file WINMGR.SOS=$(BUILD_DIR)/window_manager.sos
 verify: $(BUILD_DIR)/sosos.img
 	sh tests/check_image.sh $(BUILD_DIR)/sosos.img $(READELF)
 	sh tests/check_kernel_elf.sh $(BUILD_DIR)/sosos-kernel.elf $(READELF)
