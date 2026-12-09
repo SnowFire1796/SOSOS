@@ -278,18 +278,19 @@ bool start_window_manager(int64_t* handle,uint32_t* process_pid,const uint8_t* i
 }
 bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
                        const char* mode,uint32_t wm_pid,
-                       uint64_t client_requests,uint64_t session_id,
+                       uint64_t client_requests,uint64_t ready_endpoint,
+                       uint64_t session_id,
                        uint32_t session_generation,uint64_t fs_requests,
                        uint64_t fs_responses,uint32_t fs_pid,
                        uint32_t files_pid,uint32_t settings_pid) noexcept {
  if(handle==nullptr||process_pid==nullptr||mode==nullptr||
     desktop_app_image_size==0U||wm_pid<=1U||client_requests==0U||
-    session_id==0U||session_generation==0U)return false;
- char wm_text[24],endpoint_text[24],session_text[24],generation_text[24];
+     ready_endpoint==0U||session_id==0U||session_generation==0U)return false;
+  char wm_text[24],endpoint_text[24],ready_text[24],session_text[24],generation_text[24];
  char fs_requests_text[24],fs_responses_text[24],fs_pid_text[24];
  char files_pid_text[24],settings_pid_text[24],fs_tuple[72],task_pair[48];
  (void)decimal(wm_text,wm_pid);(void)decimal(endpoint_text,client_requests);
- (void)decimal(session_text,session_id);
+  (void)decimal(ready_text,ready_endpoint);(void)decimal(session_text,session_id);
  (void)decimal(generation_text,session_generation);
  (void)decimal(fs_requests_text,fs_requests);
  (void)decimal(fs_responses_text,0U); // Apps create and grant private FileSystem reply endpoints.
@@ -313,10 +314,10 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
  for(uint32_t i=0U;settings_pid_text[i]!='\0'&&task_pair_index+1U<sizeof(task_pair);++i)
   task_pair[task_pair_index++]=settings_pid_text[i];
  task_pair[task_pair_index]='\0';
- const char* arguments[8]={"desktop-app",mode,wm_text,endpoint_text,
-    session_text,generation_text,fs_tuple,task_pair};
- const auto child=sosos::user::spawn_sos_suspended(image_stage(),
-    desktop_app_image_size,arguments,8U,nullptr,0U);
+ const char* arguments[9]={"desktop-app",mode,wm_text,endpoint_text,
+     session_text,generation_text,fs_tuple,task_pair,ready_text};
+  const auto child=sosos::user::spawn_sos_suspended(image_stage(),
+     desktop_app_image_size,arguments,9U,nullptr,0U);
  if(!child.ok())return false;
  const auto child_id=sosos::user::process_id(static_cast<uint64_t>(child.value));
  if(!child_id.ok()||child_id.value<=1||child_id.value>UINT32_MAX){
@@ -333,21 +334,45 @@ bool start_desktop_app(int64_t* handle,uint32_t* process_pid,
     (fs_requests!=0U&&fs_pid>1U&&
      sosos::user::ipc_transfer(fs_requests,pid,kSendRight).ok());
  if(!file_capabilities||
-    !sosos::user::identity_set(static_cast<uint64_t>(child.value),&app_identity).ok()||
-    !sosos::user::ipc_transfer(client_requests,pid,kSendRight).ok()||
-    !sosos::user::resume_process(static_cast<uint64_t>(child.value)).ok()){
-  terminate_and_reap_child(child.value);return false;
- }
- *handle=child.value;*process_pid=static_cast<uint32_t>(child_id.value);
- return true;
+     !sosos::user::identity_set(static_cast<uint64_t>(child.value),&app_identity).ok()||
+     !sosos::user::ipc_transfer(client_requests,pid,kSendRight).ok()||
+     !sosos::user::ipc_transfer(ready_endpoint,pid,kSendRight).ok()||
+     !sosos::user::resume_process(static_cast<uint64_t>(child.value)).ok()){
+   terminate_and_reap_child(child.value);return false;
+  }
+  const uint32_t application_id=equal_text(mode,"files")?1U:
+      equal_text(mode,"settings")?2U:equal_text(mode,"tasks")?3U:
+      equal_text(mode,"editor")?4U:0U;
+  bool app_ready=false;
+  for(uint32_t attempt=0U;attempt<200000U;++attempt){
+   alignas(8) sosos::service::MessageHeader message{};
+   uint32_t sender_pid=0U;
+   const auto received=sosos::user::ipc_receive_from(ready_endpoint,&message,
+       static_cast<uint32_t>(sizeof(message)),&sender_pid,0U);
+   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(message))&&
+      sender_pid==pid&&message.version==sosos::service::kProtocolVersion&&
+      message.service==static_cast<uint16_t>(sosos::service::Service::WindowManager)&&
+      message.operation==0xD37U&&message.request_id==application_id&&
+      message.payload_bytes==0U&&message.status==0){
+    app_ready=true;break;
+   }
+   int64_t app_exit=0;
+   const auto app_status=sosos::user::process_status(
+       static_cast<uint64_t>(child.value),&app_exit);
+   if(app_status.ok()&&app_status.value==1)break;
+   (void)sosos::user::yield();
+  }
+  if(!app_ready){terminate_and_reap_child(child.value);return false;}
+  *handle=child.value;*process_pid=pid;
+  return true;
 }
 bool launch_desktop_apps(uint32_t wm_pid,uint64_t client_requests,
-                         uint64_t fs_requests,uint64_t fs_responses,
+                          uint64_t ready_endpoint,uint64_t fs_requests,uint64_t fs_responses,
                          uint32_t fs_pid) noexcept {
  const uint64_t session_id=(static_cast<uint64_t>(wm_pid)<<32U)|0x4D3232U;
  for(uint32_t i=0U;i<kDesktopAppCount;++i){
   if(!start_desktop_app(&g_desktop_app_handles[i],&g_desktop_app_pids[i],
-      kDesktopAppModes[i],wm_pid,client_requests,session_id,1U,
+      kDesktopAppModes[i],wm_pid,client_requests,ready_endpoint,session_id,1U,
       fs_requests,fs_responses,fs_pid,
       g_desktop_app_pids[0],g_desktop_app_pids[1])){
    for(uint32_t j=0U;j<i;++j){
@@ -651,13 +676,15 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  const auto display_bind=sosos::user::endpoint_create();
  const auto input_bind=sosos::user::endpoint_create();
   const auto wm_clients=sosos::user::endpoint_create();
- const auto init_self=sosos::user::process_self_id();
+  const auto desktop_ready=sosos::user::endpoint_create();
+  const auto init_self=sosos::user::process_self_id();
  if(!init_self.ok()||init_self.value<=0||init_self.value>UINT32_MAX){write_status("SOSOS: FAIL: Init PID lookup for WM authority\n");return 50;}
  const uint32_t init_pid=static_cast<uint32_t>(init_self.value);
  if(!manager.ok()||!requests.ok()||!responses.ok()||
      !console_responses.ok()||!events.ok()||
     !display_requests.ok()||!input_control.ok()||!font_requests.ok()||
-    !display_bind.ok()||!input_bind.ok()||!wm_clients.ok()){write_status("SOSOS: FAIL: Init endpoint allocation\n");return 50;}
+    !display_bind.ok()||!input_bind.ok()||!wm_clients.ok()||
+     !desktop_ready.ok()){write_status("SOSOS: FAIL: Init endpoint allocation\n");return 50;}
  const uintptr_t fs_start=reinterpret_cast<uintptr_t>(sosos_filesystem_service_start);
  const uintptr_t fs_end=reinterpret_cast<uintptr_t>(sosos_filesystem_service_end);
  const uintptr_t console_start=reinterpret_cast<uintptr_t>(sosos_console_service_start);
@@ -865,7 +892,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
  for(;;){
   if(g_desktop_session_active&&!g_desktop_apps_started){
    if(launch_desktop_apps(desktop_pid,static_cast<uint64_t>(wm_clients.value),
-       static_cast<uint64_t>(requests.value),static_cast<uint64_t>(responses.value),filesystem.pid))
+        static_cast<uint64_t>(desktop_ready.value),static_cast<uint64_t>(requests.value),
+        static_cast<uint64_t>(responses.value),filesystem.pid))
     write_status("SOSOS: PASS: File Manager, Settings, Task Manager, and Text Editor launched as independent Ring 3 processes\n");
    else write_status("SOSOS: WARN: one or more independent desktop apps could not be launched\n");
   }else if(!g_desktop_session_active&&g_desktop_apps_started){
@@ -889,7 +917,8 @@ extern "C" int64_t user_main(uint64_t,const char* const*,const char* const*) noe
       const uint64_t session_id=(static_cast<uint64_t>(desktop_pid)<<32U)|0x4D3232U;
       if(start_desktop_app(&g_desktop_app_handles[app],&g_desktop_app_pids[app],
           kDesktopAppModes[app],desktop_pid,static_cast<uint64_t>(wm_clients.value),
-          session_id,1U,static_cast<uint64_t>(requests.value),
+           static_cast<uint64_t>(desktop_ready.value),session_id,1U,
+           static_cast<uint64_t>(requests.value),
           static_cast<uint64_t>(responses.value),filesystem.pid,
           g_desktop_app_pids[0],g_desktop_app_pids[1]))
        write_status("SOSOS: PASS: crashed desktop app restarted in the active session\n");
