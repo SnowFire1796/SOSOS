@@ -18,6 +18,23 @@ int main(){
  AccountRecord locked_admin=administrator;locked_admin.locked=1U;
  if(!can_manage_accounts(administrator)||can_manage_accounts(standard)||
     can_manage_accounts(locked_admin))return 15;
+ if(valid_new_password_length(7U)||!valid_new_password_length(8U)||
+    !valid_new_password_length(128U)||valid_new_password_length(129U))return 20;
+ if(!valid_initial_account_role(Role::Administrator)||
+    valid_initial_account_role(Role::Standard)||
+    valid_initial_account_role(Role::Guest))return 21;
+ AccountDatabase first_run{};initialize(&first_run);
+ StoredAccount factory_guest{};factory_guest.account={1U,Role::Guest,0U,0U,0U,
+  default_permissions(Role::Guest),{'g','u','e','s','t',0}};
+ if(!upsert(&first_run,factory_guest)||
+    !initial_administrator_setup_available(first_run))return 17;
+ StoredAccount first_user{};first_user.account={2U,Role::Standard,0U,0U,0U,
+  default_permissions(Role::Standard),{'u','s','e','r',0}};
+ if(!upsert(&first_run,first_user)||
+    initial_administrator_setup_available(first_run))return 18;
+ first_run.count=1U;
+ first_run.accounts[0].account.enabled=1U;
+ if(initial_administrator_setup_available(first_run))return 19;
  AccountDatabase database{};initialize(&database);
  StoredAccount alice{};alice.account={42U,Role::Standard,1U,0U,0U,
   default_permissions(Role::Standard),{'a','l','i','c','e',0}};

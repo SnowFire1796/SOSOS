@@ -43,6 +43,10 @@ bool read_confirmed_password(std::string& password){
     !read_hidden(second,"Confirm new password: ")){
   wipe(first);wipe(second);return false;
  }
+ if(first.size()<sosos::identity::kMinimumPasswordBytes||
+    first.size()>sosos::identity::kMaximumPasswordBytes){
+  wipe(first);wipe(second);std::cerr<<"New passwords must contain 8–128 bytes.\n";return false;
+ }
  if(!constant_time_equal(first,second)){
   wipe(first);wipe(second);std::cerr<<"Passwords do not match.\n";return false;
  }
@@ -54,6 +58,8 @@ bool random_bytes(uint8_t* output,size_t count){
  return source.good()||source.gcount()==static_cast<std::streamsize>(count);
 }
 bool make_verifier(const std::string& password,std::array<char,128U>& phc){
+ if(password.size()<sosos::identity::kMinimumPasswordBytes||
+    password.size()>sosos::identity::kMaximumPasswordBytes)return false;
  std::array<uint8_t,16U> salt{};
  if(!random_bytes(salt.data(),salt.size()))return false;
  const int result=argon2id_hash_encoded(3U,24576U,1U,password.data(),password.size(),
@@ -153,21 +159,27 @@ int main(int argc,char** argv){
  if(argc==5&&std::string(argv[1])=="reset")
   return reset_account_password(argv[2],argv[3],argv[4]);
  if(argc!=4){
-  std::cerr<<"Usage: account-provisioner <username> <admin|standard|guest> <ACCOUNTS.DB>\n"
+  std::cerr<<"Usage: account-provisioner <username> admin <ACCOUNTS.DB>\n"
            <<"   or: account-provisioner reset <admin-user> <target-user> <ACCOUNTS.DB>\n";
   return 2;
  }
  if(!valid_username(argv[1])){std::cerr<<"Invalid username (lowercase ASCII, digits, dot, underscore, hyphen; max 31 chars).\n";return 2;}
- Role role=Role::Standard;
  const std::string role_text(argv[2]);
- if(role_text=="admin")role=Role::Administrator;else if(role_text=="guest")role=Role::Guest;
- else if(role_text!="standard"){std::cerr<<"Unknown role.\n";return 2;}
+ const Role role=Role::Administrator;
+ if(role_text!="admin"||!valid_initial_account_role(role)){
+  std::cerr<<"The initial provisioned account must have the Administrator role.\n";
+  return 2;
+ }
  struct stat existing{};
  if(lstat(argv[3],&existing)==0){
   std::cerr<<"Account database already exists; refusing to overwrite it. Use the authenticated reset command.\n";return 6;
  }
  if(errno!=ENOENT){std::cerr<<"Cannot safely inspect the account database path.\n";return 6;}
- std::string password;if(!read_password(password)){wipe(password);std::cerr<<"Password must contain 1–128 bytes.\n";return 2;}
+ std::string password;
+ if(!read_confirmed_password(password)){
+  wipe(password);std::cerr<<"Password must be confirmed and contain 8–128 bytes.\n";
+  return 2;
+ }
  std::array<char,128U> phc{};
  const bool hashed=make_verifier(password,phc);wipe(password);
  if(!hashed){std::cerr<<"Could not create password verifier.\n";return 4;}

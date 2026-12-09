@@ -147,7 +147,7 @@ constexpr uint64_t kSosTextBase=64ULL * 1024ULL * 1024ULL * 1024ULL;
 constexpr uint64_t kSosRodataBase=kSosTextBase+16ULL*1024ULL*1024ULL;
 constexpr uint64_t kSosDataBase=kSosTextBase+32ULL*1024ULL*1024ULL;
 constexpr uint64_t kSosStackTop=65ULL * 1024ULL * 1024ULL * 1024ULL;
-constexpr uint32_t kSosMaxArguments=8U;
+constexpr uint32_t kSosMaxArguments=16U;
 constexpr uint32_t kSosMaxStringBytes=128U;
 
 bool map_user_region(AddressSpaceHandle space,uint64_t base,uint64_t bytes,
@@ -197,7 +197,7 @@ bool build_initial_user_stack(AddressSpaceHandle space,uint16_t stack_pages,
  for(uint32_t i=0U;i<argc;++i)if(!place_string(argv[i],&argv_addresses[i]))return false;
  for(uint32_t i=0U;i<envc;++i)if(!place_string(envp[i],&env_addresses[i]))return false;
  cursor&=~7ULL;
- uint64_t words[23U];
+ uint64_t words[39U];
  uint32_t count=0U;
  words[count++]=argc;
  for(uint32_t i=0U;i<argc;++i)words[count++]=argv_addresses[i];
@@ -321,8 +321,12 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  retry_pending_process_cleanup();
  sos_image::Header header{};
  if(!sos_image::validate(image,image_size,&header)||
-    !valid_launch_strings(argv,argc)||!valid_launch_strings(envp,envc))return 0U;
- if(!ensure_process_capacity(process_capacity==0U?4U:process_capacity))return 0U;
+    !valid_launch_strings(argv,argc)||!valid_launch_strings(envp,envc)){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos image or argv validation failed\n");return 0U;
+ }
+ if(!ensure_process_capacity(process_capacity==0U?4U:process_capacity)){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos process table growth failed\n");return 0U;
+ }
  uint32_t index=0U;
  while(index<process_capacity&&processes[index].used)++index;
  if(index==process_capacity){
@@ -331,13 +335,13 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  ProcessSlot& process=processes[index];
  if(process.generation==0U)process.generation=1U;
  const AddressSpaceHandle space=address_space_create();
- if(space==0U)return 0U;
+ if(space==0U){serial_write("SOSOS: ERROR: ProcessSpawnSos address-space allocation failed\n");return 0U;}
  constexpr uint64_t rw_user_nx=vmm::kUser|vmm::kWritable|vmm::kNoExecute;
  constexpr uint64_t ro_user_nx=vmm::kUser|vmm::kNoExecute;
  const uint64_t data_bytes=static_cast<uint64_t>(header.data_size)+header.bss_size;
  const uint64_t stack_bytes=static_cast<uint64_t>(header.stack_pages)*vmm::kPageSize;
- bool ok=map_user_region(space,kSosTextBase,header.text_size,rw_user_nx,16U)&&
-         map_user_region(space,kSosRodataBase,header.rodata_size,rw_user_nx,32U)&&
+ bool ok=map_user_region(space,kSosTextBase,header.text_size,rw_user_nx,24U)&&
+         map_user_region(space,kSosRodataBase,header.rodata_size,rw_user_nx,40U)&&
          map_user_region(space,kSosDataBase,data_bytes,rw_user_nx,16U)&&
          map_user_region(space,kSosStackTop-stack_bytes,stack_bytes,rw_user_nx,12U);
  if(ok)ok=copy_image_region(space,kSosTextBase,image,header.text_offset,header.text_size)&&
@@ -348,15 +352,18 @@ ProcessHandle process_create_sos(const uint8_t* image,uint64_t image_size,
  uint64_t initial_rsp=0U;
  if(ok)ok=build_initial_user_stack(space,header.stack_pages,argv,argc,envp,envc,&initial_rsp);
  if(!ok){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos user mapping/image/stack setup failed\n");
   if(!address_space_destroy(space))(void)address_space_destroy(space);
   return 0U;
  }
  const uint32_t new_process_id=allocate_process_id();
  if(new_process_id==0U){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos PID allocation failed\n");
   if(!address_space_destroy(space))(void)address_space_destroy(space);
   return 0U;
  }
  if(!address_space_mark_process_owned(space)){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos address-space ownership failed\n");
   if(!address_space_destroy(space))(void)address_space_destroy(space);
   return 0U;
  }
@@ -415,10 +422,12 @@ ProcessHandle process_spawn(const uint8_t* image,uint64_t image_size,bool secret
  // Kernel stacks must be mapped in the canonical kernel root, not only in
  // the currently running parent's private CR3.
  if(parent_handle!=0U&&!address_space_activate_kernel()){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos kernel address-space activation failed\n");
   (void)process_destroy(handle);return 0U;
  }
  const uint64_t thread=thread_create_context(process_task_entry,handle);
  if(thread==0U){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos thread/stack allocation failed\n");
   serial_write("SOSOS: ERROR: process_spawn thread allocation failed\n");
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
   (void)process_destroy(handle);return 0U;
@@ -449,7 +458,7 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
      current_slot<process_capacity)
      ?encode(current_slot,processes[current_slot].generation):0U;
  const ProcessHandle handle=process_create_sos(image,image_size,argv,argc,envp,envc);
- if(handle==0U)return 0U;
+ if(handle==0U){serial_write("SOSOS: ERROR: ProcessSpawnSos process image construction failed\n");return 0U;}
  uint32_t index=0U;ProcessSlot* process=nullptr;
  if(!decode(handle,&index,&process))return 0U;
  if(parent_handle!=0U&&!address_space_activate_kernel()){
@@ -467,12 +476,14 @@ ProcessHandle process_spawn_sos(const uint8_t* image,uint64_t image_size,
  process->thread_handle=thread;
  process->launch_suspended=start_suspended;
  if(start_suspended&&!thread_suspend(thread)){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos launch suspension failed\n");
   (void)thread_terminate(thread);process->thread_finished=true;
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
   if(!process_destroy(handle))process->parent_pid=0U;
   return 0U;
  }
  if(!address_space_sync_kernel_mappings(process->address_space)){
+  serial_write("SOSOS: ERROR: ProcessSpawnSos kernel mapping synchronization failed\n");
   (void)thread_terminate(thread);process->thread_finished=true;
   if(parent_handle!=0U&&!process_context_switch(parent_handle))process_fatal_context_restore();
   if(!process_destroy(handle))process->parent_pid=0U;

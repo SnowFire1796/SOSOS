@@ -71,13 +71,10 @@ Embed it in the FAT32 image with `make ACCOUNT_DB=build/ACCOUNTS.DB`. The provis
 M21 is complete only after shared-memory capability enforcement, Ring 3 Display Service integration, display/input routing, text/accessibility support, persistent account verification and authorization boundaries, graphical login/session lifecycle, and QEMU screenshot acceptance are implemented and tested. A host-side model test or static welcome screen does not complete the desktop milestone.
 
 
-### Default first-boot administrator
+### First-boot administrator enrollment
 
-When no `/ACCOUNTS.DB` is supplied in the FAT32 image, Init creates a bootstrap administrator:
+A fresh FAT32 image does not contain a built-in administrator account or a universal password. If no `/ACCOUNTS.DB` is supplied, Init creates a factory database containing exactly one disabled `guest` record. That state enables one-time local administrator enrollment.
 
-- Username: `SOSOSUSR`
-- Role: Administrator (all currently defined permissions)
+At the login screen, press `/` to enter account setup, enter the desired administrator username, press Enter to move to the password field, then enter a password of at least 8 bytes. Init creates the account with the Administrator role and all currently defined permissions, using kernel-provided RDRAND entropy for the Argon2id salt, persists the verifier, and starts the first session. Enrollment is accepted only for the exact factory database state; merely having no enabled administrator in an existing database does not reopen enrollment.
 
-Only a salted Argon2id v=19 verifier is embedded in the Init image; the plaintext password is not stored. These credentials are intentionally predictable bootstrap credentials and are not suitable for a production deployment. Replace them before exposing the image to untrusted users, preferably by supplying a separately provisioned `ACCOUNTS.DB` using the host account provisioner.
-
-After login, press `/` to enter **New User** mode, enter a username, press Enter to move to the password field, enter the new password, and press Enter again. This creates a Standard account; only an active administrator session with `ManageUsers` can perform this operation. The account is persisted to `/ACCOUNTS.DB` and can log in after logout.
+After the first administrator is enrolled, standard-account creation requires an active administrator session with `ManageUsers`. The legacy `SOSOSUSR` account is removed during migration only when its verifier matches the old public bootstrap verifier. Systems without RDRAND must use the host-side account provisioner with the host OS CSPRNG. The provisioner requires the initial account to have the Administrator role and asks for password confirmation; it rejects a Standard or Guest account as the sole initial account because that would leave the installation without an administrator. New passwords are 8–128 bytes.

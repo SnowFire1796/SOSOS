@@ -3,6 +3,7 @@
 #include <stdint.h>
 namespace sosos::user_abi {
 inline constexpr uint32_t kVersion = 1U;
+inline constexpr uint32_t kIdentityPermissionViewProcesses=1U<<3U;
 inline constexpr uint64_t kUserAddressMin = 64ULL * 1024ULL * 1024ULL * 1024ULL;
 inline constexpr uint64_t kUserAddressMax = 65ULL * 1024ULL * 1024ULL * 1024ULL - 1ULL;
 inline constexpr uint64_t kSyscallCount = 49ULL;

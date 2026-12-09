@@ -6,6 +6,14 @@ namespace sosos::identity {
 inline constexpr uint32_t kAccountStoreVersion=1U;
 inline constexpr uint32_t kMaxAccounts=32U;
 inline constexpr uint32_t kVerifierBytes=128U;
+inline constexpr uint32_t kMinimumPasswordBytes=8U;
+inline constexpr uint32_t kMaximumPasswordBytes=128U;
+inline constexpr bool valid_new_password_length(uint32_t bytes) noexcept {
+ return bytes>=kMinimumPasswordBytes&&bytes<=kMaximumPasswordBytes;
+}
+inline constexpr bool valid_initial_account_role(Role role) noexcept {
+ return role==Role::Administrator;
+}
 // The Ring 3 verifier has a fixed 24 MiB scratch mapping; persisted PHC costs
 // must never exceed the memory the runtime can actually provide.
 inline constexpr uint32_t kVerifierMaxMemoryKiB=24576U;
@@ -76,6 +84,21 @@ inline bool valid_stored_account(const StoredAccount& entry) noexcept {
 inline void initialize(AccountDatabase* database) noexcept {
  if(database==nullptr)return;
  *database={};database->next_id=1U;
+}
+// First-run enrollment is permitted only for the exact factory state: one
+// disabled guest account, no verifier, and no other account records. This is
+// deliberately narrower than "there is no administrator".
+inline bool initial_administrator_setup_available(const AccountDatabase& database) noexcept {
+ if(database.count!=1U||database.next_id==0U||database.next_id==UINT32_MAX)
+  return false;
+ const StoredAccount& guest=database.accounts[0];
+ return valid_stored_account(guest)&&guest.account.role==Role::Guest&&
+  guest.account.enabled==0U&&guest.account.locked==0U&&
+  guest.account.permissions==default_permissions(Role::Guest)&&
+  string_length(guest.verifier_phc,kVerifierBytes)==0U&&
+  guest.account.username[0]=='g'&&guest.account.username[1]=='u'&&
+  guest.account.username[2]=='e'&&guest.account.username[3]=='s'&&
+  guest.account.username[4]=='t'&&guest.account.username[5]=='\0';
 }
 inline const StoredAccount* find_account(const AccountDatabase& database,uint32_t id) noexcept {
  if(id==0U||database.count>kMaxAccounts)return nullptr;

@@ -5,7 +5,7 @@
 
 int main() {
     using namespace sosos::sos_image;
-    uint8_t image[96]{};
+    uint8_t image[kMaxImageBytes]{};
     Header header{};
     std::memcpy(header.magic, kMagic, sizeof(kMagic));
     header.version = kVersion;
@@ -17,8 +17,8 @@ int main() {
     header.text_offset = static_cast<uint32_t>(sizeof(Header));
     header.text_size = 16U;
     header.rodata_offset = 80U;
-    header.rodata_size = 8U;
-    header.data_offset = 88U;
+    header.rodata_size = kMaxRodataBytes;
+    header.data_offset = 80U + kMaxRodataBytes;
     header.data_size = 8U;
     header.bss_size = 16U;
     header.stack_pages = 2U;
@@ -32,6 +32,18 @@ int main() {
         std::memcpy(image, &candidate, sizeof(candidate));
         return !validate(image, sizeof(image), &parsed);
     };
+    Header maximum_text = header;
+    maximum_text.text_size = kMaxTextBytes;
+    maximum_text.rodata_offset = 0U;
+    maximum_text.rodata_size = 0U;
+    maximum_text.data_offset = 0U;
+    maximum_text.data_size = 0U;
+    maximum_text.bss_size = 0U;
+    std::memcpy(image, &maximum_text, sizeof(maximum_text));
+    if (!validate(image, sizeof(image), &parsed) ||
+        parsed.text_size != kMaxTextBytes) return EXIT_FAILURE;
+    maximum_text.text_size = kMaxTextBytes + 1U;
+    if (!expect_invalid(maximum_text)) return EXIT_FAILURE;
     Header bad = header;
     bad.magic[0] = 'X';
     if (!expect_invalid(bad)) return EXIT_FAILURE;
@@ -42,6 +54,9 @@ int main() {
     bad = header; bad.text_offset = UINT32_MAX - 4U; bad.text_size = 32U;
     if (!expect_invalid(bad)) return EXIT_FAILURE;
     bad = header; bad.rodata_offset = bad.text_offset + 8U; bad.rodata_size = 8U;
+    if (!expect_invalid(bad)) return EXIT_FAILURE;
+    bad = header; bad.rodata_size = kMaxRodataBytes + 1U;
+    bad.data_offset = 80U + kMaxRodataBytes + 1U;
     if (!expect_invalid(bad)) return EXIT_FAILURE;
     bad = header; bad.stack_pages = 0U;
     if (!expect_invalid(bad)) return EXIT_FAILURE;

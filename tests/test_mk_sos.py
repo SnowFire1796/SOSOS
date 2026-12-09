@@ -136,6 +136,8 @@ class SosPackTests(unittest.TestCase):
         self.assertEqual(fields[14], 7)
 
     def test_rodata_limit_matches_kernel_abi(self):
+        boundary_image = MODULE.package(make_elf(MODULE.MAX_RODATA))
+        self.assertLessEqual(len(boundary_image), MODULE.MAX_IMAGE)
         image = MODULE.package(make_elf(40 * 1024))
         self.assertLessEqual(len(image), MODULE.MAX_IMAGE)
         with self.assertRaises(ValueError):

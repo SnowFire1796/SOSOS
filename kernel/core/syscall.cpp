@@ -19,9 +19,9 @@ constexpr int64_t kErrorFault = -3;
 constexpr int64_t kErrorTimeout = -4;
 constexpr int64_t kErrorCancelled = -5;
 bool copy_user_string_vector(uint64_t source,uint64_t count,
-                             char storage[8U][128U],
-                             const char* output[8U]) noexcept {
-    if(count>8U)return false;
+                             char storage[16U][128U],
+                             const char* output[16U]) noexcept {
+    if(count>16U)return false;
     if(count==0U)return source==0U;
     if(source==0U||!user_abi::is_user_range(source,count*sizeof(uint64_t)))return false;
     for(uint64_t i=0U;i<count;++i){
@@ -45,11 +45,11 @@ uint64_t spawn_sos_from_user(InterruptFrame* frame,uint32_t pid,bool start_suspe
     if(!process_has_identity_permission(pid,pid,kIdentityPermissionLaunchApps))
         return static_cast<uint64_t>(kErrorDenied);
     if(frame->rsi<sizeof(sos_image::Header)||frame->rsi>sos_image::kMaxImageBytes||
-       frame->r10>8U||frame->r9>8U)return static_cast<uint64_t>(kErrorInvalid);
-    char argument_storage[8U][128U];
-    char environment_storage[8U][128U];
-    const char* arguments[8U];
-    const char* environment[8U];
+       frame->r10>16U||frame->r9>16U)return static_cast<uint64_t>(kErrorInvalid);
+    char argument_storage[16U][128U];
+    char environment_storage[16U][128U];
+    const char* arguments[16U];
+    const char* environment[16U];
     if(!copy_user_string_vector(frame->rdx,frame->r10,argument_storage,arguments)||
        !copy_user_string_vector(frame->r8,frame->r9,environment_storage,environment))
         return static_cast<uint64_t>(kErrorFault);

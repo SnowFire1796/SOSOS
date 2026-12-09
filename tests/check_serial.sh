@@ -63,13 +63,27 @@ for marker in \
   'SOSOS: PASS: Font Service served its first Unicode glyph request over IPC' \
   'SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC' \
   'SOSOS: PASS: untrusted Ring 3 process denied display grant and presentation; display metadata remains public' \
-  'SOSOS: PASS: dynamic application registered shared surface with Display and Input services' \
+  'SOSOS: PASS: untrusted process denied Display/Input service endpoint sends' \
+  'SOSOS: PASS: Window Manager Display/Input capabilities are non-delegable' \
+  'SOSOS: PASS: Window Manager registered its session surface with Display and Input services' \
   'SOSOS: PASS: persistent account database serialization and FAT32 storage' \
   'SOSOS: PASS: Argon2id verifier scratch reserved in isolated shared memory' \
-  'SOSOS: PASS: Init launched dynamic Ring 3 desktop client' \
+  'SOSOS: PASS: dedicated Window Manager image loaded from FAT32' \
+  'SOSOS: PASS: Display authenticated exclusive Window Manager capability from Init' \
+  'SOSOS: PASS: Input authenticated exclusive Window Manager capability from Init' \
+  'SOSOS: PASS: Init bound the dedicated Window Manager PID as the exclusive authority' \
+  'SOSOS: PASS: independent File Manager Ring 3 window ready' \
+  'SOSOS: PASS: independent Settings Ring 3 window ready' \
+  'SOSOS: PASS: independent Task Manager Ring 3 window ready' \
+  'SOSOS: PASS: independent Text Editor Ring 3 window ready' \
+  'SOSOS: PASS: Text Editor saved its document through FileSystem IPC' \
+  'SOSOS: PASS: crashed desktop app restarted in the active session' \
+  'SOSOS: PASS: Text Editor restored saved document from FileSystem' \
+  'SOSOS: PASS: independent Text Editor closed cleanly' \
+  'SOSOS: PASS: Init launched dedicated Ring 3 Window Manager process' \
   'SOSOS: PASS: focused keyboard event routed to dynamic Ring 3 application' \
   'SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory' \
-  'SOSOS: PASS: Init observed and reaped the detached desktop client' \
+  'SOSOS: PASS: Init observed and reaped the Window Manager process' \
   'SOSOS: PASS: temporary manager capability revoked after Hello' \
   'SOSOS: PASS: parent-only ProcessStatus reports live children and denies foreign handles' \
   'SOSOS: PASS: ProcessList count query, capacity growth, and parent-only PID filtering' \
@@ -80,7 +94,7 @@ for marker in \
   'SOSOS: PASS: parent terminated suspended and running child processes and reaped both' \
   'SOSOS: PASS: disk-loaded sample application executed' \
   'SOSOS: PASS: FileSystem crash, reap, restart, and recovery' \
-  'SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, and font services' \
+  'SOSOS: PASS: Ring 3 system manager registered filesystem, input, console, display, font, and Window Manager services' \
   'help ls cd cat mkdir write run ps' \
   'SOSOS: BOOT TEST COMPLETE'; do
   grep -F "$marker" "$log" >/dev/null || {

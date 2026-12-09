@@ -3,6 +3,7 @@
 #include "sosos/desktop_protocol.hpp"
 #include "sosos/software_renderer.hpp"
 #include "sosos/display_service.hpp"
+#include "sosos/service_stacking.hpp"
 #include "sosos/font_service_protocol.hpp"
 #include "sosos/vmm_paging.hpp"
 #include <stdint.h>
@@ -154,11 +155,14 @@ int64_t send_hello(uint64_t manager) noexcept {
 }
 }
 extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* const*) noexcept {
- if(argc<6U)return 20;
+ if(argc<8U)return 20;
  const uint64_t manager=parse_handle(argv[1]),requests=parse_handle(argv[2]);
  const uint64_t font_endpoint=parse_handle(argv[4]);
  const uint32_t font_pid=static_cast<uint32_t>(parse_handle(argv[5]));
- if(manager==0U||requests==0U||font_endpoint==0U||font_pid==0U)return 21;
+ const uint64_t bind_endpoint=parse_handle(argv[6]);
+ const uint32_t init_pid=static_cast<uint32_t>(parse_handle(argv[7]));
+ if(manager==0U||requests==0U||font_endpoint==0U||font_pid==0U||
+    bind_endpoint==0U||init_pid==0U)return 21;
  const auto font_response_result=sosos::user::endpoint_create();
  if(!font_response_result.ok()||font_response_result.value==0)return 21;
  const uint64_t font_response=static_cast<uint64_t>(font_response_result.value);
@@ -181,6 +185,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   info.width,info.height,info.stride_pixels};
  sosos::display::Server<sosos::desktop::kMaxClients> server;
  ClientSlot slots[sosos::desktop::kMaxClients]{};
+ sosos::service::StackingOrder<sosos::desktop::kMaxClients> stacking;
  auto sweep_dead_clients=[&]() noexcept -> bool {
   bool changed=false;
   for(uint32_t i=0U;i<sosos::desktop::kMaxClients;++i){
@@ -188,7 +193,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    const auto alive=sosos::user::process_alive(slots[i].owner_pid);
    if(!alive.ok()||alive.value!=0)continue;
    if(slots[i].attached)(void)server.destroy(slots[i].owner_pid,slots[i].surface);
-   slots[i]={};changed=true;
+   (void)stacking.release(i+1U);slots[i]={};changed=true;
   }
   return changed;
  };
@@ -198,7 +203,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    if(slots[i].attached){
     sosos::user_abi::SharedInfo shared{};
     if(!sosos::user::shared_info(slots[i].shared_handle,&shared).ok()){
-     (void)server.destroy(slots[i].owner_pid,slots[i].surface);slots[i]={};
+     (void)server.destroy(slots[i].owner_pid,slots[i].surface);(void)stacking.release(i+1U);slots[i]={};
     }
    }
   }
@@ -235,6 +240,14 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
  };
  if(!redraw())return 26;
  const int64_t hello_status=send_hello(manager);if(hello_status!=1)return hello_status;
+ sosos::desktop::WindowManagerBind binding{};uint32_t binder_pid=0U;
+ const auto bind_received=sosos::user::ipc_receive_from(bind_endpoint,&binding,
+  static_cast<uint32_t>(sizeof(binding)),&binder_pid);
+ if(!bind_received.ok()||bind_received.value!=static_cast<int64_t>(sizeof(binding))||
+    !sosos::desktop::valid_window_manager_bind(binding,
+     static_cast<uint16_t>(sosos::service::Service::Display),init_pid,binder_pid))return 27;
+ const uint32_t window_manager_pid=binding.manager_pid;
+ diagnostic("SOSOS: PASS: Display authenticated exclusive Window Manager capability from Init\n");
  diagnostic("SOSOS: PASS: Ring 3 Display Service initialized with dynamic shared-surface IPC\n");
  bool liveness_checked=false;
  for(;;){
@@ -242,6 +255,7 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
   uint32_t sender=0U;
   const auto received=sosos::user::ipc_receive_from(requests,packet,static_cast<uint32_t>(sizeof(packet)),&sender,1000U);
   if(!received.ok()){if(sweep_dead_clients())(void)redraw();continue;}
+  if(sender!=window_manager_pid)continue;
   if(received.value<static_cast<int64_t>(sizeof(sosos::service::MessageHeader)))continue;
   const auto* header=reinterpret_cast<const sosos::service::MessageHeader*>(packet);
   if(header->version!=sosos::service::kProtocolVersion||
@@ -265,7 +279,9 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     request.x>=-1920&&request.x<=1920&&request.y>=-1080&&request.y<=1080&&slot<sosos::desktop::kMaxClients;
    if(!valid){(void)reply(request.response_endpoint,header->operation,header->request_id,-1,UINT32_MAX,0U);continue;}
    const uint64_t base=sosos::desktop::surface_base(slot);
-   slots[slot]={true,false,0U,sender,request.width,request.height,request.stride,required_pages,request.x,request.y,request.z_order,base,0U,{}};
+   // Client-supplied z_order is deliberately ignored. The Display Service
+   // assigns stacking priority only when the surface is actually attached.
+   slots[slot]={true,false,0U,sender,request.width,request.height,request.stride,required_pages,request.x,request.y,0U,base,0U,{}};
    if(!reply(request.response_endpoint,header->operation,header->request_id,0,slot,base))slots[slot]={};
    continue;
   }
@@ -296,6 +312,11 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
 
    const sosos::render::Surface surface{reinterpret_cast<uint32_t*>(static_cast<uintptr_t>(slot.mapping_base)),
     static_cast<uint64_t>(shared.page_count)*1024ULL,slot.width,slot.height,slot.stride};
+   uint32_t service_z_order=0U;
+   if(!stacking.acquire(request.slot+1U,&service_z_order)){
+    (void)reply(request.response_endpoint,header->operation,header->request_id,-3,request.slot,0U);continue;
+   }
+   slot.z_order=service_z_order;
    sosos::display::Handle handle{};
    const bool registered=server.create(sender,surface,&handle);
    const bool configured=registered&&server.set_position(sender,handle,slot.x,slot.y)&&
@@ -303,14 +324,22 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
     server.damage(sender,handle,{0,0,slot.width,slot.height});
    if(!configured){
     if(registered)(void)server.destroy(sender,handle);
+    (void)stacking.release(request.slot+1U);slot.z_order=0U;
     (void)reply(request.response_endpoint,header->operation,header->request_id,-3,request.slot,0U);continue;
    }
    slot.attached=true;slot.pages=shared.page_count;slot.shared_handle=request.shared_handle;slot.surface=handle;
    if(!redraw()){
-    (void)server.destroy(sender,handle);slot={};(void)redraw();
+    (void)server.destroy(sender,handle);(void)stacking.release(request.slot+1U);slot={};(void)redraw();
     (void)reply(request.response_endpoint,header->operation,header->request_id,-4,request.slot,0U);continue;
    }
-   (void)reply(request.response_endpoint,header->operation,header->request_id,0,request.slot,slot.mapping_base);
+   if(!reply(request.response_endpoint,header->operation,header->request_id,0,request.slot,slot.mapping_base)){
+    // Never leave an attached surface behind when its owner cannot receive
+    // the Attach acknowledgement; the WM will roll back its shared object.
+    (void)server.destroy(sender,handle);
+    (void)stacking.release(request.slot+1U);
+    slot={};
+    (void)redraw();
+   }
    continue;
   }
   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Move)&&
@@ -319,26 +348,61 @@ extern "C" int64_t user_main(uint64_t argc,const char* const* argv,const char* c
    const bool valid=request.slot<sosos::desktop::kMaxClients&&slots[request.slot].reserved&&
     slots[request.slot].attached&&slots[request.slot].owner_pid==sender;
    const bool moved=valid&&server.set_position(sender,slots[request.slot].surface,request.x,request.y)&&
-    server.set_z_order(sender,slots[request.slot].surface,request.z_order)&&
     server.damage(sender,slots[request.slot].surface,{0,0,slots[request.slot].width,slots[request.slot].height});
-   if(moved){slots[request.slot].x=request.x;slots[request.slot].y=request.y;slots[request.slot].z_order=request.z_order;}
+   // Move requests may change geometry, never stacking priority.
+   if(moved){slots[request.slot].x=request.x;slots[request.slot].y=request.y;}
    const bool presented=moved&&redraw();
    (void)reply(request.response_endpoint,header->operation,header->request_id,presented?0:-1,request.slot,0U);
    continue;
   }
+  if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Raise)&&
+     received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayControl))){
+   sosos::desktop::DisplayControl request{};
+   for(uint32_t i=0U;i<sizeof(request);++i)
+    reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
+   const bool valid=request.slot<sosos::desktop::kMaxClients&&
+    slots[request.slot].reserved&&slots[request.slot].attached&&
+    slots[request.slot].owner_pid==sender;
+   uint32_t next_order=0U;
+   const bool raised=valid&&stacking.raise(request.slot+1U,&next_order)&&
+    server.set_z_order(sender,slots[request.slot].surface,next_order);
+   if(raised)slots[request.slot].z_order=next_order;
+   const bool presented=raised&&redraw();
+   (void)reply(request.response_endpoint,header->operation,
+    header->request_id,presented?0:-1,request.slot,0U);
+   continue;
+  }
   if((header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage)||
-      header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach))&&
+      header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)||
+      header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Cancel))&&
      received.value==static_cast<int64_t>(sizeof(sosos::desktop::DisplayControl))){
    sosos::desktop::DisplayControl request{};for(uint32_t i=0U;i<sizeof(request);++i)reinterpret_cast<uint8_t*>(&request)[i]=packet[i];
-   const bool valid=request.slot<sosos::desktop::kMaxClients&&slots[request.slot].reserved&&
-    slots[request.slot].attached&&slots[request.slot].owner_pid==sender;
+   const bool slot_index_valid=request.slot<sosos::desktop::kMaxClients;
+   const bool slot_owned=slot_index_valid&&slots[request.slot].reserved&&
+    slots[request.slot].owner_pid==sender;
+   const bool slot_empty=slot_index_valid&&!slots[request.slot].reserved;
+   const bool attached=slot_owned&&slots[request.slot].attached;
+   const bool unattached=slot_owned&&!slots[request.slot].attached;
    bool done=false;
-   if(valid&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage))
+   if(attached&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Damage))
     done=server.damage(sender,slots[request.slot].surface,{0,0,slots[request.slot].width,slots[request.slot].height})&&redraw();
-   if(valid&&header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)){
-    done=server.destroy(sender,slots[request.slot].surface);
-    if(done)slots[request.slot]={};
-    done=done&&redraw();
+   // Detach and Cancel are deliberately idempotent across all three
+   // states. In particular, Cancel must also undo an Attach whose reply was
+   // delayed or lost; otherwise the WM could revoke the backing pages while
+   // the compositor still holds a live surface pointer.
+   if(header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Detach)||
+      header->operation==static_cast<uint16_t>(sosos::desktop::DisplayOperation::Cancel)){
+    if(attached){
+     done=server.destroy(sender,slots[request.slot].surface);
+     if(done){
+      (void)stacking.release(request.slot+1U);
+      slots[request.slot]={};
+      (void)redraw();
+     }
+    }else if(unattached){
+     slots[request.slot]={};
+     done=true;
+    }else if(slot_empty)done=true;
    }
    (void)reply(request.response_endpoint,header->operation,header->request_id,done?0:-1,request.slot,0U);
   }
