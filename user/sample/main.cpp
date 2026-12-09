@@ -779,9 +779,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 #else
      const uint8_t key=event.event.ascii;
 #endif
-          if(key=='q'||key=='Q'){
-      diagnostic("SOSOS: DEBUG: desktop client received q key; state=");
-     }
+          
      if(true){
       bool shell_changed=false;
       if(key=='/'){shell_view.launcher_open=static_cast<uint8_t>(shell_view.launcher_open==0U);shell_changed=true;}
