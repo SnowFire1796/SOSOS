@@ -781,6 +781,25 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      }
      #ifdef SOSOS_WINDOW_MANAGER_IMAGE
      const uint8_t key=event.input.ascii;
+   if(key=='q'||key=='Q'){
+    sosos::wm::WindowRequest destroy{};
+    destroy.control.message={sosos::service::kProtocolVersion,
+     sosos::wm::kWindowManagerServiceId,
+     static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),
+     request_id,static_cast<uint32_t>(sizeof(destroy)-sizeof(sosos::service::MessageHeader)),0};
+    destroy.control.session_id=session_id;
+    destroy.control.session_generation=session_generation;
+    destroy.window=window_handle;
+    sosos::wm::ControlReply destroy_reply{};
+    if(!send_wm_request(client_requests,&destroy,static_cast<uint32_t>(sizeof(destroy)))||
+       !receive_wm_control_reply(response_endpoint,wm_pid,request_id,
+        static_cast<uint16_t>(sosos::wm::DispatcherOperation::Destroy),&destroy_reply)||
+       destroy_reply.control.message.status!=0)
+     return desktop_failure("destroy independent WM window on Q",74);
+    ++request_id;
+    running=false;
+    continue;
+   }
 #else
      const uint8_t key=event.event.ascii;
 #endif
