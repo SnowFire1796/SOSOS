@@ -780,7 +780,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      const uint8_t key=event.event.ascii;
 #endif
           
-     if(true){
+     {
       bool shell_changed=false;
       if(key=='/'){shell_view.launcher_open=static_cast<uint8_t>(shell_view.launcher_open==0U);shell_changed=true;}
       else if(key=='s'||key=='S'){
