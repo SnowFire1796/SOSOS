@@ -857,11 +857,6 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
        const sosos::desktop_env::Theme next=desktop_theme.current().dark!=0U?
         sosos::desktop_env::default_light_theme():sosos::desktop_env::default_dark_theme();
        shell_changed=desktop_theme.apply(next);
-      }else if(false){
-       create_mode=true;password_focus=false;username_length=0U;password_length=0U;
-       for(auto& byte:username)byte='\0';
-       for(auto& byte:password)byte=0U;
-       login_status="CREATE STANDARD ACCOUNT";shell_changed=true;shell_command_handled=true;
       }
       if(shell_changed)(void)request_redraw();
      }
@@ -895,8 +890,6 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
       if(!sosos::user::shared_revoke(shared_handle).ok())
        return desktop_failure("revoke detached desktop surface",29);
 #endif
-      if(pending_secret_handle!=0U&&!sosos::user::shared_revoke(pending_secret_handle).ok())
-       return desktop_failure("revoke pending login secret",29);
       diagnostic("SOSOS: PASS: dynamic client detached input/display surfaces and revoked shared memory\n");
       return 0;
      }
