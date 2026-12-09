@@ -264,18 +264,17 @@ bool render_independent_app(sosos::render::Surface& surface,const char* mode,
  return false;
 }
 int64_t independent_desktop_app(uint64_t argc,const char* const* argv) noexcept {
- if(argc!=9U||argv==nullptr||!equal_text(argv[0],"desktop-app"))
+ if(argc!=8U||argv==nullptr||!equal_text(argv[0],"desktop-app"))
   return desktop_failure("independent app arguments",60);
  const char* mode=argv[1];
  const uint32_t wm_pid=static_cast<uint32_t>(parse_decimal(argv[2]));
  const uint64_t client_requests=parse_decimal(argv[3]);
  const uint64_t session_id=parse_decimal(argv[4]);
  const uint32_t session_generation=static_cast<uint32_t>(parse_decimal(argv[5]));
-  const uint64_t ready_endpoint=parse_decimal(argv[8]);
   uint64_t fs_requests=0U,fs_responses=0U,fs_pid_value=0U;
- uint64_t files_pid_value=0U,settings_pid_value=0U;
+  uint64_t files_pid_value=0U,settings_pid_value=0U,ready_endpoint=0U;
  if(!parse_decimal_triplet(argv[6],&fs_requests,&fs_responses,&fs_pid_value)||
-    !parse_decimal_pair(argv[7],&files_pid_value,&settings_pid_value)||
+     !parse_decimal_triplet(argv[7],&files_pid_value,&settings_pid_value,&ready_endpoint)||
     fs_pid_value>UINT32_MAX||files_pid_value>UINT32_MAX||
     settings_pid_value>UINT32_MAX)
   return desktop_failure("invalid filesystem / task-manager startup capabilities",61);
