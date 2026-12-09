@@ -73,7 +73,7 @@ Shared-memory pixel buffers remain the data plane. IPC carries bounded control m
 
 - Terminal with scrollback and process lifecycle controls.
 - File Manager using FileSystem IPC; no direct disk capability.
-- Settings for display and session preferences.
+- Settings for display and system preferences.
 - Task Manager using parent-authorized process metadata.
 - Basic text editor with bounded file operations.
 - Each application runs as an independent process and receives only the capabilities it needs.
@@ -107,7 +107,7 @@ M22-A has a bounded policy core in `user/include/sosos/window_manager.hpp`. M22-
 
 ## Explicit non-claims
 
-- This work does not provide GPU acceleration, a general font rasterizer, touch/pen hardware support, multiple independent user sessions, or Linux/Windows GUI compatibility.
+- This work does not provide GPU acceleration, a general font rasterizer, touch/pen hardware support, authenticated multi-user sessions, or Linux/Windows GUI compatibility.
 - The existing Unicode bidi and Arabic shaping code is a bounded implementation, not a claim of full UAX #9 or OpenType shaping conformance.
 - A successful QEMU test does not establish physical-hardware compatibility or production security certification.
 
@@ -121,7 +121,7 @@ The branch now also contains host-testable policy/state models in
 - Bounded display topology with primary-display selection and hot-unplug bookkeeping.
 - Bounded widget placement and visibility state.
 - Notification ring buffer with priority, unread tracking, dismissal, and
-  sensitive-content redaction while locked.
+  bounded sensitive-content handling.
 - Quick Settings bitset for user-facing toggles.
 - File Manager tab/navigation/view state with bounded absolute paths.
 - App catalogue with bounded case-insensitive launcher substring search.
@@ -172,7 +172,7 @@ shell view over the policy models: wallpaper/background, configurable panel
 placement, pinned-app affordances, workspace label, widget cards, launcher
 overlay, Quick Settings and notification panel. It is intentionally a renderer
 entry point rather than an input/event loop or a claim that the current boot
-session has switched to this shell. Its host test is
+has switched to this shell. Its host test is
 `test-desktop-shell-view`, included in `test-static`.
 
 
