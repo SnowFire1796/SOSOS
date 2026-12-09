@@ -744,9 +744,6 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 #ifdef SOSOS_WINDOW_MANAGER_IMAGE
    if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))&&
       sender_pid==input_pid){
-#else
-   if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))){
-#endif
     sosos::input::RoutedEvent routed{};
     for(uint32_t i=0U;i<sizeof(routed);++i)reinterpret_cast<uint8_t*>(&routed)[i]=packet[i];
     (void)wm_dispatcher.handle_input(sender_pid,routed);
@@ -755,9 +752,9 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
      const sosos::wm::Window* window=wm_dispatcher.runtime().manager().get(focused);
      diagnostic("SOSOS: DEBUG: WM click focus: ");
      diagnostic(window==nullptr?"none":window->title);
-     diagnostic("\n");
+     diagnostic("\\n");
     }
-   }else if(received.value==static_cast<int64_t>(sizeof(sosos::wm::ClientEvent))&&
+   }else if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::wm::ClientEvent))&&
             sender_pid==client_id){
     sosos::wm::ClientEvent event{};
     for(uint32_t i=0U;i<sizeof(event);++i)reinterpret_cast<uint8_t*>(&event)[i]=packet[i];
@@ -769,7 +766,7 @@ int64_t desktop_client(uint64_t argc,const char* const* argv) noexcept {
 #else
    if(received.ok()&&received.value==static_cast<int64_t>(sizeof(sosos::input::RoutedEvent))){
     sosos::input::RoutedEvent event{};
-    for(uint32_t i=0U;i<sizeof(event);++i)reinterpret_cast<uint8_t*>(&event)[i]=packet[i];
+    for(uint32_t i=0U;i<sizeof(event);++i)reinterpret_cast<uint8_t*>(&event)[i]=event[i];
     if(event.target_client==client_id&&sosos::input::valid(event.event)&&
        event.event.type==sosos::input::EventType::Key){
 #endif
