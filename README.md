@@ -1,6 +1,7 @@
 # SOSOS
 
-**Made by Abolfazl Noorazary. All rights reserved. ©**
+**Created by Abolfazl Noorazary.**  
+**Open-source software licensed under the MIT License.**
 **SOSOS** is an independent operating-system project built around a custom microkernel, native application and package formats, a purpose-built desktop environment, and isolated compatibility environments.
 
 > **Status:** Experimental x86-64 BIOS-bootable prototype. Milestones 18–21 bring up a Ring 3 System Manager, FileSystem, Input, Console, and Display services. M21 adds a shared-memory multi-client software compositor with incremental damage repaint, owner-controlled cross-process mappings, focus-aware per-client input routing, direct development desktop startup without an interactive login flow, strict UTF-8/PSF2 font parsing with bounded RTL/LTR directional runs, and accessibility metadata. A QEMU-launched Ring 3 application registers a surface, receives mouse focus, and receives keyboard events. These remain deliberately bounded prototype mechanisms, not a production-ready OS; UEFI is not implemented.
@@ -73,4 +74,8 @@ Output: build/sosos.img and build/sosos-kernel.elf. See [Development and Test En
 
 ## License
 
-The repository was a private, proprietary development project. No open-source license is granted. All rights are reserved by the project owner unless a separate written license explicitly says otherwise. GitHub visibility does not itself grant rights to use, modify, redistribute, or commercially exploit the source.
+The original SOSOS project code and documentation in this repository are released under the **MIT License**. You are free to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the project, subject to the conditions in the [`LICENSE`](LICENSE) file.
+
+Copyright (c) 2026 Abolfazl Noorazary.
+
+Third-party components and assets retain their respective licenses and notices. In particular, the Amiri font and its related integration files under `third_party/amiri/` are governed by the license files provided in that directory. The MIT License for SOSOS does not replace or override those third-party terms.
